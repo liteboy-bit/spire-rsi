@@ -13,10 +13,11 @@ from spire_rsi.llm.notes import (
 
 
 class _FakeClient:
-    def __init__(self, replies):
+    def __init__(self, replies, finish_reason="stop"):
         self.replies = list(replies)
         self.calls = []
         self.call_kwargs = []
+        self.finish_reason = finish_reason
 
     def chat(self, messages, **kwargs):
         self.calls.append(messages)
@@ -27,7 +28,7 @@ class _FakeClient:
             model="fake-model",
             usage=LLMUsage(prompt_tokens=10, completion_tokens=5, total_tokens=15),
             reasoning="",
-            finish_reason="stop",
+            finish_reason=self.finish_reason,
             latency_seconds=0.01,
         )
 
@@ -155,3 +156,18 @@ def test_reflect_notes_empty_reply_is_retryable() -> None:
     assert state.text == "existing"
     assert 10 not in state.train_seeds
     assert state.history[-1]["error"] == "empty reflection reply"
+
+
+def test_reflect_notes_rejects_length_truncated_reply() -> None:
+    client = _FakeClient(["- partial lesson"], finish_reason="length")
+    state = NotesState(text="existing", max_chars=100)
+    update = reflect_notes(
+        client,
+        state,
+        {"result_name": "LOSS", "seed": 11},
+        "episode digest",
+        seed=11,
+    )
+    assert update.error == "reflection reply truncated by token limit"
+    assert state.text == "existing"
+    assert 11 not in state.train_seeds

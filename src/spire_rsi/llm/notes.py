@@ -313,7 +313,9 @@ def reflect_notes(
         if response.model:
             models.append(response.model)
         candidate = _clean_notes(response.text)
-        if not candidate:
+        if response.finish_reason == "length":
+            error = "reflection reply truncated by token limit"
+        elif not candidate:
             error = "empty reflection reply"
         elif candidate != "NO_NEW_NOTES":
             additions = candidate
@@ -370,7 +372,8 @@ def reflect_notes(
             usage.append(_usage_dict(compress_response.usage))
             if compress_response.model:
                 models.append(compress_response.model)
-            compressed_text = _clean_notes(compress_response.text)
+            if compress_response.finish_reason != "length":
+                compressed_text = _clean_notes(compress_response.text)
         if compressed_text and len(compressed_text) <= state.max_chars:
             combined = compressed_text
             compressed = True
