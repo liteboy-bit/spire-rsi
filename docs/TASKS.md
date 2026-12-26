@@ -1,12 +1,13 @@
 # Spire RSI 任务清单
 
-最后更新：2026-12-26 16:04 +08:00
+最后更新：2026-12-26 16:18 +08:00
 
 ## 维护规则
 
 - 任务状态：`待办` / `进行中` / `阻塞` / `已完成` / `已取消`。
 - 每完成一次实现、验证或评测，都要在 [PROGRESS.md](PROGRESS.md) 追加一条记录；记录必须包含时间、任务 ID、改动/操作、验证命令或证据、下一步。
 - 每次定时检查或人工推进后，更新本文件的状态和“最后更新”时间。
+- 每次定时检查先同步 GitHub 其他开发者的提交：运行 `scripts/sync_github.ps1 -Merge`，审阅新提交的作者、文件和影响，并把相关变化记入本清单与 PROGRESS；工作区不干净或历史分叉时不覆盖、不自动 rebase、不强推，登记待处理项。
 - `test` 种子集在 RSI 阶段保持封存；主实验臂不得读取 SpireNet 动作概率或隐藏信息。
 - 产物日志在 `artifacts/`，不提交到 git；提交的是代码、配置、文档和可复现命令。
 
@@ -24,9 +25,10 @@
 - [x] **M0-04 `llm-eval` 单局循环**：冻结 LLM 选动作、`host.step`、token/延迟统计、非法回复修复与 fallback。
   - 状态：已完成
   - 证据：`src/spire_rsi/llm/spire_episode.py`、10 决策烟测 `artifacts/llm-eval/smoke-10.json`
-- [ ] **M0-05 A10 完整 LLM 单局复核**：IRONCLAD seed 11 / A10 运行到底，记录胜负、决策数、耗时、token。
-  - 状态：进行中（2026-12-26 15:57 已启动修正后的 A10 后台任务 `pwsh-6c7ac302e07645bd`）
-  - 证据：`artifacts/llm-eval/ironclad-seed11-a10-full.jsonl`（运行中）
+- [x] **M0-05 A10 完整 LLM 单局复核**：IRONCLAD seed 11 / A10 运行到底，记录胜负、决策数、耗时、token。
+  - 状态：已完成（2026-12-26 16:18 后台任务 `pwsh-6c7ac302e07645bd` 退出码 0）
+  - 结果：`LOSS`、92 个决策、98 次请求；wall 1303.053 秒；216,959 tokens；7 次非法回复、6 次修复请求、1 次 fallback
+  - 证据：`artifacts/llm-eval/ironclad-seed11-a10-full.json`、`ironclad-seed11-a10-full.jsonl`、`ironclad-seed11-a10-full.log`
 - [x] **M0-05a A0 完整 LLM 单局诊断**：误按 A0 完成 152 决策、LOSS；保留为诊断样本，不作为 A10 基线。
   - 状态：已完成
   - 证据：`artifacts/llm-eval/ironclad-seed11-full.json`（1255.978 秒、227,783 tokens、4 次修复、0 fallback）
@@ -142,6 +144,6 @@
 
 ## 定时节奏
 
-- 每 30 分钟：检查后台运行/产物，追加一条进度记录，更新本清单状态。DSH 定时任务：`schedule-15a742e9-740b-4872-82af-f069acb3506b`（下一次 16:25 +08:00 起）。
-- 每天 23:30（Asia/Shanghai）：整理当日汇总、未决问题和下一步，提交并推送文档更新。DSH 定时任务：`schedule-6f2eb05b-ba47-47b6-9ac3-1bb0be6f5f94`。
+- 每 30 分钟：先运行 `scripts/sync_github.ps1 -Merge` 同步并审阅其他开发者提交，再检查后台运行/产物，追加一条进度记录，更新本清单状态。DSH 定时任务：`schedule-15a742e9-740b-4872-82af-f069acb3506b`（下一次 16:25 +08:00 起）。
+- 每天 23:30（Asia/Shanghai）：同步 GitHub 后整理当日汇总、合作者改动、未决问题和下一步，提交并推送文档更新。DSH 定时任务：`schedule-6f2eb05b-ba47-47b6-9ac3-1bb0be6f5f94`。
 - 后台任务结束后：立即补记最终结果、耗时与成本，再进入下一项。

@@ -71,3 +71,20 @@
 - 核对了 `8b6cc3d` 的 `SpireNetBaseline.run_episode`、`PublicFrameRenderer.render`、`run_llm_episode` 和 A–G 实验约束。区分默认关闭 UXGuard 的基线、经过护栏的推荐和客户端实际选择。独立记录教师派生材料，保持主实验数据隔离。
 - 验证范围为 Markdown 相对链接、EX 任务编号、依赖和 `git diff --cached --check`。沿用原有环境与基线记录，未在本轮启动游戏或调用真实模型。
 - 下一步先做 EX-01 的公开题面和受限答案，EX-04 与 M0-07 并行核对 Host 复现材料。
+
+### 16:18 | A10 完整 LLM 单局完成
+- 后台任务 `pwsh-6c7ac302e07645bd` 退出码 0；结果 JSON 确认 `ascension=10`、`terminal=true`、`completed=true`、`result_name=LOSS`。
+- 结果：IRONCLAD seed 11 / A10，92 个策略决策、98 次请求；最终在战斗步骤 92 以 `END_TURN` 结束对局。
+- 成本：wall `1303.053s`（约 21.72 分钟）、LLM 累计 `1300.736s`，平均 `13.273s/请求`、约 `14.14s/决策`。总 token `216959`（prompt 44397 / completion 172562 / reasoning 172197）。
+- 可靠性：7 次非法回复、6 次修复请求、1 次 fallback；fallback 发生在步骤 82，前两次尝试均非法，首次 `finish_reason=length`，最终以 `END_TURN` 兜底。
+- 决策分布：kind 1=7、2=51、3=7、4=9、5=5、6=6、7=2、8=4、9=1。
+- 证据：`artifacts/llm-eval/ironclad-seed11-a10-full.json`、`ironclad-seed11-a10-full.jsonl`、`ironclad-seed11-a10-full.log`。
+- 下一步：`M0-05` 完成；实现 `M0-06` 批量 reset/step/release 吞吐基准，并将该 A10 结果登记到后续 LLM 基线表。
+
+### 16:18 | GitHub 合作者修改跟踪
+- 远端 `origin/main` 出现合作者 `tipical1` 提交 `b735b51`（2026-12-26 16:05 +08:00，`docs: plan SpireAdvisor decision explanation experiments and EX work items`）；已审阅并 fast-forward 到本地 `main`，无冲突。
+- 该提交新增 `docs/SpireAdvisor-Explanation-Research-Plan.md`、EX-00 至 EX-14 任务，并更新 `README.md`、`docs/TASKS.md`、`docs/PROGRESS.md`。本次未改动其研究计划，只把 EX 任务与原有 M0–M4 进度一起纳入跟踪。
+- 新增 `scripts/sync_github.ps1`：执行 `git fetch origin --prune`，报告 `incoming_commits`；`-Merge` 仅在干净工作区且可 fast-forward 时合并，脏工作区/分叉/冲突会退出并给出状态，不覆盖或不强推。首次测试在脚本尚未提交时正确返回 `MERGE=skipped_dirty`（exit 2）；提交后将在干净工作区复测。
+- 更新两条 DSH 定时任务：30 分钟检查与每日 23:30 汇总都先运行 GitHub 同步、审阅其他开发者提交，再把同步结果、实验进展和证据写入 `docs/PROGRESS.md`、更新 `docs/TASKS.md`，最后仅提交跟踪文档。
+- 证据：`scripts/sync_github.ps1`、`git log --oneline`（`b735b51`）、更新后的 `schedule_list` 输出、`docs/TASKS.md` 维护规则。
+- 下一步：每次定时检查先同步再记录；若远端历史分叉或文档冲突，登记阻塞并把远端/本地提交留给人工决定。
