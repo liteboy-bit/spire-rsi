@@ -87,7 +87,7 @@
   - 汇总链路：新增 `src/spire_rsi/p_group/dsh_events.py`（解析 DSH `--json` 事件并累计 usage、工具调用/错误、非法 JSON 行和终态）、`src/spire_rsi/p_group/aggregate.py` + `scripts/summarize_p_group.py`（胜率/Wilson CI、楼层、非法动作、工具调用、token、版本、可选基线配对比较），以及 `scripts/run_p_group_batch.py`（可恢复批量与失败归档）。
   - 可用性：本机仅发现 DSH CLI；`codex`、`minimax`、`codex-cli` 未安装，待单局烟测后记录为阻塞产品。
   - 待办：运行一局 DSH IRONCLAD/Standard/A10，检查 `summary.json`、`decisions.jsonl`、`tool_calls.jsonl` 与 DSH 事件日志，确认无禁用工具/隐藏字段访问。
-  - 证据（进行中）：`src/spire_rsi/p_group/`、`scripts/p_group_mcp_server.py`、`scripts/run_p_group_dsh.ps1`、`configs/dsh-spire-p.patch.yml`、`tests/test_p_group_mcp.py`。
+  - 证据（进行中）：`src/spire_rsi/p_group/`、`scripts/p_group_mcp_server.py`、`scripts/run_p_group_dsh.ps1`、`configs/dsh-spire-p.patch.yml`、`tests/test_p_group_mcp.py`、`docs/P-GROUP-COMPARISON.md`。
 - [ ] **M1-07 P 组现成 harness 产品对照**：在 `meta-val` 配对种子上运行 DSH、Codex、MiniMax（各自默认模型；支持时附加同一 `deepseek-v4.1-flash` 子臂），与 B/C 分表比较。
   - 状态：待办（依赖 M1-06）
   - 验收：每个可用产品报告 30 个种子的胜率、Wilson 95% CI、非法动作、工具调用/失败、token/费用、延迟和产品版本；P 组不并入 A–G 主表，不作为 RSI 训练/验证材料；阻塞产品单列。

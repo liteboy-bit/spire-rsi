@@ -256,3 +256,4 @@
 - 验证：`python -m ruff check src\spire_rsi\p_group scripts\p_group_mcp_server.py scripts\summarize_p_group.py scripts\run_p_group_batch.py tests\test_p_group_mcp.py tests\test_p_group_aggregate.py tests\test_dsh_events.py` 通过；`python -m pytest --disable-warnings` → 521 passed，退出码 0。
 - 进行中：M1-03 批次 `pwsh-93198f08f13b4576` 仍运行（已完成 14 局、均无错误，当前完成结果均为 LOSS）；待其结束后继续，避免并行启动第二局长任务。
 - 下一步：M1-03 完成后回填楼层并重建汇总，再启动 DSH 单局烟测；烟测通过后用批量入口运行 M1-07 的 30 个配对种子。
+- 文档：新增 `docs/P-GROUP-COMPARISON.md`，固定受限接口、烟测验收、30 种子命令、指标与成本口径。

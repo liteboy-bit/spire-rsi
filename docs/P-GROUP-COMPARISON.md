@@ -1,0 +1,82 @@
+# P 组：现成 Agent harness 对照
+
+## 目的
+
+P 组用于外部效度对照：把同一款游戏通过受限接口交给现成 Agent harness（DSH、Codex、MiniMax），观察产品级 Agent loop、工具调用策略和默认模型在同一批 `meta-val` 种子上能达到什么水平。P 组不替代 A–G 主实验，也不进入 RSI 的训练、验证或测试数据。
+
+## 实验臂
+
+| 臂 | 产品 | 模型/设置 | 说明 |
+| --- | --- | --- | --- |
+| P-DSH | DSH `0.2.2-alpha.2` | `volc-gateway/deepseek-v4.1-flash`，`reasoningEffort=medium` | 当前可运行臂；使用受限 MCP 接口，固定版本、模型和工具集 |
+| P-CODEX | Codex | 未安装 | 本机不可用，单列阻塞 |
+| P-MINIMAX | MiniMax | 未安装 | 本机不可用，单列阻塞 |
+
+P-DSH 是“同一模型、产品级 harness 设置”的子臂，不标注为产品默认模型结果。若后续安装 Codex/MiniMax，应按相同受限接口分别跑 30 个配对种子。
+
+## 受限接口
+
+- MCP 服务只暴露 `observe` 与 `step` 两个工具；`step` 只接受当前合法动作索引 `action_index`。
+- 模型只看到公开观测与合法动作标签；不提供种子、切分标签、SpireNet 动作概率、SpireNet value、文件路径或本地环境。
+- DSH 配置关闭 shell、文件、网络、子代理、计划、技能、用户提问等通用工具，只保留 `mcp-spire`。
+- MCP 服务延迟到首次工具调用才启动 SpireHost，避免 DSH 启动探测时重复开局。
+- 每次运行写出 `summary.json`、`decisions.jsonl`、`tool_calls.jsonl`；DSH 运行器另写 `dsh-events.jsonl`、`dsh-stderr.log`、`process.json`。
+
+## 烟测
+
+在 M1-03 批次结束后，先跑一局 IRONCLAD / Standard / A10：
+
+```powershell
+& .\scripts\run_p_group_dsh.ps1 `
+  -Seed 2000 -Character IRONCLAD -Ascension 10 `
+  -OutputDir artifacts\p-group\m1-07\seed-2000
+```
+
+烟测验收：
+
+1. `summary.json` 的 `result_name` 为 `WIN` 或 `LOSS`，且 `completed=true`。
+2. `tool_calls.jsonl` 只出现 `observe`/`step`；`dsh-events.jsonl` 中 DSH 工具名只出现 `mcp__spire__observe`/`mcp__spire__step`。
+3. 没有禁用工具或隐藏字段访问；`unauthorized_tool_calls` 为空。
+4. `furthest_floor`/`final_floor` 与 `decisions.jsonl` 一致。
+5. DSH 进程退出码 0，`final.reason.kind=completed`。
+
+## 30 种子对照
+
+```powershell
+$env:PYTHONPATH = 'src'
+python .\scripts\run_p_group_batch.py `
+  --seed-start 2000 --seed-end 2029 --workers 4 `
+  --output-root artifacts\p-group\m1-07
+```
+
+批量入口会跳过已完成的终端局，失败局按 `--retries` 重试；未完成或失败目录会归档到 `_failed/`，不覆盖历史尝试。
+
+汇总：
+
+```powershell
+python .\scripts\summarize_p_group.py `
+  --input-dir artifacts\p-group\m1-07 `
+  --seed-range 2000-2029 `
+  --baseline-dir artifacts\llm-eval\m1-03-meta-val-json `
+  --output artifacts\p-group\m1-07-summary.json
+```
+
+## 指标
+
+- 胜率与 Wilson 95% 置信区间；按种子列出 `furthest_floor`，报告均值、最大值和逐种子值。
+- 非法动作数与非法动作率；MCP 工具调用/错误；DSH 事件工具调用/错误；未授权工具调用。
+- DSH `step_end.usage` 的输入、输出、总 token；缺少分项时保留总量，不把 reasoning token 重复计入。
+- 进程墙钟（DSH 进程整体）与 MCP 墙钟（游戏会话）；两者分开报告。
+- DSH 版本、产品标签、模型和推理档位。
+- 与 M1-03 基线按相同种子配对，报告双方胜负组合和楼层差。
+
+## 成本口径
+
+当前没有提供逐 token 单价，汇总文件写 `estimated_cost: null`，并保留 token 用量与 `cost_note`。提供价格后再补金额；P 组费用不混入 RSI 主实验成本表。
+
+## 限制
+
+- DSH `--json` 事件流没有逐事件时间戳，进程墙钟由外层运行器测量。
+- DSH 的 token 用量不区分 reasoning token，因此只能报告总量与输入/输出分项。
+- 本机缺少 Codex/MiniMax CLI；在安装并固定版本前，不把二者计入可用产品比较。
+- P 组结果是产品级系统对照，不用于推断纯模型能力；同一模型的纯净提示基线仍是 B 组。
