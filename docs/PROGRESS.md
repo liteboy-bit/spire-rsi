@@ -52,3 +52,15 @@
 - 验证：`schedule_list` 显示两条任务均为 `state=scheduled`。
 - 证据：`docs/TASKS.md`、`docs/PROGRESS.md`、`schedule_list` 输出。
 - 下一步：按定时任务持续追加实施记录，并在每次状态变化后更新任务清单。
+
+## 2026-12-26 后续记录
+
+### 15:57 | M0-05 完整 LLM 单局（A0 诊断完成，发现配置偏差）
+- 状态：A0 诊断已完成；A10 目标复核转入重跑。
+- 结果：后台任务 `pwsh-5635d15d002841a0` 正常退出，`exit code=0`，但结果 JSON 显示 `ascension=0`（不是协议要求的 A10）。IRONCLAD seed 11 最终 `LOSS`，`result=2`、`terminal=true`、152 个策略决策、156 次请求。
+- 成本：wall `1255.978s`（约 20.93 分钟）、LLM 累计 `1253.387s`、总 token `227783`（prompt 70167 / completion 157616 / reasoning 157008）；平均约 `8.26s/决策`。4 次非法回复均经修复请求恢复，fallback=0。
+- 决策分布：kind 1=8、2=98、3=12、4=15、5=8、6=4、8=4、9=3；最后一步为战斗 `END_TURN`。
+- 根因：本次命令未显式传 `--ascension 10`，而 `dsh-volcano-gateway.yaml` 没有 `eval.ascension`，`EvalConfig` 缺省值又是 0。结果文件已保留为 A0 诊断样本，不能当作 A10 基线。
+- 修复：`configs/dsh-volcano-gateway.yaml` 增加 `eval.ascension: 10`；`src/spire_rsi/config.py` 的 `EvalConfig` 与缺省解析改为 10；`tests/test_config.py` 增加两条回归断言；全量测试 22 passed（EXIT=0）。
+- 证据：`artifacts/llm-eval/ironclad-seed11-full.json`、`ironclad-seed11-full.jsonl`、`ironclad-seed11-full.log`、`artifacts/llm-eval/pytest-after-a0.log`。
+- 下一步：已启动显式 `--ascension 10` 的后台任务 `pwsh-6c7ac302e07645bd`，输出改用 `ironclad-seed11-a10-full.{json,jsonl,log}`；等待定时检查和完成通知。

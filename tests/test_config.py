@@ -8,6 +8,7 @@ def test_default_config_loads() -> None:
     assert cfg.project["name"] == "spire-rsi"
     assert cfg.runtime.reset_flags == 134216475
     assert cfg.runtime.expected_abi_version == 2
+    assert cfg.eval.ascension == 10
     assert cfg.llm.temperature == 0.0
 
 
@@ -44,3 +45,4 @@ def test_dsh_gateway_config_loads() -> None:
     assert cfg.llm.model == "deepseek-v4.1-flash"
     assert cfg.llm.reasoning_effort == "xhigh"
     assert cfg.runtime.reset_flags == 134216475
+    assert cfg.eval.ascension == 10

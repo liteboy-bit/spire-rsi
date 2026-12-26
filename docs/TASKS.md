@@ -1,6 +1,6 @@
 # Spire RSI 任务清单
 
-最后更新：2026-12-26 15:56 +08:00
+最后更新：2026-12-26 15:57 +08:00
 
 ## 维护规则
 
@@ -24,9 +24,13 @@
 - [x] **M0-04 `llm-eval` 单局循环**：冻结 LLM 选动作、`host.step`、token/延迟统计、非法回复修复与 fallback。
   - 状态：已完成
   - 证据：`src/spire_rsi/llm/spire_episode.py`、10 决策烟测 `artifacts/llm-eval/smoke-10.json`
-- [ ] **M0-05 完整 LLM 单局复核**：IRONCLAD seed 11 / A10 运行到底，记录胜负、决策数、耗时、token。
-  - 状态：进行中（后台任务；2026-12-26 15:53 已到 140 决策）
-  - 证据：`artifacts/llm-eval/ironclad-seed11-full.jsonl`
+- [ ] **M0-05 A10 完整 LLM 单局复核**：IRONCLAD seed 11 / A10 运行到底，记录胜负、决策数、耗时、token。
+  - 状态：进行中（2026-12-26 15:57 已启动修正后的 A10 后台任务 `pwsh-6c7ac302e07645bd`）
+  - 证据：`artifacts/llm-eval/ironclad-seed11-a10-full.jsonl`（运行中）
+- [x] **M0-05a A0 完整 LLM 单局诊断**：误按 A0 完成 152 决策、LOSS；保留为诊断样本，不作为 A10 基线。
+  - 状态：已完成
+  - 证据：`artifacts/llm-eval/ironclad-seed11-full.json`（1255.978 秒、227,783 tokens、4 次修复、0 fallback）
+  - 修复：`configs/dsh-volcano-gateway.yaml` 显式设置 `eval.ascension: 10`；`EvalConfig` 缺省值改为 10；`tests/test_config.py` 增加回归断言
 - [ ] **M0-06 批量 reset/step/release 包装器与吞吐基准**：测 decisions/秒、games/小时、内存。
   - 状态：待办
 - [ ] **M0-07 版本与产物核验固化**：把 host/vocab/catalog/checkpoint 哈希与复现命令写入可复查清单。

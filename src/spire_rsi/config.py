@@ -74,7 +74,7 @@ class LLMConfig:
 @dataclass(frozen=True)
 class EvalConfig:
     characters: list[str] = field(default_factory=list)
-    ascension: int = 0
+    ascension: int = 10
     seeds: list[int] = field(default_factory=list)
     metrics: list[str] = field(default_factory=list)
 
@@ -171,7 +171,7 @@ def load_config(path: str | Path | None = None) -> AppConfig:
         llm=llm,
         eval=EvalConfig(
             characters=list(eval_raw.get("characters") or []),
-            ascension=int(eval_raw.get("ascension", 0)),
+            ascension=int(eval_raw.get("ascension", 10)),
             seeds=[int(seed) for seed in (eval_raw.get("seeds") or [])],
             metrics=list(eval_raw.get("metrics") or []),
         ),
