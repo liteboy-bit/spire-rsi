@@ -296,3 +296,9 @@
 - `sync_github.ps1 -Merge`：`incoming_commits=0`、`MERGE=already_up_to_date`、head `e4a34bd`，退出码 0。
 - M1-04 job `pwsh-73d8fecda0ef4d07` 仍在运行；seed 1001 已从 step 30 推进到 step 120，日志持续输出合法动作；seed 1000 的 `LOSS`/floor 9 保持不变。
 - `notes.json` 仍为 `updates=1`、`train_seeds=[1000]`、`text_chars=564`，符合 seed 1001 尚未结束、尚未触发新反思的预期；无新错误或最终评测结果。
+
+### 2026-12-26 20:55 +08:00 | M1-04 训练推进到 seed 1002
+- `sync_github.ps1 -Merge`：`incoming_commits=0`、`MERGE=already_up_to_date`、head `89a3048`，退出码 0。
+- 后台 job `pwsh-73d8fecda0ef4d07` 仍在运行；seed 1001 已完成：`LOSS`、`furthest_floor=15`；seed 1002 训练到 step 120。
+- `notes.json`：`updates=2`、`train_seeds=[1000,1001]`、`text_chars=1,107`，说明 seed 1001 的反思已成功写入。
+- 尚无最终评测结果或新的错误；未启动第二个长任务。
