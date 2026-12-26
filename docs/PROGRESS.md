@@ -325,3 +325,14 @@
 - `sync_github.ps1 -Merge`：`incoming_commits=0`、`MERGE=already_up_to_date`、head `1dbafa6`，退出码 0。
 - 后台 job `pwsh-73d8fecda0ef4d07` 仍在运行；训练 1000–1006 已完成且均为 `LOSS`，`furthest_floor` 依次为 9、15、15、8、9、7、15；seed 1005 完成于 floor 7（54 decisions、220,263 tokens），seed 1006 完成于 floor 15（125 decisions、302,593 tokens）。
 - `notes.json` 已更新 7 次、文本 3,249 字符，符合 seed 1006 反思已写入；seed 1007 已开始并到 step 10。`eval/` 仍无逐种子目录，30 局冻结 notes 评测尚未开始，无新增错误。
+
+### 2026-12-26 22:32 +08:00 | EX 40 轮真实模型对照终审与 v0.114.0 源端帧包导出器就绪
+
+- **同步基线**：先安全 fast-forward 合并远端至 `f831169`（完整保留合作者 M1-03 30 局基线、M1-05 成本估算、M1-04 7 局训练进度与 ADAPT-001/002 台账）。
+- **EX-S / R3-06 真实模型试点（40 轮，DeepSeek 官方 API `deepseek-flash`）**：
+  - 批次 A（严格 JSON + 默认 `high`，20/20 通过，21 次请求含 1 次截断重试，共 177,493 tokens）：`EX0` 10 轮 87,966 tokens（推理 45,097）、P50 34.6s；`EX2-manual` 10 轮 79,185 tokens（推理 36,224，−19.7%；3 道抓牌题推理 −31%～−50%）、P50 28.6s（8/10 对更快）。零篡改原版首选、零编造缺失地图；人工检出 `Q04:EX2:compare` 1 处轻微机制幻觉（误称主宰消耗易伤），且普遍缺 Boss/怪物池宏观应对。
+  - 批次 B（方向一低延迟探索：`effort=low` + 流式 Markdown + ≤800 字节 Boss 宏观简报，20/20 通过，共 32,651 tokens，墙钟 1m24s）：`Low-EX0` 首字 P50 2.48s / 全文 4.05s，但人工检出 4 处硬错/一代幻觉（沙虫套时光吞噬者、添柴误作 0 费、虚构两张涅奥之怒、营火升级排错）；`Low-EX2-Macro` 首字 P50 2.38s（快评 1.67s）/ 全文 3.59s，压制一代幻觉并补齐 Boss 视角，但人工终审检出低思考深度不足（Q03 误称“留敏捷药水扛 9×2”、拿一次性“预知之滴找欺凌”作战前抓牌依据、`A_follow` 规划串味巨像、Q01 生造“防御横置”）。
+  - **确立定论**：禁止纯 `effort=low` 直接上线，追求延迟应采用中/高思考 + 流式紧凑正文并在消费端开放手动调思考强度；将“整场 Buff 药早交”和“一次性功能药不作抓牌前提”写入后续 EX-08 规则。详见 [ROUND3-REAL-PILOT-2026-12-26.md](ex/ROUND3-REAL-PILOT-2026-12-26.md)；原文留本地 `artifacts/explain/r3-deepseek-*`，不入 Git。
+- **R4-01 合作者 `v0.114.0` 只读 pre-step 导出器**：新增 `src/spire_rsi/explain/host_exporter.py`、`scripts/export_ex_frames.py` 与 `tests/explain/w3/test_host_exporter.py`，在 `engine.infer(..., peek=False)` 之后、`host.step(action)` 之前只读截取，不修改原版动作或主臂，自动拒收封存 `test` 及主臂种子，输出经 `capture.read_bundle()` 校验通过；同步更新 [COLLAB-FRAME-REQUEST.md](ex/COLLAB-FRAME-REQUEST.md) 为一键导出命令。
+- **验证**：全仓 `pytest` **561 passed / 0 failed**，全仓 `ruff check --no-cache .` 通过，`git diff --cached --check` 通过。
+- **下一步**：合作者可在 `v0.114.0` 机器运行 `scripts/export_ex_frames.py --seeds 4000 --first-card-reward-only --include-frames` 交付首包单帧，对拍通过后批量导出 20 局铁甲开发帧包（`seeds 4000..4019`），推进 EX-05/07 自然局反事实与 EX-10 真实 RSI。

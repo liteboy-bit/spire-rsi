@@ -1,19 +1,33 @@
-# v0.114.0 合作者帧包需求单（待授权采集，未发送）
+# v0.114.0 合作者帧包需求单（源端只读导出器已就绪）
 
-**先交一帧，再扩到 10–20 局。** 首帧取铁甲、单人 Standard A10、能跳过的多选抓牌屏。在 `host.step` **之前**配对同一帧与原版返回，原版继续选动作；不指定卡牌、不改护栏、不启动 LLM。先证明这一帧清洗前后能重推，再从相互独立的开发局取样，兼顾抓牌、开局事件、营火。无匹配屏的局也记入分母；同局多个屏不计多局，不用封存测试种子。
+**先交一帧，再扩到 10–20 局。** 首帧取铁甲、单人 Standard A10、能跳过的多选抓牌屏。导出器在 `engine.infer(..., peek=False)` 成功之后、`host.step(action)` **之前**配对同一帧与原版返回，原版继续选动作；不指定卡牌、不改护栏、不启动 LLM。先证明这一帧清洗前后能重推，再从相互独立的 EX 专用开发局取样（默认种子段 `4000..4019`，自动拒收 `meta-train`/`meta-val` 与封存 `test` 种子），兼顾抓牌、开局事件、营火、商店与选路。无匹配屏的局也记入分母；同局多个屏不计多局。
 
-**环境与批量操作（在合作者机器上执行）。** 游戏 v0.114.0 / `a7b9a9c0`，Advisor 1.7.4，Host dist `20261226-145511-rsi-v22-calc6b`，driver `h5-4p`、ABI v2、Calc6r4、flags `134216475`；铁甲 `IRONCLAD-s49r4-h18-v97070-ema.pt`，CPU float32。对照 [版本清单](../VERSION-MANIFEST.md) 核验游戏程序集、Host 补丁、infer、权重、vocab、catalog、解码器等实际文件指纹。记实际难度、表目录和护栏配置，不以配置名代替运行证据。
+**环境与一键导出命令（在合作者 `v0.114.0` 机器上执行）。** 游戏 v0.114.0 / `a7b9a9c0`，Advisor 1.7.4，Host dist `20261226-145511-rsi-v22-calc6b`，driver `h5-4p`、ABI v2、Calc6r4、flags `134216475`；铁甲 `IRONCLAD-s49r4-h18-v97070-ema.pt`，CPU float32。对照 [版本清单](../VERSION-MANIFEST.md) 核验后，可直接运行现成只读导出脚本 `scripts/export_ex_frames.py`（实现位于 `src/spire_rsi/explain/host_exporter.py`，不改 `spirenet-eval` 或主实验任何行为）：
 
 ```powershell
 $env:PYTHONPATH = 'src'
 python scripts/verify_versions.py --json
-python -m spire_rsi.cli spirenet-eval --help
-# 仅在源端已接好并验证只读 pre-step 导出器、获准采集后运行：
-# $devSeeds 是仅在源端保管的 10–20 个不同开发起点，先用第一项验首包。
-python -m spire_rsi.cli spirenet-eval --characters IRONCLAD --seeds $devSeeds --ascension 10 --device cpu --ux-guard --output artifacts/explain/local-host-summary.json
+
+# 第 1 步：单帧首包验收（仅抓第 1 个含 SKIP 的多选抓牌屏并落盘原始帧，先做对拍）
+python scripts/export_ex_frames.py `
+  --seeds 4000 `
+  --first-card-reward-only `
+  --include-frames `
+  --experiment-id host_v0114_pilot1 `
+  --output-dir artifacts/explain/host-v0114-pilot1 `
+  --audit-out artifacts/explain/host-v0114-pilot1-audit.json
+
+# 第 2 步：首包对拍通过后，导出 20 局独立铁甲开发包（每局最多采 8 屏非战斗决策）
+python scripts/export_ex_frames.py `
+  --seeds 4000..4019 `
+  --max-per-episode 8 `
+  --include-frames `
+  --experiment-id host_v0114_dev20 `
+  --output-dir artifacts/explain/host-v0114-dev20 `
+  --audit-out artifacts/explain/host-v0114-dev20-audit.json
 ```
 
-上面的 `spirenet-eval` **本身只生成基线摘要，不导帧**。未接好源端导出器就先停下；不要把 `probe_frames.py` 的原始表、历史 JSONL 或上述含种子/路径的摘要当帧包。接入点是 `SpireNetBaseline.run_episode` 中 `engine.infer(..., peek=False)` 成功之后、`host.step(action)` 之前的只读副本；不动原版决策。
+`--audit-out` 仅留在源端本地审核，不随帧包外传；导出的 `output-dir` 目录内不含种子、机器路径或原始日志，无帧模式自动过 `capture.read_bundle()` 校验。
 
 | 最小交付件 | 内容 |
 |---|---|
