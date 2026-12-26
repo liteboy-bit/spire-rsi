@@ -364,3 +364,9 @@
 - **成本与耗时**：M1-03 全量 30 局 `LOSS`，3,534 decisions、3,668 requests、7,266,938 tokens（242,231/局）；`furthest_floor` 均值 12.67、最高 28；invalid 149（4.06%）、repairs 134、fallbacks 15（0.42%）；平均单局墙钟 1,406.47 秒。M1-04 训练已完成 9/10 局，2,430,826 tokens、998 requests、960 decisions、invalid 39/repairs 38/fallbacks 1、累计 LLM 时间 11,394.9 秒；均 `LOSS`、训练种子最高楼层均值 11.78，属不同种子划分的探索性进度，不能直接当作与 M1-03 meta-val 配对结果。正式成本模型估计 1,230 局约 297,944,458 tokens、串行约 20 天、4 并行约 5 天；proposal/reflection 成本未测、单价缺失故金额为 `null`。
 - **未决与风险**：当前已跑正式基线仍为 0 胜，核心假设（更好观测/有界经验能否改善决策）尚无胜率证据；M1-04 最后一个训练 seed 1009 正在跑且 30 局冻结 notes 评测未开始；B2 仅批准设计、尚未改渲染器；`codex`/`minimax` 本机不可用，DSH 单局烟测未做；停滞 tracker 未接入 M2 外环。后台 job `pwsh-73d8fecda0ef4d07` 状态为 running，未另起长任务。
 - **次日下一步**：等待并核验 M1-04 的 10 个训练摘要、30 个冻结 notes 评测与 notes 哈希，汇总 B/C 对照；随后优先实施并配对验证 M1-08（B2）；再做 M1-06 DSH 单局烟测与 M1-07 正式批次，M2 开工时接入 ADAPT-002 tracker 与审计记录。
+
+### 2026-12-26 23:57 +08:00 | M1-04 训练 10 局结束，冻结 notes 评测启动
+- `sync_github.ps1 -Merge`：`incoming_commits=0`、`MERGE=already_up_to_date`，head `179616c`，退出码 0；工作区无未提交改动。
+- 后台 job `pwsh-73d8fecda0ef4d07` 仍在运行，已从训练阶段进入冻结 notes 评测阶段。训练 1000–1009 共 10/10 局完成且均为 `LOSS`，最高楼层依次为 9、15、15、8、9、7、15、17、11、17；最后 seed 1009 为 167 decisions、514,558 tokens。
+- 训练汇总：1,127 decisions、1,175 requests、2,945,384 tokens、invalid 50（4.44%）、repairs 48、fallbacks 2、累计 LLM 时间 13,713.9 秒、训练种子 `furthest_floor` 均值 12.30。`notes.json` 已 10 次更新，压缩 1 次，文本 3,300 字符（上限 4,000）。
+- 评测进度：`eval/` 下已有 30 局中的首份终态摘要 seed 2000：`LOSS`、floor 7、76 decisions、163,139 tokens；seed 2001–2004 日志显示正在并行推进。当前没有 30 局 `aggregate.json`，不能宣布 M1-04 完成；不启动 B2 或第二个长任务。
