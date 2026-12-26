@@ -1,6 +1,6 @@
 # Spire RSI 任务清单
 
-最后更新：2026-12-26 21:25 +08:00
+最后更新：2026-12-26 21:52 +08:00
 
 ## 维护规则
 
@@ -13,6 +13,7 @@
 - 每次定时检查先同步 GitHub 其他开发者的提交：运行 `scripts/sync_github.ps1 -Merge`，审阅新提交的作者、文件和影响，并把相关变化记入本清单与 PROGRESS；工作区不干净或历史分叉时不覆盖、不自动 rebase、不强推，登记待处理项。
 - `test` 种子集在 RSI 阶段保持封存；主实验臂不得读取 SpireNet 动作概率或隐藏信息。
 - 产物日志在 `artifacts/`，不提交到 git；提交的是代码、配置、文档和可复现命令。
+- 会改变决策行为、得分、观测、评测口径或候选去向的调整，必须在 [ADAPTATION-LOG.md](ADAPTATION-LOG.md) 登记 `ADAPT` 编号；先记录触发、改动和验证方案，完成后回填结果。当前基线的运行中代码与产物不改。
 
 ## M0：环境与吞吐基线
 
@@ -50,6 +51,8 @@
 
 ## M1：LLM 协议与基线
 
+> 当前执行顺序（覆盖条目编号）：M1-04（运行中）→ M1-08（B2 观测诊断）→ M1-06 → M1-07。M1-08 是 2026-12-26 按 [ADAPT-001](ADAPTATION-LOG.md) 批准的优先诊断臂。
+
 - [x] **M1-01 数据划分**：确定并落盘 `meta-train` / `meta-val` / `test` 种子范围，封存 `test`。
   - 状态：已完成（2026-12-26 16:37 +08:00）
   - 实施：新增 `configs/data-splits.yaml`（`M1-01-v1`）与 `src/spire_rsi/splits.py`：`meta-train` 1000–1099（100）、`meta-val` 2000–2029（30）、`test` 3000–3029（30，封存）；诊断种子 11–26 不与划分重叠。加载器默认 `access="rsi"`，读取 `test` 会抛 `SealedSplitError`，只有 `access="final"` 可以解锁。
@@ -69,7 +72,7 @@
   - 修复：首轮正式批次遇到 `JSON_REPAIR_PROMPT.format` 花括号未转义导致 `KeyError`；已修复并增加回归测试。恢复守卫只跳过终态 `WIN`/`LOSS` 且无错误的摘要。
   - 证据：`artifacts/llm-eval/m1-03-meta-val-json/`（`aggregate.json`、30 份 `seed-*.json/.jsonl`）、`artifacts/llm-eval/m1-03-meta-val-json.log`、`artifacts/llm-eval/m1-03-floor-backfill.log`、`docs/EVAL-METHOD.md`。
 - [ ] **M1-04 bounded notes 基线 C**：实现经验记忆并评测。
-  - 状态：进行中（2026-12-26 21:25 +08:00；后台 job `pwsh-73d8fecda0ef4d07` 仍在运行；训练 1000–1003 已完成，分别 `LOSS`/floor 9、15、15、8；seed 1004 已开始；`notes.json` 已 4 次更新、1,947 字符）
+  - 状态：进行中（2026-12-26 21:52 +08:00；后台 job `pwsh-73d8fecda0ef4d07` 仍在运行；训练 1000–1004 已完成，均为 `LOSS`，floor 依次为 9、15、15、8、9；seed 1005 训练到 step 20；`notes.json` 已 5 次更新、2,312 字符；30 局冻结 notes 评测尚未开始）
   - 实施：新增 `src/spire_rsi/llm/notes.py`（有界笔记状态、反思追加、超预算压缩/确定性回退、摘要与成本记录）；`run_llm_episode` 支持可选 `notes`，仅把有界 Hints 追加到系统提示，不改动作协议、工具、控制流或逐决策上下文，并在摘要写入 `policy.kind=llm_bounded_notes` 和笔记字符数/SHA-256。
   - 执行：新增 `scripts/eval_llm_notes.py`（`--phase train|eval|all`，默认在 `meta-train` 顺序训练 10 局，`meta-val` 30 局并行评测；笔记状态 `notes.json`、逐局摘要/日志、按笔记哈希跳过已完成评测；反射调用成本单独记入笔记历史与 `aggregate.json`）。
   - 验证：`python -m ruff check --no-cache scripts/eval_llm_notes.py src/spire_rsi/llm/notes.py src/spire_rsi/llm/spire_episode.py tests/test_llm_notes.py` 通过；`python -m pytest --disable-warnings` → `506 passed`，退出码 0；`eval_llm_notes.py --help` 正常。若反思调用失败或返回空文，训练运行器保留已完成对局摘要，下次只重试反思而不重跑对局；训练未完成时跳过评测。
@@ -92,9 +95,21 @@
   - 状态：待办（依赖 M1-06）
   - 验收：每个可用产品报告 30 个种子的胜率、Wilson 95% CI、非法动作、工具调用/失败、token/费用、延迟和产品版本；P 组不并入 A–G 主表，不作为 RSI 训练/验证材料；阻塞产品单列。
   - 证据：有待补充。
+- [ ] **M1-08 B2 完整公开观测诊断臂**：在不加 notes、技能或派生摘要的前提下，补全模型可见的牌组与牌堆内容，隔离测量观测完整性。
+  - 状态：已批准，待 M1-04 完成后实施（优先级高于 M1-06/M1-07；未改动 B/C 默认渲染或运行中产物）
+  - 设计：状态渲染器增加当前牌组、抽牌堆、弃牌堆和消耗牌堆中的卡牌多重集合，按稳定键排序，不显示抽牌顺序；只使用公开状态，不读取 SpireNet 输出、RNG 或隐藏信息。
+  - 控制：与 B 相同模型/服务版本、采样参数、动作协议、步数上限及 30 个 `meta-val` 配对种子；先只改观测内容，伤害/击杀线等派生摘要留作单独 ADAPT 条目。
+  - 验收：B2 30 局有逐局与聚合记录、楼层、协议错误和 token/延迟；报告与 B 的配对楼层/胜率差值和失败切片；结论写入 ADAPT-001 与 PROGRESS。证据待补。
+  - 记录：`docs/ADAPTATION-LOG.md` 的 `ADAPT-001`。
 
 ## M2：最小 RSI 闭环
 
+- [ ] **M2-00 停滞反馈与适配评审**：连续无晋级时强制评审并修改适配，禁止无限重复同类失败编辑。
+  - 状态：进行中（策略状态机已实现并有单测；待接入 M2 外环和运行产物）
+  - 规则：连续 3 轮无晋级触发普通评审，连续 5 轮触发强制评审；评审未完成时不得生成新 round；真正修改后清零，`CONTINUE` 保留计数，强制评审不得原样继续。阈值、评审选择和台账规则见 [ADAPTATION-LOG.md](ADAPTATION-LOG.md)。
+  - 实施：新增 `src/spire_rsi/adaptation.py`（`StagnationPolicy`、`StagnationTracker`、审计快照）与 `tests/test_adaptation.py`。
+  - 验证：`$env:PYTHONPATH='src'; python -m pytest --disable-warnings tests/test_adaptation.py` → `6 passed`，退出码 0；全量测试 `558 passed`，退出码 0；目标 Ruff 通过。
+  - 验收：外环每个 round 的晋级结果进入 tracker，评审和改动写入运行 JSON 和台账；测试覆盖 3/5 轮阈值、pending 阻塞、继续/修改/停止。外环接入待做。
 - [ ] **M2-01 失败轨迹挖掘**：从 `meta-train` 采集失败模式。
   - 状态：待办
 - [ ] **M2-02 原子化 harness 编辑**：prompt、skill、memory、工具策略可版本化地小步修改。

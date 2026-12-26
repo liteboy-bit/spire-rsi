@@ -308,3 +308,10 @@
 - 后台 job `pwsh-73d8fecda0ef4d07` 仍在运行；训练 1000–1003 均已完成且均为 `LOSS`，`furthest_floor` 依次为 9、15、15、8。
 - seed 1004 已开始；`notes.json` 为 `updates=4`、`train_seeds=[1000,1001,1002,1003]`、`text_chars=1,947`。
 - 尚无最终评测结果或新错误；不重复启动同一批次。
+
+### 2026-12-26 21:52 +08:00 | 框架反馈机制与 B2 观测诊断方案
+- 用户明确要求：框架必须具备“反馈—修改”机制；多轮无进展时考虑修改适配；所有调整记录在案。已确立为 [ADAPTATION-LOG.md](ADAPTATION-LOG.md) 台账规则，并写入 [LLM-RSI-Research-Plan.md](LLM-RSI-Research-Plan.md) 的外环流程。
+- ADAPT-002：新增 `src/spire_rsi/adaptation.py` 的 `StagnationPolicy`/`StagnationTracker`：连续 3 轮没有候选晋级触发评审，5 轮触发强制评审；评审待处理时阻断下一轮；真正修改后清零，`CONTINUE` 保留计数，强制评审禁止原样继续，`STOP` 关闭循环。验证：`$env:PYTHONPATH='src'; python -m pytest --disable-warnings tests/test_adaptation.py` → `6 passed`，退出码 0；全量测试 → `558 passed`，退出码 0；目标 Ruff 通过。这是控制流程实现，尚待接入 M2 外环。
+- ADAPT-001：批准 B2 完整公开观测诊断臂，补全当前牌组、抽牌/弃牌/消耗牌堆内容，不显示抽牌顺序，不加 notes、技能、派生摘要或 SpireNet 输出；与 B 使用同模型、采样参数和 30 个 `meta-val` 配对种子。状态为已批准、待 M1-04 结束后实施；当前默认渲染和 M1-04 产物未改。任务记录为 M1-08，优先于 M1-06/M1-07。
+- M1-04 仍由后台 job `pwsh-73d8fecda0ef4d07` 正常运行：训练 1000–1004 已完成且均为 `LOSS`，floor 9、15、15、8、9；seed 1005 已到 step 20；`notes.json` 为 5 次更新、2,312 字符。尚无最终 30 局评测结果。
+- 下一步：等待 M1-04 完成并做配对评测；随后实施 B2 观测臂；M2 外环编码时接入停滞 tracker 并持久化审计快照。既有 B/C 结果不得被新改动覆盖。
