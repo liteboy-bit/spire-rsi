@@ -8,9 +8,9 @@ the RSI loop; it is available only to a caller that declares ``access="final"``.
 
 from __future__ import annotations
 
+from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Iterator, Mapping
 
 import yaml
 

@@ -112,7 +112,9 @@ def main() -> int:
             while not frame.is_terminal and decisions < args.max_steps:
                 frame = host.step(rng.randrange(frame.n_actions))
                 decisions += 1
-            result = {0: "IN_PROGRESS", 1: "WIN", 2: "LOSS", 3: "ABORTED"}.get(int(frame.result), str(frame.result))
+            result = {0: "IN_PROGRESS", 1: "WIN", 2: "LOSS", 3: "ABORTED"}.get(
+                int(frame.result), str(frame.result)
+            )
             if frame.is_terminal:
                 terminal_reason = frame.gvals[G_TERMINAL_REASON]
                 policy_decisions = frame.gvals[G_POLICY_DECISIONS]

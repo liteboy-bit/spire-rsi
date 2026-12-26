@@ -8,11 +8,15 @@ from __future__ import annotations
 
 import re
 import sys
-from typing import Any, Iterable
+from collections.abc import Iterable
+from typing import Any
 
 from ..baselines.spirenet import SpireNetRuntimePaths
 
-_MARKUP_RE = re.compile(r"\[/?(?:gold|blue|green|red|orange|purple|white|gray|grey)(?:=[^\]]*)?\]", re.I)
+_MARKUP_RE = re.compile(
+    r"\[/?(?:gold|blue|green|red|orange|purple|white|gray|grey)(?:=[^\]]*)?\]",
+    re.I,
+)
 _BRACE_RE = re.compile(r"\{([^{}]+)\}")
 
 KIND_NAMES = {
@@ -309,17 +313,19 @@ class PublicFrameRenderer:
         lines.append(
             f"RUN act={int(g[G.ACT_INDEX]) + 1} act_id={self.name('act', int(g[G.ACT_ID]))} "
             f"floor={int(g[G.ACT_FLOOR])}/{int(g[G.TOTAL_FLOOR])} "
-            f"room={self.name('enum:RoomType', int(g[G.ROOM_TYPE]))} ascension={int(g[G.ASCENSION])}"
+            f"room={self.name('enum:RoomType', int(g[G.ROOM_TYPE]))} "
+            f"ascension={int(g[G.ASCENSION])}"
         )
         if kind == int(S.Kind.COMBAT):
             lines.append(
-                f"COMBAT round={int(g[G.COMBAT_ROUND])} side={self.name('enum:CombatSide', int(g[G.COMBAT_SIDE]))} "
+                f"COMBAT round={int(g[G.COMBAT_ROUND])} "
+                f"side={self.name('enum:CombatSide', int(g[G.COMBAT_SIDE]))} "
                 f"phase={self.name('enum:PlayerTurnPhase', int(g[G.PLAYER_PHASE]))}"
             )
 
         seats = tables[int(S.Table.SEATS)]
         player_seat = next((row for row in seats if int(row[S.SeatCol.SEAT]) == 0), None)
-        player_creature_row = int(player_seat[S.SeatCol.CREATURE_ROW]) if player_seat else 0
+        _player_creature_row = int(player_seat[S.SeatCol.CREATURE_ROW]) if player_seat else 0
         if player_seat:
             p = player_seat
             energy = int(p[S.SeatCol.ENERGY])
@@ -334,7 +340,13 @@ class PublicFrameRenderer:
                 f"exhaust={int(p[S.SeatCol.EXHAUST_COUNT])} deck={int(p[S.SeatCol.DECK_COUNT])}"
             )
             lines.append(
-                f"POTIONS {', '.join(self.name('potion', int(row[S.PotionCol.POTION_ID])) for row in data['potions'] if int(row[S.PotionCol.POTION_ID]) > 1) or '(none)'}"
+                f"POTIONS {
+                    ', '.join(
+                        self.name('potion', int(row[S.PotionCol.POTION_ID]))
+                        for row in data['potions']
+                        if int(row[S.PotionCol.POTION_ID]) > 1
+                    ) or '(none)'
+                }"
             )
             relic_text = ", ".join(
                 self.name("relic", int(row[S.RelicCol.RELIC_ID]))
@@ -415,7 +427,8 @@ class PublicFrameRenderer:
                 lines.append(f"  option#{idx} {self.option_description(idx, data)}")
         if kind == int(S.Kind.CARD_SELECT):
             lines.append(
-                f"SELECTION min={int(g[G.SEL_MIN])} max={int(g[G.SEL_MAX])} count={int(g[G.SEL_COUNT])}"
+                f"SELECTION min={int(g[G.SEL_MIN])} "
+                f"max={int(g[G.SEL_MAX])} count={int(g[G.SEL_COUNT])}"
             )
             # Show the cards referenced by legal SELECT_CARD actions; this is the
             # exact choice set even when the deck is large.
@@ -426,12 +439,15 @@ class PublicFrameRenderer:
                     if ridx not in shown_cards and 0 <= ridx < len(data["cards"]):
                         shown_cards.add(ridx)
             for ridx in sorted(shown_cards)[:40]:
-                lines.append(f"  card#{ridx} {self.card_label(data['cards'][ridx], text_limit=100)}")
+                lines.append(
+                    f"  card#{ridx} {self.card_label(data['cards'][ridx], text_limit=100)}"
+                )
         if kind == int(S.Kind.CARD_REWARD) or kind == int(S.Kind.BUNDLE):
             lines.append("OFFERED CARDS are named in ACTIONS (PICK_OFFER_CARD).")
         if kind == int(S.Kind.EVENT):
             lines.append(
-                f"EVENT {self.name('event', int(g[G.EVENT_ID]))} page_key={int(g[G.EVENT_PAGE_KEY])}"
+                f"EVENT {self.name('event', int(g[G.EVENT_ID]))} "
+                f"page_key={int(g[G.EVENT_PAGE_KEY])}"
             )
         if kind == int(S.Kind.REST):
             lines.append("REST CHOICES are shown in ACTIONS (CHOOSE_OPTION).")

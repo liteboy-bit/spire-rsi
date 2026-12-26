@@ -61,6 +61,20 @@ python -m spire_rsi.cli spirenet-eval --characters IRONCLAD --seeds 11 --ascensi
 
 Omit `--characters` to run all six roles. Paths are auto-detected from `runtime/` and `vendor/` when config values are null; details are in [docs/ENVIRONMENT.md](docs/ENVIRONMENT.md).
 
+## EX decision explanation (isolated research)
+
+The offline T4 audit is available independently of Host, model weights and API keys:
+
+```powershell
+$env:PYTHONPATH = "src"
+python -m spire_rsi.explain audit
+python -m spire_rsi.cli explain audit --json
+python -m spire_rsi.cli explain smoke --output-dir artifacts/explain/example-offline
+```
+
+T4 is a manually constructed development fixture, not an observed model result.
+The EX package does not change the main decision arms. Use `python -m spire_rsi.cli explain --help` for local preflight, import audit, blind prediction/sealing/scoring, evidence and branch summary. See [EX tracking](docs/ex/README.md).
+
 ## Expected local layout
 
 ```text

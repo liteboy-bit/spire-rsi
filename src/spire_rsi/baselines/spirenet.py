@@ -17,7 +17,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from ..config import AppConfig, REPO_ROOT
+from ..config import REPO_ROOT, AppConfig
 
 DEFAULT_CHARACTERS = ("IRONCLAD", "SILENT", "DEFECT", "REGENT", "NECROBINDER", "FOOL")
 RESULT_NAMES = {0: "IN_PROGRESS", 1: "WIN", 2: "LOSS", 3: "ABORTED"}
@@ -58,7 +58,8 @@ def resolve_runtime_paths(
         value = Path(explicit).expanduser() if explicit is not None else configured
         if value is None:
             raise FileNotFoundError(
-                f"{label} is not configured; pass it explicitly or set the matching environment variable"
+                f"{label} is not configured; pass it explicitly "
+                "or set the matching environment variable"
             )
         return value.resolve()
 
@@ -137,16 +138,21 @@ class SpireNetBaseline:
         self.character = character.upper()
         self.checkpoint = resolve_checkpoint(paths.models_dir, self.character, checkpoint)
         self.ux_guard = ux_guard
-        self.log_dir = Path(log_dir) if log_dir is not None else REPO_ROOT / "artifacts" / "baseline"
+        self.log_dir = (
+            Path(log_dir) if log_dir is not None else REPO_ROOT / "artifacts" / "baseline"
+        )
         self.log_dir.mkdir(parents=True, exist_ok=True)
 
         if str(paths.server_dir) not in sys.path:
             sys.path.insert(0, str(paths.server_dir))
+        # Preserve the original runtime initialization order for the vendor imports.
+        # isort: off
         import torch  # type: ignore
 
         import infer  # type: ignore
         from spire.host import HostConfig, HostProcess  # type: ignore
         from spire.vocab import Catalog, Vocab  # type: ignore
+        # isort: on
 
         self._infer = infer
         self._host_config_cls = HostConfig

@@ -3,16 +3,16 @@
 from __future__ import annotations
 
 import json
-import os
 import sys
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO / "vendor" / "spire-advisor-server"))
 
-from spire.host import HostConfig, HostProcess  # type: ignore
+# These imports intentionally resolve the vendored server after sys.path setup.
+from spire.host import HostConfig, HostProcess  # type: ignore  # noqa: E402
 
-from spire_rsi.baselines.spirenet import _host_env  # type: ignore
+from spire_rsi.baselines.spirenet import _host_env  # type: ignore  # noqa: E402
 
 
 def main() -> None:

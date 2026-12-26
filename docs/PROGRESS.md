@@ -142,6 +142,14 @@
 - 重启：16:44 启动 job `pwsh-93198f08f13b4576`（4 worker，复用 `artifacts/llm-eval/m1-03-meta-val-json/`；成功的种子会跳过，错误/缺失种子重跑）；运行器会重建 `aggregate.json`。
 - 下一步：等待 30 局完成并记录汇总指标；随后自动开始 M1-04。
 
+### 2026-12-26 16:52 +08:00 | EX 批次 A：公开题、全候选审计与盲测隔离
+
+- 仓库开工基线 d7696f9；fetch 后远端新增 6feb946、8d7100d、7441a0b、d11de87（zouwei，M0/M1 与 JSON 修复等）。只保存主代理 CLI 改动，安全 fast-forward 到 d11de87，再恢复 EX 注册。合作者主实验协议、提示词、新 split/统计文件与进度原样保留；未读取封存测试种子。
+- W1（EX-01）19 项；W2（EX-02/06/14 流程）43 项；W5（EX-03）18 项；主代理跨模块 3 项，共 83 项离线通过、0 失败。初次 Ruff 有 W2 三行长度问题，已修复，全目标 Ruff 0.17.8 clean；远端快进后 A + 最新主线 129 passed / 0 failed（主线 46）。Python 3.12.7，pytest 7.4.4；本机未装 uv，按现有 Python + Git 忽略的 Ruff 工具执行。无真实模型或 Host 启动、0 付费。
+- T4 是人工开发题：首选跳过，A 比 B 高 1.5，但两张均输给跳过；人工预测 A 的 regret 1.2，margin 1.2。换序、C 仍首选、目标/禁选/强制/近并列、81 个动作、遮蔽真实语义键与锁前拒绝一并验收。未把结果当胜率或真实教师实测。
+- 复现：`$env:PYTHONPATH='src;artifacts/explain/_devtools'; python -m spire_rsi.explain audit`、`python -m spire_rsi.cli explain audit`；`python -m pytest -q -o addopts= -p no:cacheprovider tests/explain/w1/test_public.py tests/explain/w2/test_blind_eval.py tests/explain/w5/test_audit.py tests/explain/integration`。入口仅在 explain 时加载；主线 CLI JSON 默认与 legacy-text 保持，完整回归通过。
+- 完整人工 T4 中文、公开题、独立受限标签映射、封存预测、评分 JSON、全部实际命令与测试输出：`artifacts/explain/20261226-batch-a/`（Git 忽略）。A 离线流程 pass；实际独立预测、教师/实局、EX-S 生成质量未验。继续批次 B 与 C/D/E，不等待缺失真实材料。
+
 ### 16:55 | 定时检查：M1-03 批次运行中
 - GitHub：`scripts/sync_github.ps1 -Merge` 输出 `worktree_clean=True`、`incoming_commits=0`、`MERGE=already_up_to_date`、`head=d11de87`；直连 fetch 失败后本地代理重试成功。
 - 批次：job `pwsh-93198f08f13b4576` 仍在运行，4 个 worker 分别推进 seed 2000–2003；日志显示它们已到 60–70 决策，修复后未再出现 `KeyError` 或 `done ... error`。尚未产生新的完整局摘要，`aggregate.json` 仍待批次结束生成。
@@ -149,9 +157,47 @@
 - 证据：`artifacts/llm-eval/m1-03-meta-val-json.log`（16:55 末尾）、`job_list` 中 `pwsh-93198f08f13b4576` 为 running。
 - 下一步：继续等待并按时检查；批次完成后读取 `aggregate.json`，更新 M1-03 状态后自动进入 M1-04。
 
-### 17:20 | 增加现成 Agent harness 产品对照（P 组）
+### 2026-12-26 16:56 +08:00 | EX 批次 B：早期两问对照与条件知识
+
+- W6 EX-S 的实际离线替身为三个开发题 × EX0/EX2-manual × 两问 = 12/12；统一入口 `python -m spire_rsi.cli explain smoke --output-dir artifacts/explain/20261226-batch-b-registered` 已执行。全部六组确定性门 pass，语义核实 unknown；12 模拟请求、模拟 1560 token、真实请求 0、费用 0 元，价格未测。T1 部分截图字段及原排序由 CASES 描述，T2 历史合成帧真实权重首选，T3 人工锚点；非三个独立真实局面。
+- 第一轮 `artifacts/explain/w6-exs-fixture-20261226/` 保存完整输入、答复和失败；发现 T1 EX2 两答误提不可选跳过，新 L1 拒绝。修订独立目录 `artifacts/explain/w6-exs-fixture-r2-20261226/` 复跑 12/12，逐题分析见 `reports/audit.md`。T1 条件 3 费连打漏 22 基础伤害/剩 0 费与痛击反例，T2/T3 具体同屏费用和干预分差缺失，追问主正文高度模板化。两组差异不证明真实模型更好。
+- W5 条件知识通过 24 项（上限、整条剔除、同源排除、版本与反例），EX0 不加载知识；EX2 每次最多四条、800 输入 token（实际以 UTF-8 代理上界核对，非 provider token）。W6 14 项、主代理入口 1 项，总 B 39 passed / 0 failed，Ruff clean；独立暂存树导出全量回归 168 passed / 0 failed。模型请求不自动联网；固定替身被明确标记。
+- 原文：`artifacts/explain/20261226-batch-b-registered/reports/transcript.md`，`reports/answers.jsonl`，`restricted/requests.jsonl`；另有 `metrics/l1.json`、`metrics/summary.json` 和本批实际测试日志。首次错例与修订原文均不入 Git。真实 EX-S 需经授权冻结模型服务/预算及带真实首选的公开题；继续其余可离线工作。
+
+### 2026-12-26 16:58 +08:00 | EX 批次 E：内存 Host 状态机与第一幕窗口
+
+- W1 EX-11/12 的 20 项独占测试、主代理命令联调 1 项，共 21 passed、Ruff clean。前缀 reference 一次推理/fast 零次，校验动作行重排、语义键/目标、摘要、历史还原、最后动作、分支资源释放；缺历史不得宣称护栏等价。
+- 实际运行 1 个独立人工内存起点、2 条分支。左 [A,B] 到 act1_complete，右 [B] 提前死亡；第一幕配对分母 1，差值 −1 仅是人工状态机结果，非真实游戏效果或胜率。另测固定同一首步改路线及止损、无精英、缺采样、跨幕回血、重复起点、截断非失败和升级屏。真实 Host 启动/起点=0。
+- 复现：`python -m pytest -q -o addopts= -p no:cacheprovider tests/explain/w1/test_replay_branches.py tests/explain/integration/test_rollout_entry.py`；`python -m spire_rsi.cli explain rollout --pairs artifacts/explain/20261226-batch-e/restricted/pairs.json` 仅汇总已有记录、不启动 Host。实际记录、汇总及验证日志在 `artifacts/explain/20261226-batch-e/`（Git 忽略）。
+- EX-11/12 离线流程 pass，真实准入 blocked：缺同版 v0.114.0 Host/前缀/独立起点及采集授权；不得用 v0.115 客户端替代。0 真实请求、费用0，不对原策略改选或发布。
+
+### 2026-12-26 17:04 +08:00 | EX 批次 C/D 联合验收：证据与权重链路
+
+- C/D 相互依赖跨模块测试（W3 的规范化回包同时进入 W2 与 W5），故一次提交，避免中间提交存在不可运行的测试。W2 65/65、W3 45/45、W4 54/54、W5 累计 85/85（含后批 export）、W6 累计 33/33；主代理新增 3 个入口联调。整工作树全量 375 passed / 0 failed，EX 全量 Ruff clean；C/D 独立暂存树回归 358 passed / 0 failed。第一次跨 C/D 230 pass / 1 fail：client-only 误设可比较正例，按 W3 同帧原始回复契约改为 advisor 正例并新增 client-only 负例，未降低门槛。
+- EX-04 I 本机真实 v0.115.0 / Advisor 1.9.0 铁甲 EMA 97070、CPU float32 载入 3.063s；未生成真实帧。H 缺同版 v0.114.0 Host、程序集和补丁/实际难度。EX-05 读取历史公开转录 4 份，2 question_only 接纳、2 预览/未确认拒收，匹配可重推帧 0。报告 `artifacts/explain/w3-source-audit/reports/source-preflight.json`；复现入口 `python tests/explain/w3/run_preflight.py --install <游戏根> --models <模型目录> --python <专用Python> --hud-dir ../tests/fixtures/baseline --out <新报告目录>`。
+- EX-07 独立人工组 1，3 合格操作、10 故障排除、35 fake forward；T4 验原样/逆操作最大误差 0，A 分数 −1.2→−0.2 对跳过 Δg +1、m 1.2→0.2、不翻转。W4 完整报告 `artifacts/explain/w4-fixture-20261226/`。同机另复跑既有公开合成输入：真实锁定铁甲权重 16 合成帧（非玩家实局），6.075s 进程墙钟、诊断 298.22ms，移除添柴黑暗之拥→跳过，Δg −10.5767；原版展示首选不变，外部关键文件 SHA/mtime 6/6 无变，0 外部模型请求。原文 `historical-native/stdout.json`，命令 `..\.venv\Scripts\python.exe -B ..\tools\replay_v6_explanations.py --native-only`。新同版真实帧/清洗对拍/独立重复误差带及 T3 组合未获得，不签真实干预。
+- W2/W3/W5：评分统一接受 score_type/score_kind 的明确同尺度原始 logits；类型冲突、显示/概率、异尺度、护栏改写、缺分均不算 margin 或 Regret，保留能核对的排序。校准按独立组、指纹、组重叠拒收；主臂封存种子未打开。研究端真实同屏评分样本 0。
+- EX-09：12 个合成请求封装（3 来源模板、0 真实独立组）× 三臂 × 两问 = 72/72 替身，模拟 9360 tokens；另外 T1 三连问/寻龙尺第一抓/换屏/A–D 地图共 9/9 替身（不计 72）。初版扩展 5 个结构不一致，保留失败，r2 修正；A/B/C 固定快评仍错误说缺图，不能当地图理解通过。12 金标题合成裁判 × 交换两次 = 24 请求；合成判据正确 12/12，严重漏判0；偏左负例 0/12、漏24；48 条人工时间只验门控，真实显示/非劣与质量 blocked。完整原文和账本 `artifacts/explain/w6-ex09-72-fixture-r2-20261226/`、`w6-followups-fixture-r2-20261226/`；逐题负例与初版保留在各自原目录。
+- EX-10：最多两个合成单项候选，冻结 `ex-candidate-2b56736eba46750e3175`；人工夹具不是人工终审。合成独立评分/单项门控/复测计划全部保留，真实样本 0；第 2/5 轮仅计划，禁止消费端使用或发布。合成裁判、时序与候选原始 JSON / 审计 `artifacts/explain/w6-cf-fixture-20261226/reports/audit.md`。本轮 EX 实际模型请求 0、费用 0。
+- 主代理 `python -m spire_rsi.cli explain --help`：支持 preflight/capture/frame-check（本地/不启动 Host）、predict/seal/score（公开题与映射分离、锁定先于揭示）、evidence、probe-report。实际使用 W4 夹具 JSON：无独立校准时 exit 2；显式人工校准时 exit 0，Δg=1.0，真实效果仍 blocked。完整输入/JSON/真实测试命令输出 `artifacts/explain/20261226-batch-cd/`。继续包准入/最终回归，不修改原版默认动作。
+
+### 2026-12-26 17:08 +08:00 | EX 批次 F：候选研究包、独立门控与最终离线验收
+
+- W6 的实际合成冻结候选 `ex-candidate-2b56736eba46750e3175` 送入 W2 登记门控（空独立题集占位，真实独立组 0，不是真实预登记），判 `insufficient_evidence`、release_authorized=false。W5 对同一单项人工候选包装，研究完整性 pass、消费端 blocked、approved=false，动作 `disable_knowledge_keep_original`，SpireAdvisor 仍唯一决策来源；没有真实终审、时延、影子对拍或回退实测。
+- W5 导出 17 项加主代理 1 项，18/18、Ruff clean。统一入口 `python -m spire_rsi.cli explain export --package artifacts/explain/20261226-batch-f/restricted/research-package.json` 按预期 exit 2（禁止使用）。独立门控、候选包、完整理由和命令结果见 `artifacts/explain/20261226-batch-f/`。注册入口另复跑 72/72、9/9 替身；是 C/D 同源重复、非新增独立样本，模拟 9360/1170 token，真实请求 0，实际费用 0。
+- 全工作树最终基准 `python -m pytest -q -o addopts= -p no:cacheprovider` 376 passed / 0 failed（主线 46；EX 330）；`python -m ruff check --no-cache src/spire_rsi/explain tests/explain` all checks passed。旧 CLI 与 JSON 动作协议保留、EX 只惰性独立加载，未改变原 SpireAdvisor、B/C/D/E 主臂、外部 LLMAdvisor、计划任务、连接凭据或客户端。未推送。完整交接见 [执行报告](ex/EXECUTION-REPORT-2026-12-26.md)。
+- 下一步：研究流程已就绪；真正 EX-S 需要三至五个带可核对首选的公开局面及获准固定模型请求预算，随后可重推合规帧包/同版 CPU 校准、H 真实对拍、独立留出集、人评和消费端影子。当前不可宣称解释改进、真实胜率、低延迟或发布。
+
+### 2026-12-26 17:15 +08:00 | 全仓 CI 兼容修复
+
+- GitHub Actions #15（d7696f9）及 #19（8644d80）在 `uv run ruff check .` 分别报 27、37 项，pytest 尚未执行。
+- 经授权修复全仓样式/导入问题，保留供应商运行时原导入顺序，明确标注直接脚本 sys.path 初始化后导入；提示词字符串 AST 与原版完全一致。11 个 Python 文件除导入调整与一个未使用变量改名外，非导入 AST 全部相同。未改决策策略或运行配置。
+- 本机 Python 3.12.7，Ruff 0.17.8（同 uv.lock）：`python -m ruff check --no-cache .` 全仓通过；`python -m pytest -q -o addopts= -p no:cacheprovider` 376 passed / 0 failed。远端 CI 结果待推送后核实。
+
+### 2026-12-26 17:20 +08:00 | 增加现成 Agent harness 产品对照（P 组）
 - 根据讨论，研究计划新增 P 组外部效度对照：DSH、Codex、MiniMax 的现成 Agent harness 作为独立产品臂，不与 A–G 主表混算。
-- 方法约束：固定产品版本、模型、系统提示、工具 schema 和超时配置；只通过受限适配器暴露 SpireHost 的公开状态、合法动作和 `step`，不提供 shell、文件读取、网络、seed/test 标签、SpireNet 概率或 value；产品默认模型与同模型子臂分开标记。
+- 方法约束：固定产品版本、模型、系统提示、工具 schema 和超时配置；只通过受限适配器暴露 SpireHost 的公开状态、合法动作和 `step`，不提供 shell、文件读取、网络、评测种子编号、分片标签、SpireNet 概率或 value；产品默认模型与同模型子臂分开标记。
 - 任务：[TASKS.md](TASKS.md) 新增 M1-06（适配器与可行性）和 M1-07（`meta-val` 配对种子的 P 组对照），状态均为待办；外部依赖包括产品安装、API 可用性和可配置模型，不可用产品记录阻塞原因。
 - 计划：[研究计划](LLM-RSI-Research-Plan.md) 增加 P 组分组和 6.3 节协议；P 组结果与 A（SpireNet）、B–E（自写 harness）分表报告，不作为 RSI 候选的训练/验证材料。
+- 合并：远端新增 7 个合作者提交（EX A–F 与 Ruff 修复），手工作 `git merge origin/main` 合并，保留双方 PROGRESS/TASKS 条目，未 rebase/强推。
 - 影响：当前 M1-03 批次继续运行，未启动新的长任务；P 组排在现有 M1 主线之后，保持一次一个长任务。

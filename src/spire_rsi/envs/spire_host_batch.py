@@ -11,10 +11,11 @@ from __future__ import annotations
 
 import os
 import sys
+from collections.abc import Sequence
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Sequence
+from typing import Any
 
 from ..baselines.spirenet import SpireNetRuntimePaths, _host_env
 from ..config import REPO_ROOT
@@ -72,7 +73,10 @@ class SpireHostBatchEnv:
     def _make_config(self, index: int, seed: int) -> Any:
         log_path = (
             self.log_dir
-            / f"SpireHost-batch-{self.character.lower()}-slot{index}-seed{seed}-{os.getpid()}.stderr.log"
+            / (
+                f"SpireHost-batch-{self.character.lower()}-slot{index}-"
+                f"seed{seed}-{os.getpid()}.stderr.log"
+            )
         )
         try:
             log_path.unlink()

@@ -152,7 +152,10 @@ def main() -> int:
                 )
                 if not resp.get("ok"):
                     raise RuntimeError(f"inference failed: {resp}")
-                actions = [a for a in resp["actions"] if not a.get("banned") and a.get("prob", 0.0) > 0.0]
+                actions = [
+                    a for a in resp["actions"]
+                    if not a.get("banned") and a.get("prob", 0.0) > 0.0
+                ]
                 if not actions:
                     raise RuntimeError(f"no selectable action: {resp['actions'][:3]}")
                 action = int(actions[0]["row"])
@@ -188,7 +191,9 @@ def main() -> int:
         "first_action": first_action,
         "terminal": frame.is_terminal,
         "result": result,
-        "result_name": {0: "IN_PROGRESS", 1: "WIN", 2: "LOSS", 3: "ABORTED"}.get(result, str(result)),
+        "result_name": {0: "IN_PROGRESS", 1: "WIN", 2: "LOSS", 3: "ABORTED"}.get(
+            result, str(result)
+        ),
         "terminal_reason": terminal_reason,
         "policy_decisions": policy_decisions,
         "load_seconds": round(load_seconds, 3),
