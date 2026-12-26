@@ -84,7 +84,7 @@
 ### 16:18 | GitHub 合作者修改跟踪
 - 远端 `origin/main` 出现合作者 `tipical1` 提交 `b735b51`（2026-12-26 16:05 +08:00，`docs: plan SpireAdvisor decision explanation experiments and EX work items`）；已审阅并 fast-forward 到本地 `main`，无冲突。
 - 该提交新增 `docs/SpireAdvisor-Explanation-Research-Plan.md`、EX-00 至 EX-14 任务，并更新 `README.md`、`docs/TASKS.md`、`docs/PROGRESS.md`。本次未改动其研究计划，只把 EX 任务与原有 M0–M4 进度一起纳入跟踪。
-- 新增 `scripts/sync_github.ps1`：执行 `git fetch origin --prune`，报告 `incoming_commits`；`-Merge` 仅在干净工作区且可 fast-forward 时合并，脏工作区/分叉/冲突会退出并给出状态，不覆盖或不强推。首次测试在脚本尚未提交时正确返回 `MERGE=skipped_dirty`（exit 2）；提交后将在干净工作区复测。
+- 新增 `scripts/sync_github.ps1`：执行 `git fetch origin --prune`，报告 `incoming_commits`；`-Merge` 仅在干净工作区且可 fast-forward 时合并，脏工作区/分叉/冲突会退出并给出状态，不覆盖或不强推。首次测试在脚本尚未提交时正确返回 `MERGE=skipped_dirty`（exit 2）；提交后复测：`worktree_clean=True`、`incoming_commits=0`、`MERGE=already_up_to_date`、`SYNC_EXIT=0`。
 - 更新两条 DSH 定时任务：30 分钟检查与每日 23:30 汇总都先运行 GitHub 同步、审阅其他开发者提交，再把同步结果、实验进展和证据写入 `docs/PROGRESS.md`、更新 `docs/TASKS.md`，最后仅提交跟踪文档。
 - 证据：`scripts/sync_github.ps1`、`git log --oneline`（`b735b51`）、更新后的 `schedule_list` 输出、`docs/TASKS.md` 维护规则。
 - 下一步：每次定时检查先同步再记录；若远端历史分叉或文档冲突，登记阻塞并把远端/本地提交留给人工决定。
