@@ -56,6 +56,8 @@ def _parser():
     answer.add_argument(
         "--mode", choices=["quick", "compare", "alternative", "streamer", "blind"], required=True
     )
+    rollout = subs.add_parser("rollout", help="summarize existing paired windows; no Host startup")
+    rollout.add_argument("--pairs", type=Path, required=True)
     return parser
 
 
@@ -95,6 +97,11 @@ def main(argv: list[str] | None = None) -> int:
             from .questions import compose
 
             _print(compose(_read(args.case), args.mode, _read(args.context)))
+            return 0
+        if args.command == "rollout":
+            from .branches import summarize
+
+            _print(summarize(_read(args.pairs)))
             return 0
     except (OSError, ValueError) as exc:
         print(str(exc), file=sys.stderr)

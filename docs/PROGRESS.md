@@ -163,3 +163,10 @@
 - 第一轮 `artifacts/explain/w6-exs-fixture-20261226/` 保存完整输入、答复和失败；发现 T1 EX2 两答误提不可选跳过，新 L1 拒绝。修订独立目录 `artifacts/explain/w6-exs-fixture-r2-20261226/` 复跑 12/12，逐题分析见 `reports/audit.md`。T1 条件 3 费连打漏 22 基础伤害/剩 0 费与痛击反例，T2/T3 具体同屏费用和干预分差缺失，追问主正文高度模板化。两组差异不证明真实模型更好。
 - W5 条件知识通过 24 项（上限、整条剔除、同源排除、版本与反例），EX0 不加载知识；EX2 每次最多四条、800 输入 token（实际以 UTF-8 代理上界核对，非 provider token）。W6 14 项、主代理入口 1 项，总 B 39 passed / 0 failed，Ruff clean；独立暂存树导出全量回归 168 passed / 0 failed。模型请求不自动联网；固定替身被明确标记。
 - 原文：`artifacts/explain/20261226-batch-b-registered/reports/transcript.md`，`reports/answers.jsonl`，`restricted/requests.jsonl`；另有 `metrics/l1.json`、`metrics/summary.json` 和本批实际测试日志。首次错例与修订原文均不入 Git。真实 EX-S 需经授权冻结模型服务/预算及带真实首选的公开题；继续其余可离线工作。
+
+### 2026-12-26 16:58 +08:00 | EX 批次 E：内存 Host 状态机与第一幕窗口
+
+- W1 EX-11/12 的 20 项独占测试、主代理命令联调 1 项，共 21 passed、Ruff clean。前缀 reference 一次推理/fast 零次，校验动作行重排、语义键/目标、摘要、历史还原、最后动作、分支资源释放；缺历史不得宣称护栏等价。
+- 实际运行 1 个独立人工内存起点、2 条分支。左 [A,B] 到 act1_complete，右 [B] 提前死亡；第一幕配对分母 1，差值 −1 仅是人工状态机结果，非真实游戏效果或胜率。另测固定同一首步改路线及止损、无精英、缺采样、跨幕回血、重复起点、截断非失败和升级屏。真实 Host 启动/起点=0。
+- 复现：`python -m pytest -q -o addopts= -p no:cacheprovider tests/explain/w1/test_replay_branches.py tests/explain/integration/test_rollout_entry.py`；`python -m spire_rsi.cli explain rollout --pairs artifacts/explain/20261226-batch-e/restricted/pairs.json` 仅汇总已有记录、不启动 Host。实际记录、汇总及验证日志在 `artifacts/explain/20261226-batch-e/`（Git 忽略）。
+- EX-11/12 离线流程 pass，真实准入 blocked：缺同版 v0.114.0 Host/前缀/独立起点及采集授权；不得用 v0.115 客户端替代。0 真实请求、费用0，不对原策略改选或发布。
