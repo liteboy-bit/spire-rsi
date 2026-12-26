@@ -54,7 +54,7 @@ def _runtime_check(cfg: AppConfig) -> Check:
         return Check(
             "runtime:fast_native_runtime",
             "missing",
-            "set SPIRE_FAST_RUNTIME or runtime.library; binary is not committed",
+            "optional private accelerator; default M0 path uses C# SpireHost",
             category="artifact",
         )
     if not path.is_file():

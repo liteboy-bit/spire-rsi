@@ -278,7 +278,7 @@ RSI 带来的提升能否迁移到未见角色、未见卡牌/遗物/事件、�
 |---|---|---|
 | RSI 外环 | 通用方法与任务逻辑 | 候选生成、评测、门控、归档可迁移 |
 | 环境适配器 | 任务相关 | 状态、动作、奖励、终局定义 |
-| `fast_native_runtime` | STS2 专用 | Rust 无渲染规则引擎，不是通用 RL 环境 |
+| 环境 host | STS2 专用 | 公开路径是 C# `SpireHost`（驱动未修改的 `sts2.dll`）；私有 `fast_native_runtime` 是可选加速路径，不是公开仓库的依赖 |
 | SpireNet 模型/权重 | STS2 专用 | 观测 schema、tokenizer、动作空间、1207 模块、隐藏信息 critic 都与 STS2 绑定 |
 
 结论：RSI 方法是环境无关的；实验实例是 STS2 专用的；SpireNet 是专用 RL 系统，不是通用环境。
@@ -287,26 +287,30 @@ RSI 带来的提升能否迁移到未见角色、未见卡牌/遗物/事件、�
 
 从本地代码可以确认：
 
-1. **原生规则引擎**：`fast_native_runtime` 提供批量 reset / step / release，ABI v2，多线程运行；公开 SpireNet v2.2 仓库提供 C# `SpireHost` 作为可运行路径，但不含该二进制；旧本地测试包装器见 [test_calc6r6_model.py](../../spire-advisor/server/tests/test_calc6r6_model.py)。
+1. **无渲染 host**：公开 C# `SpireHost` 驱动未修改的 `sts2.dll`（TestMode），去掉渲染/UI 等待；私有 `fast_native_runtime` 另提供 ABI v2 的批量 reset / step / release。公开仓库不含该 DLL；旧本地测试包装器见 [test_calc6r6_model.py](../../spire-advisor/server/tests/test_calc6r6_model.py)。
 2. **紧凑观测**：结构化二进制 `Frame`，没有渲染、场景树和 UI 等待。
 3. **GPU 批量前向**：[model.py](https://github.com/YuuLuo/spirenet/blob/v2.2/py/spire/model.py) 中的 `GraphRunner` 使用 CUDA Graph、bf16、批量化；注释提到最多 256 的 batch 以及 CUDA Graph 对 CPU launch 开销的消除。
 4. **训练期特权 critic**：[critic.py](https://github.com/YuuLuo/spirenet/blob/v2.2/py/spire/critic.py) 说明 critic 可以看到隐藏抽牌顺序，而 policy 的 `Sample` 不可以看到；这是训练期不对称 critic。
 5. **可能的搜索/专家迭代**：[model.py](https://github.com/YuuLuo/spirenet/blob/v2.2/py/spire/model.py) 中存在 `include_pwin` / `pwin_logit` 路径，说明训练可能不只是 vanilla PPO；具体组成要看 `spire.train`。
 
-一句话：SpireNet 快在“无渲染 Rust 规则引擎 + 并行环境 + GPU 批量前向”，不是每一局游戏都在现场训练策略。
+一句话：SpireNet 快在“无渲染游戏 host + 多进程/批量环境 + GPU 批量前向”，不是每一局游戏都在现场训练策略。
 
 ### 5.3 运行时的必要组件
 
-快速实验需要的不是 Rust 编译器本身，而是：
+公开路径需要的不是 Rust 编译器本身，而是：
+
+- STS2 v0.114.0 游戏文件与 C# `SpireHost`（`SpireHost.exe --serve`）；
+- 匹配的 `vocab` / `catalog`；
+- 匹配的 `reset_flags`（Calc6r4：`134216475`）；
+- Python 侧 `HostConfig` / `RealHostSpec`、`Frame` 解析、状态序列化、动作解码；
+- 批量 host 包装器；
+- 奖励/终局/角色/模式配置。
+
+可选的私有原生路径还需要：
 
 - 匹配版本的 `fast_native_runtime` 二进制；
 - ABI v2 接口：`ft_create_v2`、`ft_batch_run_v2` 等；
-- 匹配版本的游戏规则；
-- 匹配的 `vocab` / `catalog`；
-- 匹配的 `reset_flags`（Calc6r4：`134216475`）；
-- Python 侧 `Frame` 解析、状态序列化、动作解码；
-- 批量 batch 包装器；
-- 奖励/终局/角色/模式配置。
+- 基于 `_NativeCaptureBatch` 的 `NativeBatchEnv`。
 
 训练还需要：
 
@@ -316,7 +320,7 @@ RSI 带来的提升能否迁移到未见角色、未见卡牌/遗物/事件、�
 - 模型权重与优化器状态；
 - 训练与评测的版本锁定。
 
-SpireAdvisor 发布包当前包含推理与控制端代码、测试包装器。公开 SpireNet v2.2 源码已提供 `py/spire/train.py` 与 C# `SpireHost`；本机仍缺 `fast_native_runtime`（公开仓库不含）与 STS2 v0.114.0 游戏文件，完整快速闭环尚未跑通。
+SpireAdvisor 发布包当前包含推理与控制端代码、测试包装器。公开 SpireNet v2.2 源码已提供 `py/spire/train.py` 与 C# `SpireHost`；本机仍缺 STS2 v0.114.0 游戏文件，完整快速闭环尚未跑通。`fast_native_runtime` 是可选私有加速路径，不阻塞公开 `SpireHost` 路径。
 
 ### 5.4 RSI 可利用的部分
 
@@ -349,8 +353,8 @@ SpireAdvisor 发布包当前包含推理与控制端代码、测试包装器。�
 | SpireNet v2.2 源代码 | 已获取 | `vendor/spirenet/`；`py/spire/train.py` 为训练入口 |
 | v2.2 `vocab.json` / `catalog.json` | 已获取并校验 | `runtime/vocab/spirenet-v2.2/` |
 | SpireNet v2.2 checkpoint | 待提供 | 六个 `.pt` 文件；放到 `runtime/models/spirenet-v2.2/`，或设置 `SPIRE_MODELS_DIR` |
-| `fast_native_runtime.dll` | 待提供 | 公开源码/发布包不含；放到 `runtime/bin/fast_native_runtime.dll`，或设置 `SPIRE_FAST_RUNTIME` |
-| STS2 v0.114.0 游戏文件 | 待提供 | 公开 C# `SpireHost` 路径需要；本机未发现 |
+| `fast_native_runtime.dll` | 可选，非必需 | 公开源码/发布包不含；有则放到 `runtime/bin/fast_native_runtime.dll` 或设置 `SPIRE_FAST_RUNTIME`，没有则走 `SpireHost` |
+| STS2 v0.114.0 游戏文件 | 待提供（默认路径必需） | 公开 C# `SpireHost` 路径需要；本机未发现 |
 | LLM | 已配置并烟测通过 | `configs/dsh-volcano-gateway.yaml`；key 由 `scripts/with_dsh_gateway.ps1` 从 DSH 凭据映射 |
 
 已确认的 v2.2 观测与权重元数据：
@@ -370,7 +374,7 @@ Checkpoint 文件名与 SHA-256（来自 v2.2 release notes）：
 | Defect | `DEFECT-s48d12-h15-v104813-ema.pt` | `7ccd0b179b1835032d69410c169a5781e6501cc06481e1cb747172b28cf1225f` |
 | Fool | `FOOL-s44fr4-h15-v255133-ema.pt` | `579f2cad5bc2076ba39a35d7050fe924ad33d67e2e74370f56037322ac9d52c0` |
 
-`fast_native_runtime.dll` 不随公开源码或 SpireAdvisor 发布包分发。若手上有生成 v2.2 权重的原始 Windows 训练/运行时目录，复制其中与 `v0.114.0-rc11b-calc6r4` 对应的 `fast_native_runtime.dll`；若没有，走公开 `SpireHost` 路径：需要 STS2 v0.114.0 游戏安装目录、.NET 9 SDK，并按 `vendor/spirenet/host/README.md` 构建。公开 `SpireHost` 不依赖 `fast_native_runtime`，但速度与批量接口不同，需在 M0 单独测吞吐。
+默认路径不需要 `fast_native_runtime.dll`：公开 SpireNet v2.2 的训练/评测通过 C# `SpireHost` 驱动未修改的 `sts2.dll`，需要 STS2 v0.114.0 游戏安装目录、.NET 9 SDK，并按 `vendor/spirenet/host/README.md` 构建。该 DLL 只是另一条私有加速路径；若手上有生成 v2.2 权重的原始 Windows 目录，可复制与 `v0.114.0-rc11b-calc6r4` 对应的 `fast_native_runtime.dll` 做吞吐对比。公开 `SpireHost` 与私有 runtime 的接口和批量能力不同，需在 M0 分别测吞吐。
 
 ---
 
@@ -504,11 +508,11 @@ work/spire-advisor/
 
 任务：
 
-- 获取版本匹配的 `fast_native_runtime`，或确认改用公开 C# `SpireHost`；
+- 取得 STS2 v0.114.0 游戏文件并构建公开 C# `SpireHost`；`fast_native_runtime` 仅作为可选加速路径；
 - 确认 `spire.train`（已在 `vendor/spirenet/py/spire/train.py`）；
-- 基于 `_NativeCaptureBatch` 实现 `NativeBatchEnv`（若走原生运行时），或实现 `SpireHost` 适配器；
+- 实现 `SpireHost` 适配器；若另有私有运行时，再基于 `_NativeCaptureBatch` 实现 `NativeBatchEnv`；
 - 对齐 `vocab` / `catalog` / `reset_flags`（v2.2 已对齐）；
-- 做真机帧与运行时帧的 parity 测试；
+- 用 `SpireHost` 做观察帧与 `vocab` / 动作解码的 parity 测试；
 - 测环境 decisions/秒、games/小时、单局 LLM 调用次数。
 
 验收：
@@ -602,7 +606,8 @@ work/spire-advisor/
 
 | 风险 | 影响 | 应对 |
 |---|---|---|
-| `fast_native_runtime` 缺失或版本不匹配 | 快速评测启动受阻 | 第一优先级拿运行时；先用慢环境做协议验证 |
+| STS2 游戏文件缺失 / `SpireHost` 未构建 | 默认快速评测启动受阻 | 先拿 v0.114.0 游戏文件并构建 `SpireHost`；同时用 mock 环境做协议与 harness 开发 |
+| 私有 `fast_native_runtime` 缺失或版本不匹配 | 只影响可选加速路径 | 不阻塞公开 `SpireHost` 路径；有 DLL 再单独验证 ABI v2 与吞吐 |
 | LLM 单局调用次数过高 | RSI 成本过高、样本量不足 | 跨对局批量推理、工具化、宏观决策、技能编译 |
 | 奖励稀疏、胜负噪声大 | RSI 选错候选 | 配对种子、置信区间、多保真评测、持久性复测 |
 | RSI 过拟合测试集 | 结论失真 | 三份划分、封存 test、候选静态审计 |
@@ -616,7 +621,7 @@ work/spire-advisor/
 
 ## 10. 启动前需要确认的事项
 
-1. `fast_native_runtime` 的具体路径、版本与 ABI；若拿不到，确认改用公开 `SpireHost` 并准备 STS2 v0.114.0 游戏目录；
+1. 准备 STS2 v0.114.0 游戏目录并构建公开 `SpireHost`；若另有 `fast_native_runtime`，再确认其路径、版本与 ABI；
 2. `spire.train` 已从公开 v2.2 源码取得，仍待确认训练配置与可用算力；
 3. 六个 SpireNet v2.2 checkpoint 的本地路径，以及是否包含 value/critic 头；
 4. 主实验 LLM 已定为火山网关 `deepseek-v4.1-flash`（xhigh），仍待确认预算与并发上限；

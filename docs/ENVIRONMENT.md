@@ -29,11 +29,11 @@
 Python 层、LLM 协议层和 v2.2 词表已经可以运行；M0 的完整实验闭环仍等待两类外部输入：
 
 1. 六个 SpireNet v2.2 `.pt` checkpoint；
-2. 匹配的 `fast_native_runtime.dll`，或 STS2 v0.114.0 游戏文件 + 公开 C# `SpireHost` 构建。
+2. STS2 v0.114.0 游戏文件（走公开 C# `SpireHost`）；`fast_native_runtime.dll` 只是可选的私有加速路径，公开仓库不含它，也不需要等它。
 
-`spire.train` 训练/环境包装代码与 `vocab` / `catalog` 不再需要额外提供。
+`spire.train` 训练/环境包装代码与 `vocab` / `catalog` 已经取得，不需要额外提供。
 
-Rust 工具链只影响重新编译或修改原生运行时；跑预编译 runtime 和 Python adapter 时不需要它。公开 `SpireHost` 路径只需要 .NET 9 SDK、Python 3.10+ 和游戏文件。
+公开 `SpireHost` 路径需要 .NET 9 SDK、Python 3.10+ 和游戏文件；它不需要 Rust 工具链，也不需要 `fast_native_runtime.dll`。只有确认拿到私有 `fast_native_runtime.dll` 时，才需要额外验证 ABI v2 路径。`spire.train` 的训练/评测命令默认就是通过 `SpireHost.exe --serve` 启动游戏宿主。
 
 ## 快速检查
 
@@ -115,17 +115,19 @@ db5b4ef330d0ef63f8ec53ec2eb7ad482ee8f5698b85a9b84c4bf5827fd02b6b  NECROBINDER-s5
 579f2cad5bc2076ba39a35d7050fe924ad33d67e2e74370f56037322ac9d52c0  FOOL-s44fr4-h15-v255133-ema.pt
 ```
 
-#### 2. `fast_native_runtime.dll`
+#### 2. `fast_native_runtime.dll`（可选，不是 M0 必需）
 
-公开 SpireNet 源码和 SpireAdvisor 发布包都不含这个二进制。它必须与所选权重匹配（v2.2：`Calc6r4`、`reset_flags=134216475`、ABI v2）。
+公开 SpireNet 源码和 SpireAdvisor 发布包都不含这个二进制。公开仓库的训练/评测入口用的是 C# `SpireHost`；这个 DLL 只对应另一条私有加速路径。只有在手上有它时才需要匹配（v2.2：`Calc6r4`、`reset_flags=134216475`、ABI v2）。
 
 - 若手上有生成 v2.2 权重的原始 Windows 训练/运行时目录，复制与 `v0.114.0-rc11b-calc6r4` 对应的 `fast_native_runtime.dll` 到 `runtime/bin/fast_native_runtime.dll`，或设置 `SPIRE_FAST_RUNTIME`。
 - 原始目录常见位置是 `...\dist\v0.114.0-rc11b-calc6r4\windows\`；具体以原机器为准。
-- 若拿不到，改走公开 C# `SpireHost`（见下节）。
+- 没有它就直接走下面的公开 C# `SpireHost`，不需要再找这个 DLL。
 
-#### 3. STS2 v0.114.0 游戏文件（仅公开 `SpireHost` 路径需要）
+#### 3. STS2 v0.114.0 游戏文件（公开 `SpireHost` 路径需要）
 
-`vendor/spirenet/host/README.md` 的构建步骤需要：
+如果手机上已经用 `Sts2MobileLauncher` 导入过 PC 版游戏，直接把它使用的 `SlayTheSpire2.zip`（或解压后的整个 PC 游戏目录）复制到本机 `work\spire-rsi\artifacts\incoming\` 即可；不需要单独找 `sts2.dll`，我们从整包里取。若在 Steam PC 上安装，也可以直接复制安装目录或在本机安装。
+
+`vendor/spirenet/host/README.md` 的构建步骤会从游戏目录准备：
 
 - `SlayTheSpire2.pck`
 - `release_info.json`
@@ -145,7 +147,7 @@ powershell -ExecutionPolicy Bypass -File host\make-dist.ps1 -Label mybuild
 host\dist\<stamp>-mybuild\SpireHost.exe --verify-dist
 ```
 
-公开 `SpireHost` 不需要 `fast_native_runtime`，但它是另一条运行路径：接口是 `py/spire/host.py` 的 `RealHostSpec` / `HostConfig`，需要显式提供 host command、vocab 和 catalog 路径。速度和批处理能力要单独在 M0 测。
+公开 `SpireHost` 是默认研究路径，不需要 `fast_native_runtime`：接口是 `py/spire/host.py` 的 `RealHostSpec` / `HostConfig`，需要显式提供 host command、vocab 和 catalog 路径。速度和批处理能力要单独在 M0 测。
 
 ## 环境变量
 
@@ -165,9 +167,9 @@ $env:SPIRE_LLM_REASONING_EFFORT = "xhigh"
 
 ## M0 启动顺序
 
-1. 放入六个 `.pt`，以及匹配的 `fast_native_runtime.dll` 和 `vocab/`，运行 `doctor --strict`。
-2. 确认 ABI 版本为 2，`reset_flags` 为 `134216475`。
-3. 若没有 DLL，按 `vendor/spirenet/host/README.md` 用 STS2 v0.114.0 构建公开 `SpireHost`，并用 `--verify-dist`。
+1. 放入六个 `.pt`，运行 `doctor --strict` 检查已配置路径；`fast_native_runtime.dll` 未配置不算 M0 阻塞。
+2. 按 `vendor/spirenet/host/README.md` 用 STS2 v0.114.0 构建公开 `SpireHost`，并用 `--verify-dist`。
+3. 若要额外使用私有 `fast_native_runtime.dll`，再确认 ABI 版本为 2、`reset_flags` 为 `134216475`。
 4. 指向 `spire-advisor/server`（或 `vendor/spirenet/py`），验证 `spire.proto` 能解析 reset/step 帧。
 5. 提供并加载一个 `ResetCmd`，用 `NativeBatchEnv.reset_many`（或 `HostProcess`）做 batch reset 烟测。
 6. 配置 LLM endpoint（已完成），跑通“读公开帧 → 选合法动作 → step”单局。

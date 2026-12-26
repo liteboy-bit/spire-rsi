@@ -15,7 +15,7 @@ The repository tracks the research plan, environment setup, experiment protocol,
 - Paper/plan: v0.2, M0 environment preparation.
 - Code: LLM client, config loader, doctor, and research interfaces are in place.
 - Environment: Python 3.12 ready; DSH Volcano gateway `deepseek-v4.1-flash` smoke-tested; SpireNet v2.2 source and vocab/catalog verified.
-- Pending: six v2.2 `.pt` checkpoints, plus `fast_native_runtime.dll` or STS2 v0.114.0 game files for the public `SpireHost` path.
+- Pending: six v2.2 `.pt` checkpoints and STS2 v0.114.0 game files for the public `SpireHost` path. The private `fast_native_runtime.dll` is optional, not required by public `SpireNet`.
 - Main experiment: not started yet.
 
 ## Quick start
