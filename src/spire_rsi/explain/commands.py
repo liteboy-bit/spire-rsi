@@ -448,3 +448,43 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     parser.print_help()
     return 0
+
+
+def round4_trackb(argv=None):
+    """Standalone Track B command group. No dispatch without explicit plan pin."""
+    import os
+
+    import httpx
+    import yaml
+
+    from . import streaming_eval as r4
+
+    parser = argparse.ArgumentParser(prog="run_ex_round4_trackb")
+    sub = parser.add_subparsers(dest="stage", required=True)
+    sub.add_parser("preflight")
+    sub.add_parser("score")
+    sub.add_parser("real").add_argument("--approved-digest", required=True)
+    args = parser.parse_args(argv)
+    repo = Path(__file__).resolve().parents[3]
+    artifacts = repo / "artifacts/explain"
+    pre = artifacts / "r4-trackb-preflight"
+    real = artifacts / "r4-trackb-real"
+    if args.stage == "preflight":
+        result = r4.preflight(repo.parent / "data", artifacts, pre)
+    elif args.stage == "score":
+        result = r4.evaluate(pre, real)
+    else:
+        cfg = yaml.safe_load((repo / "configs/deepseek.local.yaml").read_bytes())["llm"]
+        if (cfg["model"], cfg["base_url"], cfg["api_key_env"]) != (
+                r4.MODEL, r4.BASE, "SPIRE_LLM_API_KEY"):
+            raise ValueError("unplanned_provider")
+        key = os.environ.get(cfg["api_key_env"])
+        if not key:
+            raise ValueError("missing_official_credential")
+        plan = r4.bench.read(pre / "public/plan.json")
+        with httpx.Client(proxy=r4.PROXY, trust_env=False, timeout=120, follow_redirects=False,
+                          headers={"Authorization": "Bearer " + key,
+                                   "Content-Type": "application/json"}) as client:
+            result = r4.execute(plan, args.approved_digest, real, client)
+    _print(result)
+    return 0
