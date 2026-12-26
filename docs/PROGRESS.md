@@ -286,3 +286,8 @@
 - M1-05：以实测 M1-03 成本运行 `estimate_rsi_cost.py`，产物 `artifacts/cost/m1-05-rsi-cost.json`；默认 10 轮 × 4 候选 × 30 局验证 + 30 局最终测试共 1,230 局，约 297,944,458 token，串行约 20.0 天、4 并行理想约 5.0 天；proposal/reflection token 未测，单价未提供，金额 `null`。
 - 下一步：启动 M1-04 bounded notes 正式训练/评测；之后执行 M1-06 DSH 单局烟测与 M1-07 配对对照。
 - 已启动 M1-04：后台 job `pwsh-73d8fecda0ef4d07`，命令 `with_dsh_gateway.ps1 python eval_llm_notes.py --workers 4`；输出 `artifacts/llm-eval/m1-04-bounded-notes/`，日志 `artifacts/llm-eval/m1-04-bounded-notes.log`。训练 10 个 `meta-train` 种子（顺序），随后用冻结 notes 评测 30 个 `meta-val` 种子（4 并行）。
+
+### 2026-12-26 20:08 +08:00 | M1-04 运行中检查
+- `sync_github.ps1 -Merge`：`worktree_clean=True`、`incoming_commits=0`、`MERGE=already_up_to_date`、head `24dc17a`，退出码 0。
+- M1-04 job `pwsh-73d8fecda0ef4d07` 仍在运行：seed 1000 已以 `LOSS` 完成、`furthest_floor=9`、`notes_chars=564`、`updates=1`；seed 1001 已训练到 step 30，日志显示正常生成动作。
+- 尚无最终评测或新失败；不重复启动同一批次。下一步继续等待 M1-04 完成，再运行 M1-06 烟测。
