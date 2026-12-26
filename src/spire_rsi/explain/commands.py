@@ -147,6 +147,19 @@ def _parser():
     probe.add_argument("--case", type=Path, required=True)
     probe.add_argument("--record", type=Path, required=True)
     probe.add_argument("--calibration", type=Path)
+    for name in ("study", "followups"):
+        sub = subs.add_parser(name, help="offline fixture workflow; no real model use")
+        sub.add_argument("--output-dir", type=Path, required=True)
+    evaluate = subs.add_parser("evaluate", help="L1 screen of existing answer records")
+    evaluate.add_argument("--pair", type=Path, required=True)
+    evaluate.add_argument("--rubric", type=Path, required=True)
+    propose = subs.add_parser("propose", help="generate atomic data-only candidate descriptions")
+    propose.add_argument("--failures", type=Path, required=True)
+    propose.add_argument("--parent", type=Path, required=True)
+    propose.add_argument("--limits", type=Path, required=True)
+    export = subs.add_parser("export", help="verify package admission only; no deployment")
+    export.add_argument("--package", type=Path, required=True)
+    export.add_argument("--consumer", type=Path)
     return parser
 
 
@@ -253,6 +266,37 @@ def main(argv: list[str] | None = None) -> int:
                 _read(args.case), _read(args.record),
                 _read(args.calibration) if args.calibration else None,
             )
+            _print(result)
+            return 0 if result["status"] == "pass" else 2
+        if args.command in {"study", "followups"}:
+            from .smoke import Budget, demo_study_cases, run, run_followups
+
+            output = args.output_dir
+            if output.exists() and (not output.is_dir() or any(output.iterdir())):
+                parser.error("--output-dir must be new or empty; never overwrite a run")
+            result = run_followups(output) if args.command == "followups" else run(
+                demo_study_cases(), output, study="EX-09", arms=("EX0", "EX1", "EX2"),
+                budget=Budget(max_requests=80),
+            )
+            _print(result)
+            return 0 if result["flow_status"] == "pass" and all(
+                check["deterministic_gate"] == "pass" for check in result["l1"]
+            ) else 1
+        if args.command == "evaluate":
+            from .evaluate import screen
+
+            result = screen(_read(args.pair), _read(args.rubric))
+            _print(result)
+            return 1 if result["deterministic_gate"] == "fail" else 0
+        if args.command == "propose":
+            from .improve import propose
+
+            _print(propose(_read(args.failures), _read(args.parent), _read(args.limits)))
+            return 0
+        if args.command == "export":
+            from .export import verify
+
+            result = verify(_read(args.package), _read(args.consumer) if args.consumer else None)
             _print(result)
             return 0 if result["status"] == "pass" else 2
     except (OSError, ValueError) as exc:

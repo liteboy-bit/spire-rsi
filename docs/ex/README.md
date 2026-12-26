@@ -70,3 +70,5 @@ W3 首包格式见 [采集工单](03-teacher.md)。另按最终入口记录 T4 �
 - E（2026-12-26）：21 项内存 Host/窗口统计验收、Ruff clean；人工独立起点 1，真实起点 0，完整记录 `artifacts/explain/20261226-batch-e/`。真实前缀准入/20 组试点 blocked。
 
 - C/D（2026-12-26，联合跨模块验收）：全部当前工作树 375 项通过、EX Ruff clean。实际 I 权重加载与 16 个历史合成帧诊断另标；W2/W3/W5 同尺度、W4 夹具逆操作和 W6 72+9 合成请求已验流程。真实模型、真实可重推帧、实际显示、独立评测仍 blocked。原始报告见 [PROGRESS](../PROGRESS.md) 及 `artifacts/explain/20261226-batch-cd/`。
+
+- F（2026-12-26）：18 项候选包验收，最终 376 项全量通过，Ruff clean；研究包完整性 pass、独立评测不足且消费端 blocked，回退原版。六工单整体离线交付及复现命令见 [执行报告](EXECUTION-REPORT-2026-12-26.md)。

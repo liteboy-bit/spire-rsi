@@ -180,3 +180,10 @@
 - EX-09：12 个合成请求封装（3 来源模板、0 真实独立组）× 三臂 × 两问 = 72/72 替身，模拟 9360 tokens；另外 T1 三连问/寻龙尺第一抓/换屏/A–D 地图共 9/9 替身（不计 72）。初版扩展 5 个结构不一致，保留失败，r2 修正；A/B/C 固定快评仍错误说缺图，不能当地图理解通过。12 金标题合成裁判 × 交换两次 = 24 请求；合成判据正确 12/12，严重漏判0；偏左负例 0/12、漏24；48 条人工时间只验门控，真实显示/非劣与质量 blocked。完整原文和账本 `artifacts/explain/w6-ex09-72-fixture-r2-20261226/`、`w6-followups-fixture-r2-20261226/`；逐题负例与初版保留在各自原目录。
 - EX-10：最多两个合成单项候选，冻结 `ex-candidate-2b56736eba46750e3175`；人工夹具不是人工终审。合成独立评分/单项门控/复测计划全部保留，真实样本 0；第 2/5 轮仅计划，禁止消费端使用或发布。合成裁判、时序与候选原始 JSON / 审计 `artifacts/explain/w6-cf-fixture-20261226/reports/audit.md`。本轮 EX 实际模型请求 0、费用 0。
 - 主代理 `python -m spire_rsi.cli explain --help`：支持 preflight/capture/frame-check（本地/不启动 Host）、predict/seal/score（公开题与映射分离、锁定先于揭示）、evidence、probe-report。实际使用 W4 夹具 JSON：无独立校准时 exit 2；显式人工校准时 exit 0，Δg=1.0，真实效果仍 blocked。完整输入/JSON/真实测试命令输出 `artifacts/explain/20261226-batch-cd/`。继续包准入/最终回归，不修改原版默认动作。
+
+### 2026-12-26 17:08 +08:00 | EX 批次 F：候选研究包、独立门控与最终离线验收
+
+- W6 的实际合成冻结候选 `ex-candidate-2b56736eba46750e3175` 送入 W2 登记门控（空独立题集占位，真实独立组 0，不是真实预登记），判 `insufficient_evidence`、release_authorized=false。W5 对同一单项人工候选包装，研究完整性 pass、消费端 blocked、approved=false，动作 `disable_knowledge_keep_original`，SpireAdvisor 仍唯一决策来源；没有真实终审、时延、影子对拍或回退实测。
+- W5 导出 17 项加主代理 1 项，18/18、Ruff clean。统一入口 `python -m spire_rsi.cli explain export --package artifacts/explain/20261226-batch-f/restricted/research-package.json` 按预期 exit 2（禁止使用）。独立门控、候选包、完整理由和命令结果见 `artifacts/explain/20261226-batch-f/`。注册入口另复跑 72/72、9/9 替身；是 C/D 同源重复、非新增独立样本，模拟 9360/1170 token，真实请求 0，实际费用 0。
+- 全工作树最终基准 `python -m pytest -q -o addopts= -p no:cacheprovider` 376 passed / 0 failed（主线 46；EX 330）；`python -m ruff check --no-cache src/spire_rsi/explain tests/explain` all checks passed。旧 CLI 与 JSON 动作协议保留、EX 只惰性独立加载，未改变原 SpireAdvisor、B/C/D/E 主臂、外部 LLMAdvisor、计划任务、连接凭据或客户端。未推送。完整交接见 [执行报告](ex/EXECUTION-REPORT-2026-12-26.md)。
+- 下一步：研究流程已就绪；真正 EX-S 需要三至五个带可核对首选的公开局面及获准固定模型请求预算，随后可重推合规帧包/同版 CPU 校准、H 真实对拍、独立留出集、人评和消费端影子。当前不可宣称解释改进、真实胜率、低延迟或发布。
