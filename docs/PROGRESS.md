@@ -402,3 +402,8 @@
 - `sync_github.ps1 -Merge`：直连抓取失败后自动改用本地代理，`FETCH=ok`、`incoming_commits=0`、`MERGE=already_up_to_date`，head `5d6591f`，退出码 0；无新代码变更。
 - M1-04 job `pwsh-73d8fecda0ef4d07` 仍在运行。评测已完成 14/30：seed 2000/2001/2002/2003/2004/2005/2006/2007/2008/2009/2010/2011/2012/2016，全部 `LOSS`、0 error；最高楼层依次为 7、27、17、17、7、7、11、7、9、12、9、9、17、8，均值 11.71，累计 4,338,485 tokens；seed 2013/2014/2015/2017 等仍在运行。
 - `aggregate.json` 仍未生成，M1-04 尚未完成；继续保持单长任务，不启动 B2 或 DSH 批次。
+
+### 2026-12-27 01:57 +08:00 | M1-04 冻结 notes 评测 18/30
+- `sync_github.ps1 -Merge`：`FETCH=ok`、`incoming_commits=0`、`MERGE=already_up_to_date`，head `854731f`，退出码 0；无新代码变更。
+- M1-04 job `pwsh-73d8fecda0ef4d07` 仍在运行。评测已完成 18/30：seed 2000–2017 全部终态 `LOSS`、0 error，最高楼层依次为 7、27、17、17、7、7、11、7、9、12、9、9、17、29、17、17、8、8，均值 13.06，累计 6,654,225 tokens；seed 2018/2019/2021 等仍在运行。
+- `aggregate.json` 仍未生成，M1-04 尚未完成；继续保持单长任务，不启动 B2 或 DSH 批次。
