@@ -285,8 +285,8 @@ def test_frozen_config_is_enforced(tmp_path, change):
         ({"model": "other"}, "model_version_mismatch", 1, True),
         ({"model": None}, "model_version_mismatch", 1, True),
         ({"usage": False}, "usage_unknown_stop", 1, False),
-        ({"finish": "length"}, "truncated_or_unfinished", 2, True),
-        ({"corrupt": True}, "invalid_visible_reply", 2, True),
+        ({"finish": "length"}, None, 12, True),
+        ({"corrupt": True}, None, 12, True),
         ({"code": 429}, "gateway_quota_or_throttle_usage_unknown", 1, False),
     ],
 )
@@ -297,6 +297,9 @@ def test_failures_billed_or_unknown_are_never_silent(tmp_path, kwargs, reason, n
     assert result["stop_reason"] == reason and result["attempts"] == n
     assert result["completed_turns"] == 0 and result["total_cost_known"] is known
     assert len((out / "restricted/attempts.jsonl").read_text(encoding="utf8").splitlines()) == n
+    if reason is None:
+        assert result["status"] == "partial"
+        assert result["failed_turns"] == result["skipped_turns"] == 6
 
 
 def test_knowledge_diff_gate_fails_closed_even_when_digest_approved(tmp_path):
@@ -322,3 +325,99 @@ def test_approval_cannot_retarget_frozen_plan_to_a_different_gateway(tmp_path):
 def test_preflight_cannot_embed_credentials_in_gateway_destination():
     with pytest.raises(ValueError, match="explicit_https_gateway_required"):
         build_plan(inputs(), model="test", endpoint="https://user:test@example.invalid/v1")
+
+
+def unpriced(p, out, **overrides):
+    a = authorization(p, out)
+    for k in ("prices_verified", "input_bound_verified", "input_per_million",
+              "output_per_million", "max_cost"):
+        del a[k]
+    return a | {"currency": "UNPRICED", "max_requests": 32, "max_total_tokens": 150000} | overrides
+
+
+def test_fenced_single_json_and_bound_semantics():
+    p = plan()
+    row = p["requests"][1]
+    assert row["history_wire_cap"] == 16384
+    answer = {"text": "可见正文", "recommendation": row["original_choice"],
+              "claims": [], "evidence_ids": [], "plan": [],
+              "comparisons": [{"action_key": key} for key in row["legal_keys"]]}
+    raw = json.dumps(answer, ensure_ascii=False)
+    wrapped = "\n ```json\r\n" + raw + "\r\n```   "
+    assert real_study.parse_answer(wrapped, row)["text"] == "可见正文"
+    for bad in ("前言" + wrapped, wrapped + "尾注", wrapped + wrapped,
+                "```json\n" + raw + raw + "\n```",
+                wrapped.replace(row["original_choice"], "K99")):
+        with pytest.raises(ValueError):
+            real_study.parse_answer(bad, row)
+
+
+def test_post_boss_fields_are_visible_in_both_arms():
+    ins = inputs()
+    scene = {"room": "Boss", "reward_stage": "post_boss_reward",
+             "reward_transition": "本幕 Boss 已击败，选牌后进入过幕回复并前往下一幕。"}
+    ins[0]["case"]["scene_context"] = scene
+    p = build_plan(ins, model="test", expected_model="test-snapshot")
+    for r in p["requests"][:4]:
+        assert json.loads(r["body"]["messages"][1]["content"])["case"]["scene_context"] == scene
+    assert p["provider"]["expected_response_model"] == "test-snapshot"
+
+
+def test_unpriced_uses_materialized_body_and_actual_usage(tmp_path):
+    p = plan()
+    out = tmp_path / "one-call"
+    first = p["requests"][0]
+    # Reserve exactly enough for the first request, not the whole plan.
+    cap = len(real_study.wire_bytes(first["body"])) + 256 + first["output_cap"]
+    calls = []
+    x = execute(p, unpriced(p, out, max_requests=1, max_total_tokens=cap),
+                cfg(), out, transport=responder(calls))
+    assert len(calls) == 1 and x["stop_reason"] == "budget_exhausted_before_send"
+    assert x["usage_complete"] and x["known_tokens"] == 200
+    assert (x["tokens_prompt"], x["tokens_completion"], x["tokens_reasoning"]) == (150, 50, 20)
+    assert x["known_cost"] is None and not x["total_cost_known"]
+    assert x["latency_p50_seconds"] == x["latency_p95_seconds"]
+    log = json.loads((out / "restricted/attempts.jsonl").read_text(encoding="utf8"))
+    assert log["cost"] is None and x["real_requests"] == 0
+
+
+@pytest.mark.parametrize("overrides", [
+    {"max_requests": 33}, {"max_total_tokens": 150001}, {"max_cost": 1},
+    {"authorize_public_transfer": False}, {"expected_response_model": "wrong"},
+])
+def test_unpriced_never_waives_destination_or_caps(tmp_path, overrides):
+    p = plan()
+    calls = []
+    out = tmp_path / "denied"
+    with pytest.raises(ValueError):
+        execute(p, unpriced(p, out, **overrides), cfg(), out, transport=responder(calls))
+    assert not calls and not out.exists()
+
+
+def test_bad_quick_skips_only_its_compare(tmp_path):
+    p = plan(retries=1)
+    out = tmp_path / "partial"
+    calls = []
+    good = responder(calls)
+    bad = responder(calls, finish="length")
+
+    def handler(request):
+        return (bad if len(calls) < 2 else good).handle_request(request)
+
+    x = execute(p, unpriced(p, out), cfg(), out, transport=httpx.MockTransport(handler))
+    assert x["status"] == "partial" and x["stop_reason"] is None
+    assert (x["completed_turns"], x["failed_turns"], x["skipped_turns"]) == (10, 1, 1)
+    turns = json.loads((out / "reports/turns.json").read_text(encoding="utf8"))
+    assert [t["status"] for t in turns[:3]] == ["fail", "skipped", "pass"]
+    assert x["known_tokens"] == 12 * 200 and x["usage_complete"]
+
+
+
+def test_missing_gateway_credential_is_rejected_before_client_or_output(tmp_path, monkeypatch):
+    p = plan()
+    out = tmp_path / "missing-credential"
+    config = cfg(api_key_env="SPIRE_EX_TEST_MISSING_KEY")
+    monkeypatch.delenv(config.api_key_env, raising=False)
+    with pytest.raises(ValueError, match="gateway_credential_missing_before_send"):
+        execute(p, authorization(p, out), config, out)
+    assert not out.exists()

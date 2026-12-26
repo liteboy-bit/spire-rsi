@@ -304,6 +304,12 @@ def _price(usage: Mapping, budget: Budget) -> float | None:
 def _parse(body: str, request: Mapping[str, Any]) -> dict[str, Any]:
     from .records import loads
 
+    body = body.strip()
+    if body.startswith("```"):
+        lines = body.splitlines()
+        if len(lines) < 3 or lines[0].rstrip().casefold() != "```json" or lines[-1] != "```":
+            raise ValueError("invalid_json_fence")
+        body = "\n".join(lines[1:-1]).strip()
     value = loads(body)
     if not isinstance(value, dict):
         raise ValueError("answer_not_object")

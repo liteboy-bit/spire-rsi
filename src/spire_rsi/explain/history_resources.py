@@ -23,7 +23,13 @@ _LINKS = {
     "card:DOWSING": (("transforms_into", "card:ABUNDANCE"),),
 }
 _TAG = re.compile(r"\[/?(?:gold|blue|green|red|orange|purple|white|gray|grey)\]", re.I)
-_VAR = re.compile(r"\{([A-Za-z_]\w*):diff\(\)\}")
+_VAR = re.compile(r"\{([A-Za-z_]\w*)(?::diff\(\))?\}")
+_ENERGY = re.compile(r"\{([A-Za-z_]\w*):energyIcons\(\)\}")
+_PLURAL = re.compile(r"\{([A-Za-z_]\w*):plural:([^{}|]*)\|([^{}|]*)\}")
+# A branch may contain a nested value placeholder. Drop the whole combat preview on
+# known noncombat screens before attempting to fill a dynamic value it does not need.
+_IN_COMBAT = re.compile(r"\{InCombat:((?:[^{}|]|\{[^{}]*\})*)\|((?:[^{}|]|\{[^{}]*\})*)\}")
+_NONCOMBAT = {"CARD_REWARD", "BUNDLE", "REST", "EVENT", "MAP", "SHOP"}
 _UP = re.compile(r"\{IfUpgraded:show:([^{}|]*)\|([^{}|]*)\}")
 _CHOOSE = re.compile(r"\{([A-Za-z_]\w*):choose\((-?\d+)\):([^{}|]*)\|([^{}|]*)\}")
 
@@ -188,21 +194,28 @@ def _row(catalog, ref):
     return row
 
 
-def _text(row, data, level, locale):
+def _text(row, data, level, locale, scene):
     template = row.get("text_" + locale)
     if not isinstance(template, str):
         return None
     text = _TAG.sub("", template)
     values = {k: v["base"] for k, v in (data.get("vars") or {}).items()
               if isinstance(v, Mapping) and type(v.get("base")) in {int, float}}
+    if scene in _NONCOMBAT:
+        text = _IN_COMBAT.sub(lambda m: m[2], text)
+    text = text.replace("{energyPrefix:energyIcons(1)}", "点能量" if locale == "zh" else "energy")
+    unit = "点能量" if locale == "zh" else " energy"
+    text = _ENERGY.sub(lambda m: f"{values[m[1]]}{unit}" if m[1] in values else m[0], text)
     text = _VAR.sub(lambda m: str(values.get(m[1], m[0])), text)
+    text = _PLURAL.sub(lambda m: (m[2] if values[m[1]] == 1 else m[3])
+                       if m[1] in values else m[0], text)
     text = _UP.sub(lambda m: m[1] if level > 0 else m[2], text)
     text = _CHOOSE.sub(lambda m: (m[3] if values[m[1]] == int(m[2]) else m[4])
                        if m[1] in values else m[0], text)
     return " ".join(text.splitlines())
 
 
-def _mechanism(catalog, ref, level, locale):
+def _mechanism(catalog, ref, level, locale, scene):
     ident = ref.split(":", 1)[1]
     if ref.startswith("option:") and ident in _REST:
         label = _REST[ident][locale == "en"]
@@ -223,7 +236,7 @@ def _mechanism(catalog, ref, level, locale):
     if not data:
         return {"canonical_id": ref, "label": label, "level": level, "rule": None,
                 "status": "catalog_level_missing"}
-    rule = _text(row, data, wanted, locale)
+    rule = _text(row, data, wanted, locale, scene)
     out = {"canonical_id": ref, "label": label, "level": level, "rule": rule,
            "status": "reference_text" if rule and "{" not in rule else "unresolved_template"}
     energy = data.get("energy_cost")
@@ -268,7 +281,14 @@ def project_history(snapshot, catalog=None, locale="zh"):
         error("catalog.schema", "unsupported_catalog_version")
     build = code((catalog.get("meta") or {}).get("game"), "catalog.meta.game")
     case, mapping = project(snapshot, locale=locale)
-    case["scene_context"] = _scene_context(snapshot.get("scene_context"))
+    ctx = case["scene_context"] = _scene_context(snapshot.get("scene_context"))
+    if case["scene"] == "CARD_REWARD" and ctx.get("room") == "Boss":
+        ctx["reward_stage"] = "post_boss_reward"
+        if case["act"] in (1, 2):
+            ctx["reward_transition"] = (
+                "本幕 Boss 已击败，选牌后进入过幕回复并前往下一幕。" if locale == "zh" else
+                "The act boss is defeated. Inter-act recovery follows this reward."
+            )
     refs = set()
     roots = set()
     for key, rows in (("actions", case["actions"]), ("cards", case["deck"].get("cards", [])),
@@ -279,7 +299,7 @@ def project_history(snapshot, catalog=None, locale="zh"):
             if not ref:
                 continue
             lv = item.get("upgrade") if ref.startswith("card:") else None
-            entry = _mechanism(catalog, ref, lv, locale)
+            entry = _mechanism(catalog, ref, lv, locale, case["scene"])
             item["label"] = entry["label"]
             refs.add((ref, lv))
             if key == "actions":
@@ -305,8 +325,8 @@ def project_history(snapshot, catalog=None, locale="zh"):
             ref, lv = card["canonical_id"], card["upgrade"]
             row = _row(catalog, ref)
             if row and type(lv) is int:
-                old = _mechanism(catalog, ref, lv, locale)
-                nxt = _mechanism(catalog, ref, lv + 1, locale)
+                old = _mechanism(catalog, ref, lv, locale, case["scene"])
+                nxt = _mechanism(catalog, ref, lv + 1, locale, case["scene"])
                 if old["status"] == nxt["status"] == "reference_text":
                     previews.append({"canonical_id": ref, "from_level": lv,
                                      "to_level": lv + 1, "after_rule": nxt["rule"],
@@ -318,7 +338,7 @@ def project_history(snapshot, catalog=None, locale="zh"):
                  "reason": ("exact_game_build" if verified else
                             "catalog_game_build_mismatch" if build and case["game_build"] else
                             "historical_game_build_unverified" if build else "catalog_missing"),
-                 "entries": [_mechanism(catalog, ref, lv, locale)
+                 "entries": [_mechanism(catalog, ref, lv, locale, case["scene"])
                              for ref, lv in sorted(refs, key=lambda p: (p[0], -1 if p[1] is None
                                                                        else p[1]))],
                  "links": links, "upgrade_previews": previews}
