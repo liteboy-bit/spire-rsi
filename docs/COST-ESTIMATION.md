@@ -89,3 +89,31 @@ python -m pytest --disable-warnings tests/test_cost_estimate.py
 ```
 
 测试覆盖：候选数/轮数/最终测试的 token 汇总、输入输出单价、错误开销系数、未测组件提示、单边单价拒绝。
+
+## 5. 实测代入（2026-12-26，M1-03 冻结基线）
+
+数据源：`artifacts/llm-eval/m1-03-meta-val-json/aggregate.json`，30 局全部无错误完成。
+
+- 单局平均：`P_e=62,248.97` prompt token，`C_e=179,982.30` completion token，`W_e=1,406.47` 秒；合计 242,231.27 token/局。
+- reasoning token 为 5,343,152，已包含在 completion token 中，不再重复相加。
+- 正式估算命令：
+
+```powershell
+$env:PYTHONPATH='src'
+python scripts/estimate_rsi_cost.py `
+  --aggregate artifacts/llm-eval/m1-03-meta-val-json/aggregate.json `
+  --output artifacts/cost/m1-05-rsi-cost.json
+```
+
+- 按默认 `10 轮 × 4 候选/轮 × 每候选 30 局验证 + 30 局最终测试`：
+  - 每轮验证 120 局，约 29,067,752 token；串行对局时间 168,776.3 秒（46.9 小时），4 并行理想时间 42,194.1 秒（11.7 小时）。
+  - 总计 1,230 局，约 297,944,458 token；串行约 1,729,956.6 秒（20.0 天），4 并行理想约 432,489.2 秒（5.0 天）。
+- proposal 与 reflection 的 token 尚未实测，估算器在 `unmeasured_components` 中保留这两个缺口；输入/输出单价未提供，金额为 `null`，不伪造货币成本。
+- 该估算只覆盖 LLM 调用和对局墙钟，不含 PPO 教师/评论家训练、SpireHost 启动、失败重跑和调度开销；失败重跑用 `--episode-overhead-factor` 另算。
+- M1-04 完成后可用 `--notes artifacts/llm-eval/m1-04-bounded-notes/notes.json` 把实测反思 token 代入，替换当前的 reflection 缺口。
+
+## 6. 设计期读法
+
+- 若预算只允许较小搜索，先缩减候选数和轮数，而不是偷偷减少每候选验证种子；例如 `5 轮 × 2 候选` 的验证对局数为 300，加最终测试共 330 局，约为默认 token 量的 26.8%，但候选覆盖和统计稳定性也同步下降。
+- 候选数必须包含未通过门控或直接失败的候选；只按“进入验证的候选”计费会低估 RSI 搜索税。
+- 报告时同时给出“每个候选跑满 30 局”的最坏情况和 early stopping 后的实际值；两者不能混写。

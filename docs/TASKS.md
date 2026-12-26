@@ -1,6 +1,6 @@
 # Spire RSI 任务清单
 
-最后更新：2026-12-26 18:39 +08:00
+最后更新：2026-12-26 19:52 +08:00
 
 ## 维护规则
 
@@ -60,28 +60,28 @@
   - 实施：新增 `src/spire_rsi/protocol.py`，定义 `spire-action-v1` JSON Schema、`spire-decision-log-v1` 决策日志和 `spire-episode-log-v1` 摘要校验；`llm-eval` 默认使用严格 JSON 动作协议，保留 `--action-format legacy-text` 复现 M0。`llm/spire_episode.py` 写入前校验日志并记录协议版本；动作拒绝额外字段、错误版本、非整数索引和越界动作。
   - 验证：`$env:PYTHONPATH='src'; python -m pytest -q`，43 passed；`tests/test_protocol.py` 14 项覆盖动作解析、旧文本兼容和 schema 校验。
   - 证据：`src/spire_rsi/protocol.py`、`src/spire_rsi/llm/spire_episode.py`、`src/spire_rsi/cli.py`、`tests/test_protocol.py`、`docs/LLM-PROTOCOL.md`。
-- [ ] **M1-03 零样本基线 B**：在 `meta-val` 上跑一批对局，记录胜率、invalid rate、token、延迟和置信区间。
-  - 状态：进行中（2026-12-26 17:25 +08:00 重启批次检查：4 个有效完整局均为 LOSS；seed 2001/2004 正在重跑，seed 2006/2007 已开始）
-  - 实施：新增 `src/spire_rsi/eval_stats.py`（Wilson 95% CI 与失败局隔离汇总）和 `scripts/eval_llm_val.py`（按 `meta-val` 种子可恢复批量运行、逐局原子摘要、`aggregate.json`）；`docs/EVAL-METHOD.md` 固定指标定义与命令。
-  - 楼层记录：新增 `src/spire_rsi/floor_progress.py`；LLM 与 SpireNet 对局摘要记录 `furthest_floor`/`final_floor`，逐决策日志记录执行前 `act`/`act_floor`/`total_floor`。`eval_stats.aggregate_summaries` 增加 `mean_furthest_floor`、`max_furthest_floor` 和逐种子楼层。`scripts/annotate_floors.py` 可对已结束但缺字段的旧动作日志做确定性重放回填。定义见 `docs/LLM-PROTOCOL.md`。
-  - 运行：后台 job `pwsh-93198f08f13b4576`，输出 `artifacts/llm-eval/m1-03-meta-val-json/`，日志 `artifacts/llm-eval/m1-03-meta-val-json.log`。5 决策 smoke 已通过（seed 2000，5 requests、8,274 tokens、invalid 0、fallback 0，exit 0）。
-  - 修复：首轮正式批次（job `pwsh-d167d823ab55442d`）触发 `KeyError: '"schema_version"'`；根因是 `JSON_REPAIR_PROMPT` 的 JSON 花括号未按 `.format` 转义，非法回复进入修复时失败。已修复并新增回归测试，`python -m pytest -q` 为 46 passed；首轮任务已停止并重启。
-  - 楼层验证：`tests/test_floor_progress.py`、`tests/test_protocol.py`、`tests/test_eval_stats.py` 通过；当前全量测试 `377 passed`。用假 LLM 客户端做 3 决策 smoke，摘要 `furthest_floor=2`、首条决策 `act=1/act_floor=1/total_floor=1`；SpireNetBaseline 2 决策 smoke 输出 `furthest_floor=2`。旧批次完成后再用重放脚本回填并重建 `aggregate.json`。
-  - 待办：等待 30 局完成，回填楼层、读取 `aggregate.json` 写入胜率/CI/invalid rate/token/延迟/失败种子；完成后自动进入 M1-04。
-  - 证据（进行中）：`src/spire_rsi/eval_stats.py`、`scripts/eval_llm_val.py`、`src/spire_rsi/floor_progress.py`、`scripts/annotate_floors.py`、`tests/test_floor_progress.py`、`tests/test_eval_stats.py`、`docs/EVAL-METHOD.md`、`artifacts/llm-eval/m1-03-smoke/`、`tests/test_protocol.py`。
+- [x] **M1-03 零样本基线 B**：在 `meta-val` 上跑一批对局，记录胜率、invalid rate、token、延迟和置信区间。
+  - 状态：已完成（2026-12-26 19:50 +08:00，后台 job `pwsh-93198f08f13b4576` 退出码 0）
+  - 结果：30/30 局完成，0 error，30 LOSS；win rate 0.0，Wilson 95% CI [0.0, 0.1135]；3,534 decisions、3,668 requests、invalid replies 149（4.06%）、repairs 134、fallbacks 15（0.42%）。
+  - token 与延迟：prompt 1,867,469 / completion 5,399,469（reasoning 5,343,152）/ total 7,266,938；242,231 token/局；平均单次 11.48 秒，平均单局墙钟 1,406.47 秒。
+  - 楼层：确定性重放回填 30 局（`changed=30 skipped=0`，退出码 0），`furthest_floor` 均值 12.67、最大 28（seed 2013）、最小 6（seed 2018）；逐种子楼层已在重建后的 `aggregate.json` 中。
+  - 实施：`src/spire_rsi/eval_stats.py`（Wilson 95% CI 与失败局隔离汇总）、`scripts/eval_llm_val.py`（可恢复批量、逐局原子摘要、`aggregate.json`）、`src/spire_rsi/floor_progress.py`、`scripts/annotate_floors.py`。
+  - 修复：首轮正式批次遇到 `JSON_REPAIR_PROMPT.format` 花括号未转义导致 `KeyError`；已修复并增加回归测试。恢复守卫只跳过终态 `WIN`/`LOSS` 且无错误的摘要。
+  - 证据：`artifacts/llm-eval/m1-03-meta-val-json/`（`aggregate.json`、30 份 `seed-*.json/.jsonl`）、`artifacts/llm-eval/m1-03-meta-val-json.log`、`artifacts/llm-eval/m1-03-floor-backfill.log`、`docs/EVAL-METHOD.md`。
 - [ ] **M1-04 bounded notes 基线 C**：实现经验记忆并评测。
-  - 状态：实现完成，待 M1-03 批次结束后运行正式训练/评测（2026-12-26 17:52 +08:00）
+  - 状态：待运行正式训练/评测（2026-12-26 19:52 +08:00；M1-03 已完成，具备启动条件）
   - 实施：新增 `src/spire_rsi/llm/notes.py`（有界笔记状态、反思追加、超预算压缩/确定性回退、摘要与成本记录）；`run_llm_episode` 支持可选 `notes`，仅把有界 Hints 追加到系统提示，不改动作协议、工具、控制流或逐决策上下文，并在摘要写入 `policy.kind=llm_bounded_notes` 和笔记字符数/SHA-256。
   - 执行：新增 `scripts/eval_llm_notes.py`（`--phase train|eval|all`，默认在 `meta-train` 顺序训练 10 局，`meta-val` 30 局并行评测；笔记状态 `notes.json`、逐局摘要/日志、按笔记哈希跳过已完成评测；反射调用成本单独记入笔记历史与 `aggregate.json`）。
   - 验证：`python -m ruff check --no-cache scripts/eval_llm_notes.py src/spire_rsi/llm/notes.py src/spire_rsi/llm/spire_episode.py tests/test_llm_notes.py` 通过；`python -m pytest --disable-warnings` → `506 passed`，退出码 0；`eval_llm_notes.py --help` 正常。若反思调用失败或返回空文，训练运行器保留已完成对局摘要，下次只重试反思而不重跑对局；训练未完成时跳过评测。
-- [ ] **M1-05 成本估算**：给出 RSI 每轮及总成本的估算方法。
-  - 状态：实现完成（2026-12-26 18:20 +08:00），待 M1-03 汇总后代入实测成本生成正式估算
+- [x] **M1-05 成本估算**：给出 RSI 每轮及总成本的估算方法。
+  - 状态：已完成（2026-12-26 19:52 +08:00）；待 M1-04 产出实测反思 token 后可追加一次更新
   - 实施：新增 `src/spire_rsi/cost_estimate.py`（候选生成、训练/适应、反思、验证、最终测试的 token/金额/墙钟估算）；新增 `scripts/estimate_rsi_cost.py`（从 M1-03 `aggregate.json` 读取单局均值，可读 `notes.json` 估反思成本）。支持错误局开销系数 `--episode-overhead-factor`，proposal/reflection 未测时输出 `unmeasured_components` 与 null 金额，不假设单价。
+  - 实测代入：`artifacts/cost/m1-05-rsi-cost.json`；默认 10 轮 × 4 候选 × 30 局验证 + 30 局最终测试共 1,230 局、297,944,458 token；串行约 20.0 天，4 并行理想约 5.0 天；单局均值 242,231 token、1,406.47 秒。输入/输出单价未提供，金额为 `null`；proposal/reflection token 仍标为未测。
   - 文档：`docs/COST-ESTIMATION.md` 给出 `T_round`/`T_total`/金额公式、候选包含失败与拒绝的计数口径、reasoning token 不重复计费、early stopping 双列报告要求。
   - 验证：`python -m pytest --disable-warnings` → `511 passed`，退出码 0；目标 Ruff 通过；`scripts/estimate_rsi_cost.py --help` 正常。
   - 证据：`src/spire_rsi/cost_estimate.py`、`scripts/estimate_rsi_cost.py`、`tests/test_cost_estimate.py`、`docs/COST-ESTIMATION.md`。
 - [ ] **M1-06 P 组现成 Agent harness 适配器与可行性**：为 DSH、Codex、MiniMax 提供只暴露 SpireHost 公开观测、合法动作和 `step` 的受限适配器；固定产品版本、模型和工具集，先做单局烟测与泄漏检查。
-  - 状态：进行中（2026-12-26 18:16 +08:00；DSH 受限 MCP 适配器、事件核算与 P 组汇总已实现并通过测试，等待 M1-03 批次结束后跑单局烟测）
+  - 状态：进行中（2026-12-26 19:52 +08:00；DSH 受限 MCP 适配器、事件核算与 P 组汇总已实现并通过测试，待 M1-04 结束后跑单局烟测）
   - 实施：新增 `src/spire_rsi/p_group/mcp_server.py`（无第三方依赖的 stdio JSON-RPC MCP 服务，只暴露 `observe`/`step`，资源与提示为空）、`src/spire_rsi/p_group/spire_session.py`（SpireHost 公共帧会话、逐步落盘、楼层/工具错误统计、延迟启动避免 DSH probe 重复开局）和 `scripts/p_group_mcp_server.py`；`configs/dsh-spire-p.patch.yml` 关闭 shell/文件/网络/子代理等工具并接入 `mcp-spire`；`scripts/run_p_group_dsh.ps1` 提供可复现启动入口。
   - 验证：`python -m ruff check src\spire_rsi\p_group scripts\p_group_mcp_server.py scripts\summarize_p_group.py scripts\run_p_group_batch.py tests\test_p_group_mcp.py tests\test_p_group_aggregate.py tests\test_dsh_events.py` 通过；`python -m pytest --disable-warnings` → 521 passed，退出码 0；`dsh --profile headless --patch configs/dsh-spire-p.patch.yml --dump-config` 退出码 0；`with_dsh_gateway.ps1` 已补充导出 `VOLC_GATEWAY_API_KEY`。
   - 汇总链路：新增 `src/spire_rsi/p_group/dsh_events.py`（解析 DSH `--json` 事件并累计 usage、工具调用/错误、非法 JSON 行和终态）、`src/spire_rsi/p_group/aggregate.py` + `scripts/summarize_p_group.py`（胜率/Wilson CI、楼层、非法动作、工具调用、token、版本、可选基线配对比较），以及 `scripts/run_p_group_batch.py`（可恢复批量与失败归档）。

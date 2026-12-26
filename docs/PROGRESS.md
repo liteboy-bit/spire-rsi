@@ -277,3 +277,11 @@
 - W2独立核2026-12-26正式新版 `artifacts/explain/r3-preflight-primary/`、`r3-preflight-follow/`：20/20请求260/260逐项、10/10同题同问除知识外实际底稿完全一致、0坏模板/泄漏，Q04四轮过幕字段齐；预发送仍不是回答。16+4逻辑轮，最大请求合并限制32（非两个计划各32）；保守全部重试/填满历史/全输出粗包络主830972、关联182128，不是实际token也不作为UNPRICED整批拒收门槛。
 - W4真实CPU锁权重×2合成基局，T2-F/G：HP15/40/75黑暗之拥−跳过5.5534/5.9598/6.4779（20HP基线5.6423）；贤者之石复合能量+敌力量 Δ−0.1278非纯能量；重锤/火焰屏障/双换共同分差Δ+0.0546/+0.0357/+0.0965，未翻转。T3等张两因子F（双重打击→涅奥之怒）、V（武装→战栗）；耸肩−巨像四格00/10/01/11=4.4089/4.5513/3.9177/3.9547，V使巨像越过跳过但未过耸肩，F单独未换位。交互−0.1053，不外推实局。每独立进程37次前向、两进程44个变体logits完全一致，逆操作/重复误差0；真实原始表及算术复核 `artifacts/explain/r3-w4-probes/`。
 - 阶段一全量测试551 passed/0 failed（基线521 +30：W1 61、W2 85、W3 78、W4 75、W5 99、W6 75、集成10、主线68）；全仓Ruff0.17.8 clean；独立暂存树551项全量通过。用户明确授权阶段二实际指定网关/合计32次/150000token/UNPRICED。实际调用入口在建立客户端前 exit2，`gateway_credential_missing_before_send`：本机指定网关环境与凭据未具备。未调用任何外部模型、未生成新替身研究回答、零派发/零真实答复，未计量真实token/延迟，不报货币成本；比较报告逐题注明缺项、无评分。已保存 `artifacts/explain/r3-coordinator-stage1/real-run-gate.txt` 与 W2 `artifacts/explain/r3-w2-review/reports/real-exs-comparison.md`。仅待凭据后在新目录续跑同一批准范围，不发布。
+
+### 2026-12-26 19:52 +08:00 | M1-03 零样本基线完成与 M1-05 正式估算
+- M1-03：后台 job `pwsh-93198f08f13b4576` 退出码 0；30/30 局完成，0 error，30 LOSS；win rate 0.0，Wilson 95% CI [0.0, 0.1135]。
+- 决策与协议：3,534 decisions，3,668 requests；invalid replies 149（4.06%），repair requests 134，fallbacks 15（0.42%）；平均 122.27 次 LLM 调用/局。
+- token 与延迟：prompt 1,867,469；completion 5,399,469（其中 reasoning 5,343,152）；total 7,266,938；242,231 token/局；平均单次 11.48 秒；平均单局墙钟 1,406.47 秒，批次对局墙钟合计 42,194.06 秒。
+- 楼层：`annotate_floors.py` 对 30 局确定性重放回填，`changed=30 skipped=0 total=30`，退出码 0；`furthest_floor` 均值 12.67，最大 28（seed 2013），最小 6（seed 2018）；重建后的 `aggregate.json` 包含逐种子楼层。
+- M1-05：以实测 M1-03 成本运行 `estimate_rsi_cost.py`，产物 `artifacts/cost/m1-05-rsi-cost.json`；默认 10 轮 × 4 候选 × 30 局验证 + 30 局最终测试共 1,230 局，约 297,944,458 token，串行约 20.0 天、4 并行理想约 5.0 天；proposal/reflection token 未测，单价未提供，金额 `null`。
+- 下一步：启动 M1-04 bounded notes 正式训练/评测；之后执行 M1-06 DSH 单局烟测与 M1-07 配对对照。
