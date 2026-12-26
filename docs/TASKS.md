@@ -1,6 +1,6 @@
 # Spire RSI 任务清单
 
-最后更新：2026-12-27 05:55 +08:00
+最后更新：2026-12-27 06:25 +08:00
 
 ## 维护规则
 
@@ -101,7 +101,7 @@
   - 验收：每个可用产品报告 30 个种子的胜率、Wilson 95% CI、非法动作、工具调用/失败、token/费用、延迟和产品版本；P 组不并入 A–G 主表，不作为 RSI 训练/验证材料；阻塞产品单列。
   - 证据：有待补充。
 - [ ] **M1-08 B2 完整公开观测诊断臂**：在不加 notes、技能或派生摘要的前提下，补全模型可见的牌组与牌堆内容，隔离测量观测完整性。
-  - 状态：30 局评测运行中（2026-12-27 05:55 检查：job `pwsh-dd158afa08714ff8` running；已完成 25/30，均终态 `LOSS`、0 error，最高楼层均值 12.36、最大 25；`aggregate.json` 尚未生成）
+  - 状态：30 局评测运行中（2026-12-27 06:25 检查：已完成 29/30，均终态 `LOSS`、0 error，最高楼层均值 12.03、最大 25；seed 2021 仍在运行，`aggregate.json` 尚未生成）
   - 实施：`PublicFrameRenderer(observation_mode="full_public_cards")` 输出 `DECK`、`DRAW PILE`、`DISCARD PILE`、`EXHAUST PILE` 多重集合（卡名、升级、费用；按 `(card_id, upgrade_level)` 稳定排序，只计 `COUNT`）。战斗内主机将牌组拆到抽/弃/消耗/手牌/出牌区时，当前牌组取这些公开区域的多重集合，不做抽牌顺序或隐藏状态推断；非战斗使用 `Zone.DECK`。不读取 `HDRAW`、`POS`、RNG 或 SpireNet 输出，不加入 notes/技能/派生伤害摘要。
   - 入口与记录：`run_llm_episode(..., observation_mode=...)` 将模式写入每局 `policy.observation_mode`；`eval_llm_val.py --observation-mode full_public_cards` 使用独立默认输出目录 `artifacts/llm-eval/m1-08-b2-meta-val-json`、写入 `aggregate.json.observation_mode`，并拒绝覆盖不同模式摘要；`full_public_cards` 与 notes 不可同时启用。
   - 验证（实现阶段）：`ruff check` 通过；`pytest --disable-warnings tests/test_llm_obs.py` → `7 passed`；全量 `pytest --disable-warnings` → `602 passed`；`eval_llm_val.py --help` 正常。真实主机 reset 后走到战斗帧（step=3）检查：B2 `DECK` 10（抽牌堆 5+手牌 5）、`DRAW PILE` 5 与抽牌堆 seat 计数一致；B 默认渲染无 `DRAW PILE` 行；无隐藏/位置字段。

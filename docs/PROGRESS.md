@@ -479,3 +479,10 @@
 - 运行状态：`job_output` 状态 running；日志确认 seed 2021/2026/2027/2028 已启动但未终态，2029 尚未启动；`aggregate.json` 仍不存在。当前只是部分结果，不能与完整 B 对照或判定是否晋级。
 - Issue：`scripts/sync_github_issues.ps1 -UpdateIssues` 退出码 0；Open 4、Closed 1；M1 `5/8`、M2 `0/6`、M3 `0/3`、M4 `0/2`，M1-08 未完成。
 - 阻塞/下一步：GitHub fetch 连续失败，待网络恢复再同步与推送；继续保持单一 B2 job，等 30/30 终态后核验聚合、配对楼层差与失败切片。
+
+### 2026-12-27 06:25 +08:00 | 定时同步：B2 已完成 29/30；已推送积压提交
+- 同步：`scripts/sync_github.ps1 -Merge` → `worktree_clean=True`、`FETCH=ok`、`incoming_commits=0`、`MERGE=blocked_diverged`、退出码 3。`git log HEAD...origin/main` 仅显示本地领先的 3 个提交（`3d54076`/`f9156ff`/`6f3c149`），无远端独有提交或文件差异；随后普通非强制推送成功（`6585ded..6f3c149`，`PUSH_EXIT=0`），本地与远端现均为 `6f3c149`。
+- 产物核验（读取 `artifacts/llm-eval/m1-08-b2-meta-val-json/seed-*.json`）：终态摘要 29 份（新增 2026/2027/2028/2029）；29 局均 `LOSS`、29 completed、0 error；`furthest_floor` 合计 349，均值 12.03、最大 25；3,207 decisions、184 invalid replies、14 fallbacks；`usage.total_tokens` 合计 8,240,437；29 份摘要的 `policy.observation_mode` 均为 `full_public_cards`。
+- 运行状态：日志显示 seed 2021 仍在推进（约 step 310，已用 >870k tokens），其余 29 局已终态；`aggregate.json` 仍不存在。当前只是部分结果，不能与完整 B 对照或判定是否晋级。
+- Issue：`scripts/sync_github_issues.ps1 -UpdateIssues` 退出码 0；Open 4、Closed 1；M1 `5/8`、M2 `0/6`、M3 `0/3`、M4 `0/2`，M1-08 未完成。
+- 决策与下一步：不启动第二个模型批次；等 seed 2021 终态且聚合生成后，统一核验 30/30 与 B 的配对楼层差、失败切片及晋级条件。
