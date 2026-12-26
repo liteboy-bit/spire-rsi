@@ -94,3 +94,9 @@
 - 实验：A10 完整单局已在前一轮记录为 `LOSS`（92 决策、约 1303 秒）；后台 `job_list` 中没有仍在运行的 Spire RSI 实验任务，无需中断或重启。
 - 证据：`scripts/sync_github.ps1 -Merge` 输出、`job_list` 输出、`artifacts/llm-eval/ironclad-seed11-a10-full.json`。
 - 下一步：开始 `M0-06` 批量 reset/step/release 吞吐基准；保持 `M0-07` 版本与产物核验待办，并按定时任务继续同步 GitHub。
+
+### 16:34 | EX-00 研究设计与 Dot 工单
+
+- 基于合作者提交 `d2a0053` 更新 [研究方案](SpireAdvisor-Explanation-Research-Plan.md) 和 [任务表](TASKS.md#ex)，新增 [六份工单](ex/README.md)、共享接口、开发题及总指令。EX-S 提前检查两组回答。EX-04 分开核验离线推理和 Host，EX-07 先验帧，EX-11/12 单独验证续打。
+- 核对公开观测、推理入口和 M0-05 记录。文档检查覆盖任务归属、相对链接、表格列数、共享文件边界及 `git diff --cached --check`。本次只改文档。所有实施项均待办，未运行实验。
+- 下一步由 Dot 按工单第一批并行启动，先交 T4 的中文核对和 EX-S 的请求、回答对照。真实帧、模型与 Host 的验证结果分开记录。M0-06 与 M0-07 沿用原安排。
