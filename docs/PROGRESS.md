@@ -264,6 +264,7 @@
 - 反思预算：`reflect_notes()` 默认 `max_tokens` 由 2048 提高到 8192，为配置中的 `xhigh` 推理留出空间，避免反思返回空文；测试断言追加与压缩调用都使用 8192。
 - 恢复守卫：`eval_llm_val.py`、`eval_llm_notes.py` 仅在摘要 `result_name` 为 `WIN`/`LOSS` 且无错误时跳过；未终态摘要不再被当成已完成。
 - 验证：`python -m pytest --disable-warnings` → 521 passed，退出码 0；目标 Ruff 通过；提交 `be1e069`、`ca532bc` 已推送 `origin/main`。
+- 集成：合并协作者 `3d6f43b`（EX round 3）无冲突；合并后全量 `python -m pytest --disable-warnings` → 552 passed，退出码 0，Ruff 全仓通过；推送 `0c0164e` 到 `origin/main`。
 - 进行中：M1-03 批次 `pwsh-93198f08f13b4576` 仍运行；已完成 16/30，16 局均无错误且均为 `LOSS`，2013、2017、2018、2019 四局进行中。该批次加载的是旧代码，结束后仍需回填楼层并重建 `aggregate.json`。
 - 下一步：等待 M1-03 结束；之后依次执行楼层回填、汇总重建、M1-03 证据更新、M1-05 正式估算、M1-04 正式训练/评测，再跑 M1-06 DSH 单局烟测。
 
