@@ -1,6 +1,6 @@
 # Spire RSI 任务清单
 
-最后更新：2026-12-27 06:56 +08:00
+最后更新：2026-12-27 07:25 +08:00
 
 ## 维护规则
 
@@ -98,9 +98,10 @@
   - DSH 用量与墙钟：DSH 事件 472 个 usage step，input 664,661 / output 149,298 / reported total 17,532,039（`totalTokens` 含缓存读取口径）；MCP 会话墙钟 1,525.129 秒、DSH 进程墙钟 1,528.527 秒。汇总产物 `artifacts/p-group/m1-06-summary.json`，退出码 0。
   - 证据：`artifacts/p-group/m1-06/seed-2000/`（`summary.json`、`process.json`、`decisions.jsonl`、`tool_calls.jsonl`、`dsh-events.jsonl`、`dsh-stderr.log`）；`src/spire_rsi/p_group/`、`scripts/p_group_mcp_server.py`、`scripts/run_p_group_dsh.ps1`、`configs/dsh-spire-p.patch.yml`、`tests/test_p_group_mcp.py`、`docs/P-GROUP-COMPARISON.md`。
 - [ ] **M1-07 P 组现成 harness 产品对照**：在 `meta-val` 配对种子上运行 DSH、Codex、MiniMax（各自默认模型；支持时附加同一 `deepseek-v4.1-flash` 子臂），与 B/C 分表比较。
-  - 状态：运行中（2026-12-27 06:56 +08:00 启动 DSH 30 种子批次，job `pwsh-4125ec614ebc4216`；输出 `artifacts/p-group/m1-07`；`--workers 4`；Codex/MiniMax 因本机未安装单列阻塞）
+  - 状态：运行中（2026-12-27 07:25 +08:00 检查：job `pwsh-4125ec614ebc4216` 仍 running；`artifacts/p-group/m1-07` 已有 13 个种子目录，9 个完成、4 个进行中；9 个完成局均为 `LOSS`，interim 楼层合计 161、均值 17.89；无失败归档；Codex/MiniMax 因本机未安装单列阻塞）
+  - 随机性观察：同种子 seed 2000 的 M1-06 烟测为 43 层/470 decisions，M1-07 批次为 11 层/125 decisions；P-DSH 不是确定性策略，单种子 rollout 不能当作确定性配对估计，需在对照中报告此限制。
   - 验收：每个可用产品报告 30 个种子的胜率、Wilson 95% CI、非法动作、工具调用/失败、token/费用、延迟和产品版本；P 组不并入 A–G 主表，不作为 RSI 训练/验证材料；阻塞产品单列。
-  - 证据：待 DSH 30 种子批次终态后生成聚合与配对比较；当前尚无完成结果。
+  - 证据：进行中（DSH 9/30 完成）；终态后生成 `artifacts/p-group/m1-07-summary.json` 与配对比较。
 - [x] **M1-08 B2 完整公开观测诊断臂**：在不加 notes、技能或派生摘要的前提下，补全模型可见的牌组与牌堆内容，隔离测量观测完整性。
   - 状态：已完成（2026-12-27 06:30 +08:00，后台 job `pwsh-dd158afa08714ff8` 退出码 0）；**负结果，不晋级**。
   - 结果：30/30 completed、0 error、30 `LOSS`；win rate 0.0，Wilson 95% CI [0.0, 0.1135]；最高楼层均值 12.73、最大 33（seed 2021）；3,523 decisions、3,708 requests、invalid 200（5.39%）、repairs 185、fallbacks 15；总 token 9,158,811；平均单次 12.86 s、平均单局墙钟 1,591.29 s。

@@ -510,3 +510,11 @@
 - DSH 用量：472 个 usage step；input 664,661、output 149,298、reported total 17,532,039（`totalTokens` 含缓存读取口径）。`python scripts/summarize_p_group.py --input-dir artifacts\p-group\m1-06 --seed-range 2000-2000 --output artifacts\p-group\m1-06-summary.json` 退出码 0：1 attempted/completed/valid、0 errors、0 unauthorized、0 invalid。
 - 文档与 Issue：M1-06 标为完成，`docs/P-GROUP-COMPARISON.md` 区分烟测目录与 30 种子目录并记录验收结果；`sync_github_issues.ps1 -UpdateIssues` 退出码 0，M1 更新为进行中 7/8、close=False，Open 4、Closed 1。
 - 下一步已启动：M1-07 DSH 30 种子批次，命令 `python scripts\run_p_group_batch.py --seed-start 2000 --seed-end 2029 --workers 4 --output-root artifacts\p-group\m1-07`；后台 job `pwsh-4125ec614ebc4216`；启动后 4 个 worker 目录已有 interim 摘要，尚未完成，不重复启动。Codex、MiniMax、codex-cli 未安装，P-CODEX/P-MINIMAX 仍单列阻塞。
+
+### 2026-12-27 07:25 +08:00 | 定时检查：M1-07 DSH 批次 9/30 完成，均为 LOSS
+- 同步：`scripts/sync_github.ps1 -Merge` → `worktree_clean=True`、`FETCH=ok`、`incoming_commits=0`、`MERGE=already_up_to_date`、退出码 0；head `c70e08c`。
+- 运行状态：`job_output` 显示 job `pwsh-4125ec614ebc4216` 仍 running；进度输出 9 个种子 complete（2000、2004、2002、2001、2003、2007、2009、2005、2008）；目录内 seed 2006/2010/2011/2012 进行中，共 13 个目录、9 个完成、4 个进行中，无失败归档。
+- 完成局：9 局全 `LOSS`、0 error、0 invalid；楼层依次 seed 2000=11、2001=24、2002=30、2003=17、2004=8、2005=40、2007=7、2008=17、2009=7；合计 161、均值 17.89。此为 interim，不能替代 30 局终态聚合。
+- 关键局限：同 seed 2000 在 M1-06 烟测为 43 层/470 decisions，在 M1-07 批次为 11 层/125 decisions（同产品版本与推理档位），说明 P-DSH 轨迹非确定性；已写入 `docs/P-GROUP-COMPARISON.md` 和 `docs/TASKS.md`，后续不把单种子当作确定性配对估计。
+- Issue：`scripts/sync_github_issues.ps1 -UpdateIssues` 退出码 0；状态无变化，Open 4、Closed 1，M1 7/8 进行中。
+- 下一步：继续等待同一批次 job 终态后核对 30/30 验收；期间不启动新的长时间模型任务。Codex/MiniMax 仍为不可用阻塞产品。

@@ -83,4 +83,5 @@ python .\scripts\summarize_p_group.py `
 - DSH `--json` 事件流没有逐事件时间戳，进程墙钟由外层运行器测量。
 - DSH 的 token 用量不区分 reasoning token，因此只能报告总量与输入/输出分项。
 - 本机缺少 Codex/MiniMax CLI；在安装并固定版本前，不把二者计入可用产品比较。
+- P-DSH 不是确定性策略：M1-06 烟测与 M1-07 批次同为 seed 2000 / IRONCLAD / A10 / DSH `0.2.2-alpha.2` / `medium`，却分别得到 43 层（470 decisions）与 11 层（125 decisions）。单种子不能视作确定性配对估计；P 组按多次 rollout 或分布报告时不得省略这一随机性。
 - P 组结果是产品级系统对照，不用于推断纯模型能力；同一模型的纯净提示基线仍是 B 组。
