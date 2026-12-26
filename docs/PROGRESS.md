@@ -225,3 +225,10 @@
 - 验证：`python -m pytest --disable-warnings` → `377 passed`，退出码 0；假 LLM 客户端 3 决策 smoke 得到 `furthest_floor=2` 且首条决策 `act=1/act_floor=1/total_floor=1`，日志校验通过；SpireNetBaseline 2 决策 smoke 得到 `furthest_floor=2`。`scripts/smoke_spirehost.py` 与 `scripts/smoke_policy_spirehost.py` 的输出摘要也补充 `furthest_floor`/`final_floor`。证据：`src/spire_rsi/floor_progress.py`、`scripts/annotate_floors.py`、`tests/test_floor_progress.py`、`tests/test_protocol.py`、`tests/test_eval_stats.py`、`docs/LLM-PROTOCOL.md`。
 - 进行中：M1-03 批次 `pwsh-93198f08f13b4576` 仍用旧代码运行；待其结束后回填各已完成局的楼层并重建 `aggregate.json`，再记录正式胜率/CI 与楼层统计。
 - 下一步：等待当前批次结束后运行 `annotate_floors.py` 和 `eval_llm_val.py` 重建汇总，随后自动进入 M1-04。
+
+### 2026-12-26 17:52 +08:00 | M1-04 bounded notes 实现
+- 实现：新增 `src/spire_rsi/llm/notes.py`，包含 `NotesState`、笔记 SHA-256、系统提示拼接、摘要构造、反思追加、超 `max_chars` 压缩和确定性回退；`reflect_notes` 只允许追加简短经验并在超预算时压缩，不增加工具、技能或控制流。
+- 接入：`run_llm_episode` 新增可选 `notes` 参数，仅将笔记块追加到系统提示；摘要记录 `policy.kind=llm_bounded_notes`（有笔记时）以及 `notes.chars`/`notes.sha256`。原有零样本基线在 `notes=None` 时行为不变。
+- 运行器：新增 `scripts/eval_llm_notes.py`，支持 `train`（顺序，默认 `meta-train` 前 10 局）、`eval`（默认 `meta-val` 30 局、4 workers）和 `all`；训练后笔记冻结用于评测；评测按笔记哈希跳过已完成局，汇总写出笔记字符数、更新次数、训练种子和反射成本。
+- 验证：目标 Ruff 通过；全量 `python -m pytest --disable-warnings` → `505 passed`，退出码 0；`eval_llm_notes.py --help` 正常。证据：`src/spire_rsi/llm/notes.py`、`scripts/eval_llm_notes.py`、`src/spire_rsi/llm/spire_episode.py`、`tests/test_llm_notes.py`。
+- 进行中：M1-03 批次 `pwsh-93198f08f13b4576` 继续运行（当前已完成 10 局，均为 LOSS，另有 4 局进行中）；待其结束后回填楼层、重建汇总并记录 M1-03 正式结果，随后启动 M1-04 正式训练/评测。

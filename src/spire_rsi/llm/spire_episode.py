@@ -24,6 +24,7 @@ from ..protocol import (
     validate_decision_record,
     validate_episode_summary,
 )
+from .notes import compose_system_prompt, notes_metadata
 from .spire_obs import PublicFrameRenderer, parse_action_response
 
 SYSTEM_PROMPT = (
@@ -122,6 +123,7 @@ def run_llm_episode(
     progress: Callable[[str], None] | None = None,
     max_bad_replies: int = 1,
     action_protocol: str = "json",
+    notes: str | None = None,
 ) -> dict[str, Any]:
     """Run one LLM-controlled episode and return a JSON-serializable record.
 
@@ -132,7 +134,9 @@ def run_llm_episode(
 
     if action_protocol not in {"json", "legacy_text"}:
         raise ValueError("action_protocol must be 'json' or 'legacy_text'")
-    system_prompt = JSON_SYSTEM_PROMPT if action_protocol == "json" else SYSTEM_PROMPT
+    base_system_prompt = JSON_SYSTEM_PROMPT if action_protocol == "json" else SYSTEM_PROMPT
+    notes_text = (notes or "").strip()
+    system_prompt = compose_system_prompt(base_system_prompt, notes_text)
     repair_prompt = (
         JSON_REPAIR_PROMPT if action_protocol == "json" else REPAIR_PROMPT
     )
@@ -191,7 +195,7 @@ def run_llm_episode(
         "schema_version": EPISODE_LOG_SCHEMA_VERSION,
         "action_protocol": action_protocol,
         "policy": {
-            "kind": "llm",
+            "kind": "llm_bounded_notes" if notes_text else "llm",
             "model_requested": config.model,
             "reasoning_effort": config.reasoning_effort,
             "temperature": config.temperature,
@@ -224,6 +228,7 @@ def run_llm_episode(
         "fallbacks": 0,
         "error": None,
         "model_seen": None,
+        "notes": notes_metadata(notes_text),
         **floor_progress.as_summary_fields(),
     }
 
