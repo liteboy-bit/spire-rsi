@@ -180,7 +180,8 @@ def main() -> int:
     parser.add_argument("--workers", type=int, default=4)
     parser.add_argument("--output-root", required=True)
     parser.add_argument("--dsh", default=r"C:\Users\zouwei\bin\dsh.cmd")
-    parser.add_argument("--powershell", default="pwsh")
+    parser.add_argument("--runner", default=None, help="override the PowerShell runner path")
+    parser.add_argument("--powershell", default="powershell")
     parser.add_argument("--character", default="IRONCLAD")
     parser.add_argument("--ascension", type=int, default=10)
     parser.add_argument("--max-decisions", type=int, default=2000)
@@ -196,7 +197,9 @@ def main() -> int:
         raise SystemExit("retries must be >= 0")
 
     repo_root = Path(__file__).resolve().parents[1]
-    runner = repo_root / "scripts" / "run_p_group_dsh.ps1"
+    runner = Path(args.runner) if args.runner else repo_root / "scripts" / "run_p_group_dsh.ps1"
+    if not runner.is_absolute():
+        runner = (repo_root / runner).resolve()
     output_root = Path(args.output_root)
     if not output_root.is_absolute():
         output_root = (repo_root / output_root).resolve()
