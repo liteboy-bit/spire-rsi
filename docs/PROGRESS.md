@@ -248,3 +248,11 @@
 - 可用性：本机仅发现 DSH CLI；`codex`、`minimax`、`codex-cli` 未安装，待烟测后单列为阻塞产品。
 - 待办：M1-03 批次结束后运行一局 DSH IRONCLAD/Standard/A10，检查 DSH 事件日志与 MCP 产物，确认没有禁用工具调用或隐藏字段访问；烟测通过后进入 M1-07。
 - 证据（进行中）：`src/spire_rsi/p_group/`、`scripts/p_group_mcp_server.py`、`scripts/run_p_group_dsh.ps1`、`configs/dsh-spire-p.patch.yml`、`tests/test_p_group_mcp.py`。
+
+### 2026-12-26 18:16 +08:00 | M1-06 DSH 事件核算与 P 组汇总
+- 实现：新增 `src/spire_rsi/p_group/dsh_events.py`，解析 DSH `--json` NDJSON，累计 `step_end.usage` 的输入/输出/总 token、DSH 工具调用与错误、非法 JSON 行和 `final.reason.kind`；`src/spire_rsi/p_group/aggregate.py` 汇总 P 组逐种子胜率/Wilson CI、楼层、非法动作、MCP 与 DSH 工具调用/未授权工具、token、墙钟和产品版本，并可选与基线做配对比较；`estimated_cost` 在缺少单价时保持 `null`。
+- 入口：新增 `scripts/summarize_p_group.py`（目录/种子过滤、可选 `--baseline-dir`）和 `scripts/run_p_group_batch.py`（可恢复批量、失败重试、未完成目录归档）；`scripts/run_p_group_dsh.ps1` 将 stdout 事件、stderr 和进程元数据分文件落盘，并固定 UTF-8 输出以便事件解析。
+- 配置：DSH 受限 MCP 工具调用超时由 120s 调整为 300s；`dsh --profile headless --patch configs/dsh-spire-p.patch.yml --dump-config` 退出码 0。
+- 验证：`python -m ruff check src\spire_rsi\p_group scripts\p_group_mcp_server.py scripts\summarize_p_group.py scripts\run_p_group_batch.py tests\test_p_group_mcp.py tests\test_p_group_aggregate.py tests\test_dsh_events.py` 通过；`python -m pytest --disable-warnings` → 521 passed，退出码 0。
+- 进行中：M1-03 批次 `pwsh-93198f08f13b4576` 仍运行（已完成 14 局、均无错误，当前完成结果均为 LOSS）；待其结束后继续，避免并行启动第二局长任务。
+- 下一步：M1-03 完成后回填楼层并重建汇总，再启动 DSH 单局烟测；烟测通过后用批量入口运行 M1-07 的 30 个配对种子。

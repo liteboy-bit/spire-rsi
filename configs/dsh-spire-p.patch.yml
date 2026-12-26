@@ -120,5 +120,5 @@
         cwd: !!js process.env.SPIRE_P_ROOT ?? process.cwd()
         env:
           PYTHONIOENCODING: utf-8
-        toolCallTimeoutMs: 120000
+        toolCallTimeoutMs: 300000
         failOnStartupError: true
