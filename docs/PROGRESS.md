@@ -187,3 +187,9 @@
 - W5 导出 17 项加主代理 1 项，18/18、Ruff clean。统一入口 `python -m spire_rsi.cli explain export --package artifacts/explain/20261226-batch-f/restricted/research-package.json` 按预期 exit 2（禁止使用）。独立门控、候选包、完整理由和命令结果见 `artifacts/explain/20261226-batch-f/`。注册入口另复跑 72/72、9/9 替身；是 C/D 同源重复、非新增独立样本，模拟 9360/1170 token，真实请求 0，实际费用 0。
 - 全工作树最终基准 `python -m pytest -q -o addopts= -p no:cacheprovider` 376 passed / 0 failed（主线 46；EX 330）；`python -m ruff check --no-cache src/spire_rsi/explain tests/explain` all checks passed。旧 CLI 与 JSON 动作协议保留、EX 只惰性独立加载，未改变原 SpireAdvisor、B/C/D/E 主臂、外部 LLMAdvisor、计划任务、连接凭据或客户端。未推送。完整交接见 [执行报告](ex/EXECUTION-REPORT-2026-12-26.md)。
 - 下一步：研究流程已就绪；真正 EX-S 需要三至五个带可核对首选的公开局面及获准固定模型请求预算，随后可重推合规帧包/同版 CPU 校准、H 真实对拍、独立留出集、人评和消费端影子。当前不可宣称解释改进、真实胜率、低延迟或发布。
+
+### 2026-12-26 17:15 +08:00 | 全仓 CI 兼容修复
+
+- GitHub Actions #15（d7696f9）及 #19（8644d80）在 `uv run ruff check .` 分别报 27、37 项，pytest 尚未执行。
+- 经授权修复全仓样式/导入问题，保留供应商运行时原导入顺序，明确标注直接脚本 sys.path 初始化后导入；提示词字符串 AST 与原版完全一致。11 个 Python 文件除导入调整与一个未使用变量改名外，非导入 AST 全部相同。未改决策策略或运行配置。
+- 本机 Python 3.12.7，Ruff 0.17.8（同 uv.lock）：`python -m ruff check --no-cache .` 全仓通过；`python -m pytest -q -o addopts= -p no:cacheprovider` 376 passed / 0 failed。远端 CI 结果待推送后核实。

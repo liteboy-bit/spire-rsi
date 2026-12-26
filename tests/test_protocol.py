@@ -2,6 +2,8 @@ import json
 
 import pytest
 
+from spire_rsi.llm.spire_episode import JSON_REPAIR_PROMPT, REPAIR_PROMPT
+from spire_rsi.llm.spire_obs import parse_action_response
 from spire_rsi.protocol import (
     ACTION_SCHEMA_VERSION,
     DECISION_LOG_SCHEMA_VERSION,
@@ -11,8 +13,6 @@ from spire_rsi.protocol import (
     validate_decision_record,
     validate_episode_summary,
 )
-from spire_rsi.llm.spire_obs import parse_action_response
-from spire_rsi.llm.spire_episode import JSON_REPAIR_PROMPT, REPAIR_PROMPT
 
 
 def _action(index: int) -> str:

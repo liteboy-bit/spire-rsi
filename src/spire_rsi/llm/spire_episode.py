@@ -6,9 +6,10 @@ import json
 import os
 import sys
 import time
+from collections.abc import Callable
 from dataclasses import asdict, dataclass
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any
 
 from ..baselines.spirenet import SpireNetRuntimePaths, _host_env
 from ..config import REPO_ROOT, AppConfig, LLMConfig
@@ -24,19 +25,25 @@ from ..protocol import (
 )
 from .spire_obs import PublicFrameRenderer, parse_action_response
 
-SYSTEM_PROMPT = """You are playing Slay the Spire 2 (solo, Ascension 10) through a text interface. Choose the legal action that gives the highest chance to win the run. Use only the public state and ACTIONS list supplied in each turn.
+SYSTEM_PROMPT = (
+    "You are playing Slay the Spire 2 (solo, Ascension 10) through a text interface. "
+    "Choose the legal action that gives the highest chance to win the run. "
+    "Use only the public state and ACTIONS list supplied in each turn.\n\n"
+    "Reply with exactly one line and nothing else:\n"
+    "ACTION <index>\n\n"
+    "The index is the zero-based bracketed number in ACTIONS. Never invent an action, "
+    "never explain, and never ask a question."
+)
 
-Reply with exactly one line and nothing else:
-ACTION <index>
-
-The index is the zero-based bracketed number in ACTIONS. Never invent an action, never explain, and never ask a question."""
-
-JSON_SYSTEM_PROMPT = f"""You are playing Slay the Spire 2 (solo, Ascension 10) through a text interface. Choose the legal action that gives the highest chance to win the run. Use only the public state and ACTIONS list supplied in each turn.
-
-Reply with exactly one JSON object and nothing else:
-{{"schema_version":"{ACTION_SCHEMA_VERSION}","action_index":0}}
-
-The index is the zero-based bracketed number in ACTIONS. The object has exactly the two shown fields; do not add a reason, markdown fences, or any other text."""
+JSON_SYSTEM_PROMPT = (
+    "You are playing Slay the Spire 2 (solo, Ascension 10) through a text interface. "
+    "Choose the legal action that gives the highest chance to win the run. "
+    "Use only the public state and ACTIONS list supplied in each turn.\n\n"
+    "Reply with exactly one JSON object and nothing else:\n"
+    f'{{"schema_version":"{ACTION_SCHEMA_VERSION}","action_index":0}}\n\n'
+    "The index is the zero-based bracketed number in ACTIONS. The object has exactly "
+    "the two shown fields; do not add a reason, markdown fences, or any other text."
+)
 
 REPAIR_PROMPT = (
     "That reply did not contain a valid action index. Reply with only "
@@ -140,7 +147,10 @@ def run_llm_episode(
         output_log.parent.mkdir(parents=True, exist_ok=True)
         output_log.write_text("", encoding="utf-8")
 
-    log_path = REPO_ROOT / "artifacts" / "llm-eval" / f"SpireHost-{character.lower()}-{seed}-{os.getpid()}.stderr.log"
+    log_path = (
+        REPO_ROOT / "artifacts" / "llm-eval"
+        / f"SpireHost-{character.lower()}-{seed}-{os.getpid()}.stderr.log"
+    )
     log_path.parent.mkdir(parents=True, exist_ok=True)
     try:
         log_path.unlink()

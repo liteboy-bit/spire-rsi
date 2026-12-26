@@ -13,7 +13,6 @@ from __future__ import annotations
 import argparse
 import json
 import statistics
-import sys
 import time
 from pathlib import Path
 from typing import Any
@@ -160,13 +159,19 @@ def run_benchmark(
         "total_decisions": total_decisions,
         "decisions_per_second": round(total_decisions / elapsed, 3) if elapsed else 0.0,
         "wall_seconds": round(elapsed, 3),
-        "mean_decisions_per_game": round(statistics.mean(decision_counts), 2) if decision_counts else 0.0,
-        "median_decisions_per_game": round(statistics.median(decision_counts), 2) if decision_counts else 0.0,
+        "mean_decisions_per_game": (
+            round(statistics.mean(decision_counts), 2) if decision_counts else 0.0
+        ),
+        "median_decisions_per_game": (
+            round(statistics.median(decision_counts), 2) if decision_counts else 0.0
+        ),
         "step_batches": step_batches,
         "max_memory": max_memory,
         "final_memory": final_memory,
         "results": results,
-        "note": "first_legal policy; no LLM calls. See A10 LLM run for 98 requests over 92 decisions.",
+        "note": (
+            "first_legal policy; no LLM calls. See A10 LLM run for 98 requests over 92 decisions."
+        ),
     }
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(json.dumps(summary, ensure_ascii=False, indent=2), encoding="utf-8")

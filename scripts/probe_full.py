@@ -9,12 +9,13 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO / "src"))
 
-from spire_rsi.baselines.spirenet import (  # type: ignore
+# Direct script execution needs the source tree on sys.path before these imports.
+from spire_rsi.baselines.spirenet import (  # type: ignore  # noqa: E402
     SpireNetBaseline,
     _host_env,
     resolve_runtime_paths,
 )
-from spire_rsi.config import REPO_ROOT, load_config  # type: ignore
+from spire_rsi.config import REPO_ROOT, load_config  # type: ignore  # noqa: E402
 
 
 def main() -> None:
@@ -92,11 +93,18 @@ def main() -> None:
             action = int(max(candidates, key=lambda a: a["prob"])["row"])
             frame = host.step(action)
             prev_action = action
-    out = {"samples": list(samples.values()), "action_samples": action_samples, "terminal": int(frame.result)}
+    out = {
+        "samples": list(samples.values()),
+        "action_samples": action_samples,
+        "terminal": int(frame.result),
+    }
     (REPO / "artifacts" / "probe-full.json").write_text(
         json.dumps(out, ensure_ascii=False, indent=1), encoding="utf-8"
     )
-    print("kinds", sorted(samples), "action_verbs", sorted({s["verb"] for s in action_samples}), "result", frame.result)
+    print(
+        "kinds", sorted(samples), "action_verbs",
+        sorted({s["verb"] for s in action_samples}), "result", frame.result,
+    )
 
 
 if __name__ == "__main__":
