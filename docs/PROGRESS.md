@@ -94,3 +94,37 @@
 - 实验：A10 完整单局已在前一轮记录为 `LOSS`（92 决策、约 1303 秒）；后台 `job_list` 中没有仍在运行的 Spire RSI 实验任务，无需中断或重启。
 - 证据：`scripts/sync_github.ps1 -Merge` 输出、`job_list` 输出、`artifacts/llm-eval/ironclad-seed11-a10-full.json`。
 - 下一步：开始 `M0-06` 批量 reset/step/release 吞吐基准；保持 `M0-07` 版本与产物核验待办，并按定时任务继续同步 GitHub。
+
+### 16:35 | M0-06 批量吞吐基线完成
+- 状态：已完成。新增 `src/spire_rsi/envs/spire_host_batch.py`、`scripts/bench_batch_host.py` 和 `tests/test_spire_host_batch.py`，封装并行 SpireHost 子进程的 reset/step/release，支持批量动作、终局槽位跳过与显式释放。
+- 验证：`$env:PYTHONPATH='src'; python -m pytest -q tests/test_spire_host_batch.py tests/test_native_env.py`，4 passed。正式基准 `artifacts/throughput/a10-firstlegal-b4-s16.json`：seeds 11–26、batch 4、A10、`reset_flags=134216475`，16/16 局终局，140 决策，wall 24.085 秒，5.813 decisions/秒，2391.56 games/小时；峰值总 RSS 1110.582 MB（子进程 1056.973 MB、8 个子进程、4 个 slot）。
+- 口径：`first_legal` 策略、无 LLM 调用，平均 8.75 决策/局，数值主要反映短局 transport/启动开销，不能当成完整对局吞吐。A10 完整 LLM 单局为 98 次请求 / 92 决策（M0-05）。
+- 证据：`artifacts/throughput/a10-firstlegal-b4-s16.json`、`tests/test_spire_host_batch.py`。
+- 下一步：完成 M0-07 版本与产物核验固化。
+
+### 16:35 | M0-07 版本与产物核验固化
+- 状态：已完成。新增 `scripts/verify_versions.py`，固定检查 SpireHost dist（9 个核心文件及两个 vocab 文件）、STS2 游戏文件、SpireAdvisor `infer.py`、runtime vocab/catalog 与六个 v2.2 checkpoint，共 23 项；新增 `docs/VERSION-MANIFEST.md` 记录版本元数据、全部 SHA-256、复现命令与边界。
+- 验证：`$env:PYTHONPATH='src'; python scripts\verify_versions.py` 输出 23 项全部 `ok`、`all_ok=True`、退出码 0；脚本的 JSON 模式同时输出 Python/.NET 版本、游戏 commit、Host label/stamp/driver API 和固定 flags。
+- 证据：`scripts/verify_versions.py`、`docs/VERSION-MANIFEST.md`。
+- 下一步：M0 已完成，自动进入 M1-01 数据划分；同时把 GitHub issue 自动刷新和自动推进规则写入两条定时任务。
+
+### 16:37 | M1-01 数据划分与 test 封存
+- 状态：已完成。新增 `configs/data-splits.yaml`（版本 `M1-01-v1`）和 `src/spire_rsi/splits.py`；固定 IRONCLAD、Standard、A10 的首批范围：`meta-train` 1000–1099（100 个）、`meta-val` 2000–2029（30 个）、`test` 3000–3029（30 个，sealed）。
+- 保护：M0 使用的诊断种子 11–26 单独登记且不落入任何划分；加载器校验区间不重叠、三个划分齐全、test 必须 `rsi_access=forbidden`；默认 `access="rsi"` 读取 test 抛 `SealedSplitError`，只有显式 `access="final"` 可用于最终报告。
+- 验证：`$env:PYTHONPATH='src'; python -m pytest -q tests/test_data_splits.py`，4 passed，覆盖范围/数量、封存拒绝与最终解锁、重叠拒绝、未知划分拒绝。
+- 证据：`configs/data-splits.yaml`、`src/spire_rsi/splits.py`、`tests/test_data_splits.py`、`docs/DATA-SPLITS.md`。
+- 下一步：M1-02 JSON 动作与日志 schema 固化。
+
+### 16:39 | M1-02 JSON 动作与日志 schema
+- 状态：已完成。新增 `src/spire_rsi/protocol.py`：`spire-action-v1` 严格 JSON 动作（仅 `schema_version`、`action_index` 两字段）、decision JSONL schema、episode 摘要 schema；`llm-eval` 默认输出 JSON 动作，新增 `--action-format legacy-text` 保留 M0 复现路径。
+- 校验：拒绝额外字段、错误版本、markdown 围栏、非整数/布尔索引、负数与越界；无效回复仍按一次修复 + 回退 `END_TURN` 计入 `invalid_replies`/`repair_requests`/`fallbacks`。写入日志前校验字段；摘要新增 `schema_version`、`action_protocol`、`policy.action_schema_version`。
+- 验证：`$env:PYTHONPATH='src'; python -m pytest -q`，43 passed。
+- 证据：`src/spire_rsi/protocol.py`、`src/spire_rsi/llm/spire_episode.py`、`src/spire_rsi/cli.py`、`tests/test_protocol.py`、`docs/LLM-PROTOCOL.md`。
+- 下一步：M1-03 零样本基线 B（meta-val 批量、胜率/invalid/token/延迟/置信区间）。
+
+### 16:41 | M1-03 零样本基线 B 启动
+- 状态：进行中。新增 `src/spire_rsi/eval_stats.py` 和 `scripts/eval_llm_val.py`：固定 `meta-val` 2000–2029 的 30 种子，按非封存划分访问；每局原子写入摘要、可跳过已成功局并重跑错误/缺失局，结束时生成含 Wilson 95% CI、invalid/fallback rate、token 与延迟的 `aggregate.json`。
+- 校验：`$env:PYTHONPATH='src'; python -m pytest -q`，当前 45 passed（新增 `tests/test_eval_stats.py` 2 项）；`--split test` 被 `SealedSplitError` 拒绝。
+- 5 决策 smoke：seed 2000、5 requests/decisions、8,274 tokens（reasoning 6,182）、平均 LLM 10.35s、invalid 0、fallback 0、exit 0；合并 53.63s，结果 `INCOMPLETE` 为截断预期。证据：`artifacts/llm-eval/m1-03-smoke/`、`m1-03-smoke.log`。
+- 正式批次：2026-12-26 16:41 +08:00 启动完整 30 种子、4 worker；job `pwsh-d167d823ab55442d`，日志 `artifacts/llm-eval/m1-03-meta-val-json.log`，产物 `artifacts/llm-eval/m1-03-meta-val-json/`。
+- 下一步：批次完成后提取 `aggregate.json` 指标并记录；随后自动开始 M1-04 bounded notes 基线 C。

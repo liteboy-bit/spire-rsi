@@ -79,6 +79,12 @@ def _build_parser() -> argparse.ArgumentParser:
     llm_eval.add_argument("--max-tokens", type=int, default=None)
     llm_eval.add_argument("--timeout", type=float, default=None)
     llm_eval.add_argument("--decision-log", type=Path, default=None)
+    llm_eval.add_argument(
+        "--action-format",
+        choices=["json", "legacy-text"],
+        default="json",
+        help="LLM reply contract (default: strict JSON action schema)",
+    )
     llm_eval.add_argument("--output", type=Path, default=None)
     return parser
 
@@ -223,6 +229,7 @@ def main(argv: list[str] | None = None) -> int:
                 max_decisions=args.max_decisions,
                 llm_config=llm_config,
                 output_log=args.decision_log,
+                action_protocol="json" if args.action_format == "json" else "legacy_text",
                 progress=lambda message: print(
                     f"[llm-eval] {message}", file=sys.stderr, flush=True
                 ),

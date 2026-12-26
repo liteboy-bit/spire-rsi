@@ -1,12 +1,15 @@
 # Spire RSI 任务清单
 
-最后更新：2026-12-26 16:25 +08:00
+最后更新：2026-12-26 16:41 +08:00
 
 ## 维护规则
 
 - 任务状态：`待办` / `进行中` / `阻塞` / `已完成` / `已取消`。
 - 每完成一次实现、验证或评测，都要在 [PROGRESS.md](PROGRESS.md) 追加一条记录；记录必须包含时间、任务 ID、改动/操作、验证命令或证据、下一步。
 - 每次定时检查或人工推进后，更新本文件的状态和“最后更新”时间。
+- 自动推进：每一步完成后先追加验证证据并更新本文件，再自动开始主线下一个“待办且未阻塞”的任务（优先级 `M0→M1→M2→M3→M4`）。若下一项被阻塞，选择可做的未阻塞任务；不重复接管未明确指派给主线的合作者 EX 任务。
+- 同时只保留一个正在运行的长任务；启动后台任务时记录 job ID、命令和产物路径，本轮结束后由下一次定时检查继续，不重复启动。
+- 每轮定时检查执行 `scripts/sync_github_issues.ps1 -UpdateIssues` 刷新 GitHub issue 状态，并更新 `docs/GITHUB-ISSUES.md`；该操作只更新 issue 的受管状态块，保留人工正文。
 - 每次定时检查先同步 GitHub 其他开发者的提交：运行 `scripts/sync_github.ps1 -Merge`，审阅新提交的作者、文件和影响，并把相关变化记入本清单与 PROGRESS；工作区不干净或历史分叉时不覆盖、不自动 rebase、不强推，登记待处理项。
 - `test` 种子集在 RSI 阶段保持封存；主实验臂不得读取 SpireNet 动作概率或隐藏信息。
 - 产物日志在 `artifacts/`，不提交到 git；提交的是代码、配置、文档和可复现命令。
@@ -33,19 +36,36 @@
   - 状态：已完成
   - 证据：`artifacts/llm-eval/ironclad-seed11-full.json`（1255.978 秒、227,783 tokens、4 次修复、0 fallback）
   - 修复：`configs/dsh-volcano-gateway.yaml` 显式设置 `eval.ascension: 10`；`EvalConfig` 缺省值改为 10；`tests/test_config.py` 增加回归断言
-- [ ] **M0-06 批量 reset/step/release 包装器与吞吐基准**：测 decisions/秒、games/小时、内存。
-  - 状态：待办
-- [ ] **M0-07 版本与产物核验固化**：把 host/vocab/catalog/checkpoint 哈希与复现命令写入可复查清单。
-  - 状态：待办
+- [x] **M0-06 批量 reset/step/release 包装器与吞吐基准**：测 decisions/秒、games/小时、内存。
+  - 状态：已完成（2026-12-26 16:35 +08:00）
+  - 实施：新增 `SpireHostBatchEnv`（并行 host 子进程的 reset/step/release 封装）和 `scripts/bench_batch_host.py`；补 `tests/test_spire_host_batch.py` 的释放/终局/对齐校验。
+  - 验证：`python -m pytest -q tests/test_spire_host_batch.py tests/test_native_env.py`，4 passed；正式基准 `artifacts/throughput/a10-firstlegal-b4-s16.json`：16/16 局终局，140 决策，wall 24.085 秒，5.813 decisions/秒，2391.56 games/小时，峰值总 RSS 1110.582 MB（8 个子进程/4 个 slot），平均 8.75 决策/局。
+  - 口径：`first_legal`、无 LLM 调用的短局，主要用于 transport/启动吞吐基线；A10 完整 LLM 单局为 98 次请求 / 92 决策（M0-05）。
+  - 证据：`src/spire_rsi/envs/spire_host_batch.py`、`scripts/bench_batch_host.py`、`tests/test_spire_host_batch.py`、`artifacts/throughput/a10-firstlegal-b4-s16.json`、`artifacts/throughput/` 烟测产物。
+- [x] **M0-07 版本与产物核验固化**：把 host/vocab/catalog/checkpoint 哈希与复现命令写入可复查清单。
+  - 状态：已完成（2026-12-26 16:35 +08:00）
+  - 实施：新增只读核验脚本 `scripts/verify_versions.py`，校验固定 SpireHost dist、STS2 文件、SpireAdvisor `infer.py`、vocab/catalog 与六个 checkpoint 的存在性、字节数、SHA-256，并输出版本元数据；`docs/VERSION-MANIFEST.md` 记录完整指纹和复现命令。
+  - 验证：`$env:PYTHONPATH='src'; python scripts\verify_versions.py` 输出 23 项全部 `ok`、`all_ok=True`、退出码 0；`python scripts\verify_versions.py --json` 可机读复核。
+  - 证据：`scripts/verify_versions.py`、`docs/VERSION-MANIFEST.md`。
 
 ## M1：LLM 协议与基线
 
-- [ ] **M1-01 数据划分**：确定并落盘 `meta-train` / `meta-val` / `test` 种子范围，封存 `test`。
-  - 状态：待办
-- [ ] **M1-02 JSON 动作 schema 与日志 schema**：固定字段、版本号、合法性校验。
-  - 状态：待办
+- [x] **M1-01 数据划分**：确定并落盘 `meta-train` / `meta-val` / `test` 种子范围，封存 `test`。
+  - 状态：已完成（2026-12-26 16:37 +08:00）
+  - 实施：新增 `configs/data-splits.yaml`（`M1-01-v1`）与 `src/spire_rsi/splits.py`：`meta-train` 1000–1099（100）、`meta-val` 2000–2029（30）、`test` 3000–3029（30，封存）；诊断种子 11–26 不与划分重叠。加载器默认 `access="rsi"`，读取 `test` 会抛 `SealedSplitError`，只有 `access="final"` 可以解锁。
+  - 验证：`python -m pytest -q tests/test_data_splits.py`，4 passed；`docs/DATA-SPLITS.md` 记录封存规则与复现命令。
+  - 证据：`configs/data-splits.yaml`、`src/spire_rsi/splits.py`、`tests/test_data_splits.py`、`docs/DATA-SPLITS.md`。
+- [x] **M1-02 JSON 动作 schema 与日志 schema**：固定字段、版本号、合法性校验。
+  - 状态：已完成（2026-12-26 16:39 +08:00）
+  - 实施：新增 `src/spire_rsi/protocol.py`，定义 `spire-action-v1` JSON Schema、`spire-decision-log-v1` 决策日志和 `spire-episode-log-v1` 摘要校验；`llm-eval` 默认使用严格 JSON 动作协议，保留 `--action-format legacy-text` 复现 M0。`llm/spire_episode.py` 写入前校验日志并记录协议版本；动作拒绝额外字段、错误版本、非整数索引和越界动作。
+  - 验证：`$env:PYTHONPATH='src'; python -m pytest -q`，43 passed；`tests/test_protocol.py` 14 项覆盖动作解析、旧文本兼容和 schema 校验。
+  - 证据：`src/spire_rsi/protocol.py`、`src/spire_rsi/llm/spire_episode.py`、`src/spire_rsi/cli.py`、`tests/test_protocol.py`、`docs/LLM-PROTOCOL.md`。
 - [ ] **M1-03 零样本基线 B**：在 `meta-val` 上跑一批对局，记录胜率、invalid rate、token、延迟和置信区间。
-  - 状态：待办
+  - 状态：进行中（2026-12-26 16:41 +08:00 启动完整 30 种子、4 worker）
+  - 实施：新增 `src/spire_rsi/eval_stats.py`（Wilson 95% CI 与失败局隔离汇总）和 `scripts/eval_llm_val.py`（按 `meta-val` 种子可恢复批量运行、逐局原子摘要、`aggregate.json`）；`docs/EVAL-METHOD.md` 固定指标定义与命令。
+  - 运行：后台 job `pwsh-d167d823ab55442d`，输出 `artifacts/llm-eval/m1-03-meta-val-json/`，日志 `artifacts/llm-eval/m1-03-meta-val-json.log`。5 决策 smoke 已通过（seed 2000，5 requests、8,274 tokens、invalid 0、fallback 0，exit 0）。
+  - 待办：等待 30 局完成，读取 `aggregate.json` 写入胜率/CI/invalid rate/token/延迟/失败种子；完成后自动进入 M1-04。
+  - 证据（进行中）：`src/spire_rsi/eval_stats.py`、`scripts/eval_llm_val.py`、`tests/test_eval_stats.py`、`docs/EVAL-METHOD.md`、`artifacts/llm-eval/m1-03-smoke/`。
 - [ ] **M1-04 bounded notes 基线 C**：实现经验记忆并评测。
   - 状态：待办
 - [ ] **M1-05 成本估算**：给出 RSI 每轮及总成本的估算方法。
@@ -144,6 +164,6 @@
 
 ## 定时节奏
 
-- 每 30 分钟：先运行 `scripts/sync_github.ps1 -Merge` 同步并审阅其他开发者提交，再检查后台运行/产物，追加一条进度记录，更新本清单状态。DSH 定时任务：`schedule-15a742e9-740b-4872-82af-f069acb3506b`（下一次 16:25 +08:00 起）。
-- 每天 23:30（Asia/Shanghai）：同步 GitHub 后整理当日汇总、合作者改动、未决问题和下一步，提交并推送文档更新。DSH 定时任务：`schedule-6f2eb05b-ba47-47b6-9ac3-1bb0be6f5f94`。
+- 每 30 分钟：先运行 `scripts/sync_github.ps1 -Merge` 同步并审阅其他开发者提交，再检查后台运行/产物，追加一条进度记录，更新本清单状态；随后运行 `scripts/sync_github_issues.ps1 -UpdateIssues` 刷新 GitHub issue 与 `docs/GITHUB-ISSUES.md`。若当前任务已完成且有证据，自动推进下一项。DSH 定时任务：`schedule-15a742e9-740b-4872-82af-f069acb3506b`。
+- 每天 23:30（Asia/Shanghai）：同步 GitHub 与 issue 状态后整理当日汇总、合作者改动、未决问题和下一步，提交并推送文档更新。DSH 定时任务：`schedule-6f2eb05b-ba47-47b6-9ac3-1bb0be6f5f94`。
 - 后台任务结束后：立即补记最终结果、耗时与成本，再进入下一项。

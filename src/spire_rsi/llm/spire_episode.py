@@ -13,6 +13,15 @@ from typing import Any, Callable
 from ..baselines.spirenet import SpireNetRuntimePaths, _host_env
 from ..config import REPO_ROOT, AppConfig, LLMConfig
 from ..llm.client import LLMRequestError, LLMUsage, OpenAIChatClient
+from ..protocol import (
+    ACTION_SCHEMA_VERSION,
+    DECISION_LOG_SCHEMA_VERSION,
+    EPISODE_LOG_SCHEMA_VERSION,
+    ActionFormatError,
+    parse_json_action,
+    validate_decision_record,
+    validate_episode_summary,
+)
 from .spire_obs import PublicFrameRenderer, parse_action_response
 
 SYSTEM_PROMPT = """You are playing Slay the Spire 2 (solo, Ascension 10) through a text interface. Choose the legal action that gives the highest chance to win the run. Use only the public state and ACTIONS list supplied in each turn.
@@ -22,10 +31,33 @@ ACTION <index>
 
 The index is the zero-based bracketed number in ACTIONS. Never invent an action, never explain, and never ask a question."""
 
+JSON_SYSTEM_PROMPT = f"""You are playing Slay the Spire 2 (solo, Ascension 10) through a text interface. Choose the legal action that gives the highest chance to win the run. Use only the public state and ACTIONS list supplied in each turn.
+
+Reply with exactly one JSON object and nothing else:
+{{"schema_version":"{ACTION_SCHEMA_VERSION}","action_index":0}}
+
+The index is the zero-based bracketed number in ACTIONS. The object has exactly the two shown fields; do not add a reason, markdown fences, or any other text."""
+
 REPAIR_PROMPT = (
     "That reply did not contain a valid action index. Reply with only "
     "ACTION <index>, using one of the shown brackets 0 through {last}."
 )
+JSON_REPAIR_PROMPT = (
+    "That reply did not match the JSON action schema. Reply with only one JSON object: "
+    f'{{"schema_version":"{ACTION_SCHEMA_VERSION}","action_index":<index>}}. '
+    "Use an integer index from 0 through {last} and no extra fields."
+)
+
+
+def _parse_model_action(
+    text: str, action_count: int, action_protocol: str
+) -> int | None:
+    if action_protocol == "json":
+        try:
+            return parse_json_action(text, action_count)
+        except ActionFormatError:
+            return None
+    return parse_action_response(text, action_count)
 
 RESULT_NAMES = {0: "IN_PROGRESS", 1: "WIN", 2: "LOSS", 3: "ABORTED"}
 
@@ -81,6 +113,7 @@ def run_llm_episode(
     output_log: Path | None = None,
     progress: Callable[[str], None] | None = None,
     max_bad_replies: int = 1,
+    action_protocol: str = "json",
 ) -> dict[str, Any]:
     """Run one LLM-controlled episode and return a JSON-serializable record.
 
@@ -89,6 +122,12 @@ def run_llm_episode(
     END_TURN (or the first legal action) and are counted.
     """
 
+    if action_protocol not in {"json", "legacy_text"}:
+        raise ValueError("action_protocol must be 'json' or 'legacy_text'")
+    system_prompt = JSON_SYSTEM_PROMPT if action_protocol == "json" else SYSTEM_PROMPT
+    repair_prompt = (
+        JSON_REPAIR_PROMPT if action_protocol == "json" else REPAIR_PROMPT
+    )
     config = llm_config or app.llm
     renderer = PublicFrameRenderer(paths)
     character_id = int(renderer.vocab.id("character", character.upper()))
@@ -137,12 +176,17 @@ def run_llm_episode(
     error: str | None = None
     summary: dict[str, Any] = {
         "schema": "llm-episode-v1",
+        "schema_version": EPISODE_LOG_SCHEMA_VERSION,
+        "action_protocol": action_protocol,
         "policy": {
             "kind": "llm",
             "model_requested": config.model,
             "reasoning_effort": config.reasoning_effort,
             "temperature": config.temperature,
             "max_tokens": config.max_tokens,
+            "action_schema_version": (
+                ACTION_SCHEMA_VERSION if action_protocol == "json" else "legacy-text"
+            ),
         },
         "character": character.upper(),
         "character_id": character_id,
@@ -192,14 +236,16 @@ def run_llm_episode(
                 render_time = time.perf_counter() - render_started
                 request_started = time.perf_counter()
                 messages = [
-                    {"role": "system", "content": SYSTEM_PROMPT},
+                    {"role": "system", "content": system_prompt},
                     {"role": "user", "content": observation},
                 ]
                 response = _chat(client, messages, max_tokens=config.max_tokens)
                 usage.add(response.usage, time.perf_counter() - request_started)
                 if response.model:
                     model_seen = response.model
-                action = parse_action_response(response.text, action_count)
+                action = _parse_model_action(
+                    response.text, action_count, action_protocol
+                )
                 first_text = response.text
                 first_finish = response.finish_reason
                 invalid_texts: list[dict[str, Any]] = []
@@ -219,7 +265,7 @@ def run_llm_episode(
                         {"role": "assistant", "content": reply_text},
                         {
                             "role": "user",
-                            "content": REPAIR_PROMPT.format(last=action_count - 1),
+                            "content": repair_prompt.format(last=action_count - 1),
                         },
                     ]
                     request_started = time.perf_counter()
@@ -228,7 +274,9 @@ def run_llm_episode(
                     if response.model:
                         model_seen = response.model
                     reply_text = response.text
-                    action = parse_action_response(reply_text, action_count)
+                    action = _parse_model_action(
+                        reply_text, action_count, action_protocol
+                    )
                     if action is None:
                         invalid_texts.append(
                             {"text": reply_text, "finish_reason": response.finish_reason}
@@ -254,6 +302,8 @@ def run_llm_episode(
                 decisions += 1
                 if output_log is not None:
                     record = {
+                        "schema_version": DECISION_LOG_SCHEMA_VERSION,
+                        "action_protocol": action_protocol,
                         "step": decisions,
                         "step_id": step_id,
                         "kind": kind,
@@ -273,6 +323,7 @@ def run_llm_episode(
                         },
                         "render_seconds": round(render_time, 4),
                     }
+                    validate_decision_record(record)
                     with output_log.open("a", encoding="utf-8") as log_file:
                         log_file.write(json.dumps(record, ensure_ascii=False) + "\n")
                 if progress is not None and (decisions % 10 == 0 or decisions == 1):
@@ -322,4 +373,5 @@ def run_llm_episode(
         if usage.requests
         else 0.0,
     }
+    validate_episode_summary(summary)
     return summary
