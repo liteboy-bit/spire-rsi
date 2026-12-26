@@ -7,6 +7,7 @@ Research code for the study:
 The repository tracks the research plan, environment setup, experiment protocol, and implementation milestones for comparing a frozen language model plus recursive self-improvement (RSI) against SpireNet v2.2 as a specialized RL upper bound.
 
 - Canonical plan: [docs/LLM-RSI-Research-Plan.md](docs/LLM-RSI-Research-Plan.md)
+- SpireAdvisor decision explanation study (planned, separate from the main LLM arms): [design](docs/SpireAdvisor-Explanation-Research-Plan.md) and [EX tasks](docs/TASKS.md#ex)
 - Environment notes: [docs/ENVIRONMENT.md](docs/ENVIRONMENT.md)
 - Artifact handoff: [docs/PROVIDE_ARTIFACTS.md](docs/PROVIDE_ARTIFACTS.md)
 - Task checklist: [docs/TASKS.md](docs/TASKS.md)

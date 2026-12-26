@@ -64,3 +64,10 @@
 - 修复：`configs/dsh-volcano-gateway.yaml` 增加 `eval.ascension: 10`；`src/spire_rsi/config.py` 的 `EvalConfig` 与缺省解析改为 10；`tests/test_config.py` 增加两条回归断言；全量测试 22 passed（EXIT=0）。
 - 证据：`artifacts/llm-eval/ironclad-seed11-full.json`、`ironclad-seed11-full.jsonl`、`ironclad-seed11-full.log`、`artifacts/llm-eval/pytest-after-a0.log`。
 - 下一步：已启动显式 `--ascension 10` 的后台任务 `pwsh-6c7ac302e07645bd`，输出改用 `ironclad-seed11-a10-full.{json,jsonl,log}`；等待定时检查和完成通知。
+
+### 16:04 | EX-00 决策解释研究规划
+
+- 已完成[详细方案](SpireAdvisor-Explanation-Research-Plan.md)和 [EX 任务拆分](TASKS.md#ex)。EX-01 至 EX-14 均为待办。本次只更新文档。
+- 核对了 `8b6cc3d` 的 `SpireNetBaseline.run_episode`、`PublicFrameRenderer.render`、`run_llm_episode` 和 A–G 实验约束。区分默认关闭 UXGuard 的基线、经过护栏的推荐和客户端实际选择。独立记录教师派生材料，保持主实验数据隔离。
+- 验证范围为 Markdown 相对链接、EX 任务编号、依赖和 `git diff --cached --check`。沿用原有环境与基线记录，未在本轮启动游戏或调用真实模型。
+- 下一步先做 EX-01 的公开题面和受限答案，EX-04 与 M0-07 并行核对 Host 复现材料。
