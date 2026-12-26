@@ -153,5 +153,6 @@ def test_lazy_session_does_not_create_a_game_for_the_probe() -> None:
     assert created == []
     assert lazy.observe().startswith("STATE")
     assert len(created) == 1
+    assert created[0].calls == [("bad", {}, False, "unknown")]
     lazy.close()
     assert created[0].closed is True

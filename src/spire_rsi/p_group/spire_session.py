@@ -337,6 +337,9 @@ class LazySpireSession:
         self._factory = factory
         self._session: SpireHostSession | None = None
         self._failed = False
+        self._pending_calls: list[
+            tuple[str, dict[str, Any], bool, str | None]
+        ] = []
 
     def _ensure(self) -> SpireHostSession:
         if self._session is not None:
@@ -348,6 +351,10 @@ class LazySpireSession:
         except Exception:
             self._failed = True
             raise
+        pending = self._pending_calls
+        self._pending_calls = []
+        for name, arguments, ok, error in pending:
+            self._session.record_tool_call(name, arguments, ok=ok, error=error)
         return self._session
 
     def observe(self) -> str:
@@ -365,6 +372,7 @@ class LazySpireSession:
         error: str | None,
     ) -> None:
         if self._session is None:
+            self._pending_calls.append((name, dict(arguments), ok, error))
             return
         self._session.record_tool_call(name, arguments, ok=ok, error=error)
 
