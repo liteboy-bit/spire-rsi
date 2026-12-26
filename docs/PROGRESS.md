@@ -128,3 +128,9 @@
 - 5 决策 smoke：seed 2000、5 requests/decisions、8,274 tokens（reasoning 6,182）、平均 LLM 10.35s、invalid 0、fallback 0、exit 0；合并 53.63s，结果 `INCOMPLETE` 为截断预期。证据：`artifacts/llm-eval/m1-03-smoke/`、`m1-03-smoke.log`。
 - 正式批次：2026-12-26 16:41 +08:00 启动完整 30 种子、4 worker；job `pwsh-d167d823ab55442d`，日志 `artifacts/llm-eval/m1-03-meta-val-json.log`，产物 `artifacts/llm-eval/m1-03-meta-val-json/`。
 - 下一步：批次完成后提取 `aggregate.json` 指标并记录；随后自动开始 M1-04 bounded notes 基线 C。
+
+### 16:34 | EX-00 研究设计与 Dot 工单
+
+- 基于合作者提交 `d2a0053` 更新 [研究方案](SpireAdvisor-Explanation-Research-Plan.md) 和 [任务表](TASKS.md#ex)，新增 [六份工单](ex/README.md)、共享接口、开发题及总指令。EX-S 提前检查两组回答。EX-04 分开核验离线推理和 Host，EX-07 先验帧，EX-11/12 单独验证续打。
+- 核对公开观测、推理入口和 M0-05 记录。文档检查覆盖任务归属、相对链接、表格列数、共享文件边界及 `git diff --cached --check`。本次只改文档。所有实施项均待办，未运行实验。
+- 下一步由 Dot 按工单第一批并行启动，先交 T4 的中文核对和 EX-S 的请求、回答对照。真实帧、模型与 Host 的验证结果分开记录。M0-06 与 M0-07 沿用原安排。
