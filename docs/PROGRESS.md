@@ -285,3 +285,4 @@
 - 楼层：`annotate_floors.py` 对 30 局确定性重放回填，`changed=30 skipped=0 total=30`，退出码 0；`furthest_floor` 均值 12.67，最大 28（seed 2013），最小 6（seed 2018）；重建后的 `aggregate.json` 包含逐种子楼层。
 - M1-05：以实测 M1-03 成本运行 `estimate_rsi_cost.py`，产物 `artifacts/cost/m1-05-rsi-cost.json`；默认 10 轮 × 4 候选 × 30 局验证 + 30 局最终测试共 1,230 局，约 297,944,458 token，串行约 20.0 天、4 并行理想约 5.0 天；proposal/reflection token 未测，单价未提供，金额 `null`。
 - 下一步：启动 M1-04 bounded notes 正式训练/评测；之后执行 M1-06 DSH 单局烟测与 M1-07 配对对照。
+- 已启动 M1-04：后台 job `pwsh-73d8fecda0ef4d07`，命令 `with_dsh_gateway.ps1 python eval_llm_notes.py --workers 4`；输出 `artifacts/llm-eval/m1-04-bounded-notes/`，日志 `artifacts/llm-eval/m1-04-bounded-notes.log`。训练 10 个 `meta-train` 种子（顺序），随后用冻结 notes 评测 30 个 `meta-val` 种子（4 并行）。
