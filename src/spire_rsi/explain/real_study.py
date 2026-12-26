@@ -13,7 +13,7 @@ from copy import deepcopy
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from .questions import JSON_FORMAT, PROMPT, canonical_json
+from .questions import JSON_FORMAT, canonical_json
 from .smoke import _parse
 
 ARMS = ("EX0", "EX2-manual")
@@ -24,12 +24,10 @@ COMPARE = (
     "说明选择之后怎么打。仅当本屏实际提供时才讨论跳过或离店。"
 )
 SYSTEM = (
-    PROMPT
+    "你是铁甲战士的临场教练。SpireAdvisor 保留唯一默认决策权，保持给定首选，不代替玩家操作。"
+    "用本屏事实把战力、代价、兑现时机、备选与下一步说清；追问逐项比较，不复读快评。"
+    "未知地图、牌面、战损不补造；条件规则不能当作权重动机。使用本屏短号。"
     + JSON_FORMAT
-    + (
-        "使用本屏给出的短号，不返回任何控制指令。历史记录的游戏构建可能未知；"
-        "当图鉴标为 conditional 时只作有条件的版本参考，不能声称和历史游戏同版。"
-    )
 )
 GROUP_SCALARS = ("status", "reason")
 ITEM_SCALARS = (
@@ -238,6 +236,8 @@ def _case_view(case, teacher):
                 "ancient_event",
                 "act_floor",
                 "map_edges_status",
+                "reward_stage",
+                "reward_transition",
             ),
         )
         if "map_position" in scene:
@@ -406,7 +406,7 @@ def build_plan(
                 }
                 if reasoning_effort:
                     body["reasoning_effort"] = reasoning_effort
-                history_cap = max_output_tokens * 8 if mode == "compare" else 0
+                history_cap = 16_384 if mode == "compare" else 0
                 static = len(wire_bytes(body))
                 # The dynamic string is JSON-escaped: cap its serialized bytes at admission.
                 upper = static + history_cap + 256

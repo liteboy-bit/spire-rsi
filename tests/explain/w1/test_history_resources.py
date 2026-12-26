@@ -179,3 +179,74 @@ def test_unknown_card_upgrade_or_catalog_template_not_guessed():
     _, _, ref = project_inputs(state(), [pick("STOKE")], kb=kb)
     assert next(e for e in ref["entries"] if e["canonical_id"] == "card:STOKE")[
         "status"] == "unresolved_template"
+
+
+def test_resolve_plain_vars_from_each_typed_catalog_row_and_never_guess_missing():
+    kb = catalog()
+    for kind, ident, rule, values in (
+        ("relics", "DEMO_RELIC", "{HpThreshold}%：{Heal}", {"HpThreshold": 45, "Heal": 7}),
+        ("potions", "DEMO_POTION", "{Block} / {Unknown}", {"Block": 13}),
+    ):
+        kb[kind][ident] = {
+            "id": ident, "name_zh": ident, "text_zh": rule,
+            "base": {"vars": {k: {"base": v} for k, v in values.items()}},
+        }
+    s = dict(state(), relics=[{"id": "DEMO_RELIC"}], potions=[{"id": "DEMO_POTION"}])
+    _, _, ref = project_inputs(s, [pick("EXAMPLE")], kb=kb)
+    rows = {e["canonical_id"]: e for e in ref["entries"]}
+    assert rows["relic:DEMO_RELIC"]["rule"] == "45%：7"
+    assert rows["relic:DEMO_RELIC"]["status"] == "reference_text"
+    assert rows["potion:DEMO_POTION"]["rule"] == "13 / {Unknown}"
+    assert rows["potion:DEMO_POTION"]["status"] == "unresolved_template"
+    assert ref["applicability"] == "conditional"
+
+
+@pytest.mark.parametrize(("locale", "expected"), [
+    ("zh", "2点能量；耗能0点能量；非战斗。"),
+    ("en", "2 energy; costs 0 energy; two cards."),
+])
+def test_energy_icon_and_noncombat_branch_with_nested_dynamic_value(locale, expected):
+    kb = catalog()
+    card = kb["cards"]["EXAMPLE"]
+    card["text_zh"] = (
+        "{Energy:energyIcons()}；耗能0{energyPrefix:energyIcons(1)}；"
+        "{InCombat:未知动态{NotInCatalog:diff()}|非战斗}。"
+    )
+    card["text_en"] = (
+        "{Energy:energyIcons()}; costs 0 {energyPrefix:energyIcons(1)}; "
+        "{InCombat:actual {NotInCatalog:diff()}|two {N:plural:card|cards}}."
+    )
+    card["levels"][1]["vars"]["Energy"] = {"base": 2}
+    s = dict(state(), deck=[], player={"deck_count": 0})
+    _, _, refs = project_inputs(s, [pick("EXAMPLE", level=1)], kb=kb, loc=locale)
+    entry = next(e for e in refs["entries"] if e["canonical_id"] == "card:EXAMPLE")
+    assert entry["rule"] == expected and entry["status"] == "reference_text"
+
+
+def test_noncombat_branch_not_guessed_for_unknown_selection_or_combat():
+    kb = catalog()
+    kb["cards"]["EXAMPLE"]["text_zh"] = "{InCombat:战斗时{N}|}"
+    for kind in ("COMBAT", "CARD_SELECT"):
+        _, _, refs = project_inputs(dict(state(), kind=kind), [pick("EXAMPLE")], kb=kb)
+        entry = next(e for e in refs["entries"] if e["canonical_id"] == "card:EXAMPLE")
+        assert entry["status"] == "unresolved_template"
+
+
+@pytest.mark.parametrize(("scene", "room", "stage"), [
+    ("CARD_REWARD", "Boss", "post_boss_reward"),
+    ("COMBAT", "Boss", None),
+    ("CARD_REWARD", "Elite", None),
+    ("CARD_REWARD", None, None),
+])
+def test_reward_stage_derived_from_current_room_and_screen_only(scene, room, stage):
+    c, _, _ = project_inputs(dict(state(), kind=scene, room=room), [pick("EXAMPLE")])
+    ctx = c["scene_context"]
+    assert ctx.get("reward_stage") == stage
+    if stage:
+        assert ctx["reward_transition"] == "本幕 Boss 已击败，选牌后进入过幕回复并前往下一幕。"
+        assert c["player"]["hp"] == 18  # never simulate a heal from this marker
+    else:
+        assert "reward_transition" not in ctx
+    last, _, _ = project_inputs(dict(state(), kind=scene, room=room, act_index=2),
+                                [pick("EXAMPLE")])
+    assert "reward_transition" not in last["scene_context"]

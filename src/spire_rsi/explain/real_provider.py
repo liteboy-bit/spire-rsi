@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import math
+import os
 from datetime import UTC, datetime
 from decimal import Decimal
 from pathlib import Path
@@ -24,15 +25,14 @@ def _d(value):
 def _admit(plan, approval, config, out):
     verify_plan(plan)
     if not isinstance(approval, dict) or any(
-        approval.get(k) is not True
-        for k in (
-            "approved",
-            "authorize_public_transfer",
-            "prices_verified",
-            "input_bound_verified",
-        )
+        approval.get(k) is not True for k in ("approved", "authorize_public_transfer")
     ):
         raise ValueError("explicit_budget_and_transfer_approval_required")
+    unpriced = approval.get("currency") == "UNPRICED"
+    if not unpriced and any(
+        approval.get(k) is not True for k in ("prices_verified", "input_bound_verified")
+    ):
+        raise ValueError("explicit_priced_budget_approval_required")
     if approval.get("plan_digest") != plan["plan_digest"]:
         raise ValueError("approval_plan_mismatch")
     if not approval.get("output_dir") or Path(approval["output_dir"]).resolve() != out.resolve():
@@ -77,6 +77,16 @@ def _admit(plan, approval, config, out):
     curr = approval.get("currency")
     if not isinstance(curr, str) or not curr.strip():
         raise ValueError("price_currency_required")
+    if unpriced:
+        if approval["max_requests"] > 32 or approval["max_total_tokens"] > 150_000:
+            raise ValueError("unpriced_hard_cap_exceeds_pilot")
+        if any(approval.get(k) is not None for k in (
+            "input_per_million", "output_per_million", "max_cost",
+        )) or any(plan["budget"].get(k) is not None for k in (
+            "input_per_million", "output_per_million",
+        )) or plan["budget"].get("currency") not in (None, "UNPRICED"):
+            raise ValueError("unpriced_tariff_conflict")
+        return endpoint, None, None, None
     pi, po, ceiling = (
         _d(approval.get(k))
         for k in (
@@ -192,13 +202,18 @@ def execute(plan, approval, config, output_dir, *, transport=None):
     """
     out = Path(output_dir)
     endpoint, pi, po, ceiling = _admit(plan, approval, config, out)
+    if transport is None and not os.environ.get(config.api_key_env):
+        raise ValueError("gateway_credential_missing_before_send")
     out.mkdir(parents=True, exist_ok=False)
     for sub in ("restricted", "metrics", "reports"):
         (out / sub).mkdir()
     spec = plan["provider"]
     used = calls = 0
     spend = Decimal(0)
-    costs_known = True
+    costs_known = ceiling is not None
+    usage_complete = True
+    prompt = completion = reasoning = reasoning_missing = 0
+    failed, skipped, elapsed = {}, {}, []
     stop = None
     answers = {}
     source = "mock_transport" if transport is not None else "real_provider"
@@ -206,26 +221,39 @@ def execute(plan, approval, config, output_dir, *, transport=None):
     for row in plan["requests"]:
         if stop:
             break
+        request_id = row["request_id"]
+        if row.get("depends_on") and row["depends_on"] not in answers:
+            skipped[request_id] = "missing_valid_quick_answer"
+            continue
         try:
             body = materialize(row, answers.get(row.get("depends_on")))
         except ValueError as exc:
+            if str(exc) == "history_exceeds_reviewed_bound":
+                skipped[request_id] = "history_exceeds_reviewed_bound"
+                continue
             stop = str(exc)
             break
-        reserved_in, reserved_out = row["input_envelope"], row["output_cap"]
-        reserved_cost = (reserved_in * pi + reserved_out * po) / 1_000_000
+        reserved_in, reserved_out = len(wire_bytes(body)) + 256, row["output_cap"]
+        reserved_cost = None if ceiling is None else (
+            reserved_in * pi + reserved_out * po
+        ) / 1_000_000
         for attempt in range(spec["max_retries"] + 1):
             if (
                 calls >= min(approval["max_requests"], plan["budget"]["max_requests"])
                 or used + reserved_in + reserved_out
                 > min(approval["max_total_tokens"], plan["budget"]["total_token_envelope"])
-                or spend + reserved_cost > ceiling
+                or (ceiling is not None and spend + reserved_cost > ceiling)
             ):
                 stop = "budget_exhausted_before_send"
                 break
             wire = _InspectTransport(body, endpoint, transport)
-            client = OpenAIChatClient(
-                config, api_key="mock-only" if transport is not None else None, transport=wire
-            )
+            try:
+                client = OpenAIChatClient(
+                    config, api_key="mock-only" if transport is not None else None, transport=wire
+                )
+            except Exception:
+                stop = "gateway_client_unavailable_before_send"
+                break
             record = {
                 "request_id": row["request_id"],
                 "attempt": attempt + 1,
@@ -250,14 +278,24 @@ def execute(plan, approval, config, output_dir, *, transport=None):
             usage = wire.usage
             actual = None
             if usage is None:
-                costs_known = not wire.called
+                usage_complete = not wire.called
+                costs_known = costs_known and usage_complete
                 stop = "usage_unknown_stop" if wire.called else "dispatch_rejected"
                 if wire.code in (402, 429):
                     stop = "gateway_quota_or_throttle_usage_unknown"
             else:
                 used += usage["total_tokens"]
-                actual = (usage["prompt_tokens"] * pi + usage["completion_tokens"] * po) / 1_000_000
-                spend += actual
+                prompt += usage["prompt_tokens"]
+                completion += usage["completion_tokens"]
+                if usage["reasoning_tokens"] is None:
+                    reasoning_missing += 1
+                else:
+                    reasoning += usage["reasoning_tokens"]
+                if ceiling is not None:
+                    actual = (
+                        usage["prompt_tokens"] * pi + usage["completion_tokens"] * po
+                    ) / 1_000_000
+                    spend += actual
                 if (
                     usage["prompt_tokens"] > reserved_in
                     or usage["completion_tokens"] > reserved_out
@@ -299,21 +337,47 @@ def execute(plan, approval, config, output_dir, *, transport=None):
                 dispatched=wire.called,
             )
             _append(ledger, record)
+            if wire.called:
+                elapsed.append(record["elapsed_seconds"])
             if result is not None or stop:
                 break
             if attempt == spec["max_retries"]:
-                stop = err or "attempts_exhausted"
+                failed[request_id] = err or "attempts_exhausted"
+    turns = [
+        {"request_id": r["request_id"],
+         "status": "pass" if r["request_id"] in answers else
+         "fail" if r["request_id"] in failed else
+         "skipped" if r["request_id"] in skipped else "not_completed",
+         "reason": failed.get(r["request_id"]) or skipped.get(r["request_id"]) or
+         (None if r["request_id"] in answers else stop)}
+        for r in plan["requests"]
+    ]
+    (out / "reports/turns.json").write_text(
+        json.dumps(turns, ensure_ascii=False, indent=2), encoding="utf8"
+    )
+    elapsed.sort()
     summary = {
         "schema": "ex.real_study_result/1",
         "plan_digest": plan["plan_digest"],
         "source": source,
-        "status": "blocked" if stop else "complete",
+        "status": "blocked" if stop else "partial" if failed or skipped else "complete",
         "stop_reason": stop,
         "logical_turns": plan["budget"]["logical_turns"],
         "completed_turns": len(answers),
         "attempts": calls,
+        "failed_turns": len(failed),
+        "skipped_turns": len(skipped),
         "known_tokens": used,
-        "known_cost": float(spend),
+        "usage_complete": usage_complete,
+        "tokens_prompt": prompt,
+        "tokens_completion": completion,
+        "tokens_reasoning": reasoning if not reasoning_missing else None,
+        "reasoning_known_subtotal": reasoning,
+        "reasoning_usage_missing": reasoning_missing,
+        "latency_p50_seconds": elapsed[math.ceil(len(elapsed) * 0.50) - 1] if elapsed else None,
+        "latency_p95_seconds": elapsed[math.ceil(len(elapsed) * 0.95) - 1] if elapsed else None,
+        "latency_measure": "synchronous attempted request wall seconds; nearest rank",
+        "known_cost": float(spend) if ceiling is not None else None,
         "total_cost_known": costs_known,
         "currency": approval["currency"],
         "real_requests": calls if transport is None else 0,

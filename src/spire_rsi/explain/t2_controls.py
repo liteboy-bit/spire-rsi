@@ -147,7 +147,7 @@ def compare_scores(before, after, keys=KEYS):
     }
 
 
-def _signature(frame, deck, kb, enc, S):
+def _signature(frame, deck, kb, enc, S, expected_offers=OFFERS):
     """Reject layouts outside THIS fixture, not a permissive generic OBS adapter."""
     T, C, A, Opt, V = S.Table, S.CardCol, S.ActionCol, S.OptionCol, S.VarCol
     ts = frame.tables
@@ -179,7 +179,10 @@ def _signature(frame, deck, kb, enc, S):
             offers.append(key)
         expected = enc.card(ident, key[1], row[C.COUNT], row[C.ZONE], row[C.POS])
         require(all(row[k] == v for k, v in expected.items()), "card_static_field_mismatch")
-    require(seen == Counter(deck) and offers == [(k, 0) for k in OFFERS], "deck_or_offers_changed")
+    require(
+        seen == Counter(deck) and offers == [(k, 0) for k in expected_offers],
+        "deck_or_offers_changed",
+    )
     # No option references to cards beyond the direct PICK actions in this fixture.
     require(len(ts[T.OPTIONS]) == 1, "unexpected_option")
     (option,) = ts[T.OPTIONS]
@@ -209,13 +212,13 @@ def _signature(frame, deck, kb, enc, S):
         require(row[A.SEAT] == 0 and row[A.TGT_ROW] == -1, "different_seat_or_target")
         tab, idx = row[A.SRC_TABLE], row[A.SRC_ROW]
         require(0 <= idx < len(ts[tab]), "action_reference")
-        if i < len(OFFERS):
+        if i < len(expected_offers):
             require(row[A.VERB] == S.Verb.PICK_OFFER_CARD and tab == T.CARDS, "not_card_offer")
             src = ts[tab][idx]
             require(
                 src[C.ZONE] == S.Zone.OFFER
                 and src[C.POS] == i
-                and kb.lookup("card", src[C.CARD_ID]) == OFFERS[i],
+                and kb.lookup("card", src[C.CARD_ID]) == expected_offers[i],
                 "changed_offer_target",
             )
         else:

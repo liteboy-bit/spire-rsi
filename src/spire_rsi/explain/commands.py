@@ -223,6 +223,7 @@ def _parser():
     pre.add_argument("--output-dir", type=Path, required=True)
     pre.add_argument("--diagnostic", help="linked diagnostic alias, never counts as independent")
     pre.add_argument("--max-output-tokens", type=int)
+    pre.add_argument("--expected-model", help="exact known response snapshot name")
     pre.add_argument("--retries", type=int, default=1)
     pre.add_argument("--input-price", type=float, help="approved price per million input tokens")
     pre.add_argument("--output-price", type=float, help="approved price per million output tokens")
@@ -401,7 +402,7 @@ def main(argv: list[str] | None = None) -> int:
                 retries=args.retries, input_per_million=args.input_price,
                 output_per_million=args.output_price, currency=args.currency,
                 temperature=cfg.temperature, timeout_seconds=cfg.timeout_seconds,
-                endpoint=cfg.base_url,
+                endpoint=cfg.base_url, expected_model=args.expected_model,
                 scope="linked_diagnostic" if args.diagnostic else "primary",
             )
             forbidden = [

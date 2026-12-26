@@ -53,11 +53,11 @@ def messages(entries, payload=None, *, prior=None):
 
 
 @pytest.mark.parametrize(("keys", "scene", "deck", "expect"), [
-    (OPENING, "EVENT", "card:STRIKE_IRONCLAD", "22伤、余0费"),
-    (CAMP, "REST", "card:OTHER", "上限为8"),
-    (EXHAUST, "CARD_REWARD", "card:OTHER", "1/3"),
-    (RECOVERY, "CARD_REWARD", "card:NEOWS_FURY", "涅奥之怒2张"),
-    (VULNERABLE, "CARD_REWARD", "card:TREMBLE", "本屏是升级牌"),
+    (OPENING, "EVENT", "card:STRIKE_IRONCLAD", "回合余费"),
+    (CAMP, "REST", "card:OTHER", "跨多战"),
+    (EXHAUST, "CARD_REWARD", "card:OTHER", "关键手牌"),
+    (RECOVERY, "CARD_REWARD", "card:NEOWS_FURY", "条件"),
+    (VULNERABLE, "CARD_REWARD", "card:TREMBLE", "升级版"),
     (AUTOPLAY, "CARD_REWARD", "card:HAVOC", "3/3"),
 ])
 def test_id_only_pair_is_grounded_bounded_and_unchanged_by_translation(keys, scene, deck, expect):
@@ -66,7 +66,7 @@ def test_id_only_pair_is_grounded_bounded_and_unchanged_by_translation(keys, sce
     saved = deepcopy(c)
     r = prepare(c, ref, "EX2-manual")
     assert r["comparison_status"] == "ready_public_conditions"
-    assert expect in r["entries"][0]["facts"]
+    assert expect in r["text"]
     assert r["version_status"] == "conditional" and not r["same_version_confirmed"]
     assert not r["teacher_consulted"] and r["real_effect_status"] == "not_run"
     assert 0 < r["token_count"] <= 800 and c == saved
@@ -93,14 +93,14 @@ def test_stoke_offer_not_dark_embrace_and_neow_item_type_is_semantic():
 def test_absent_reference_and_cross_version_fall_back_to_actual_state_only():
     c = make(EXHAUST, "CARD_REWARD", "card:OTHER")
     only_state = prepare(c, {}, "EX2-manual")
-    assert "1/3" in only_state["text"] and "主宰依赖易伤" not in only_state["text"]
+    assert "能否先支付关键手牌" in only_state["text"] and "整手消耗" not in only_state["text"]
     ref = reference(c)
     c["game_build"] = "different"
     assert prepare(c, ref, "EX2-manual")["version_status"] == "mismatch"
-    assert "主宰依赖易伤" not in prepare(c, ref, "EX2-manual")["text"]
+    assert "整手消耗" not in prepare(c, ref, "EX2-manual")["text"]
     c["game_build"] = None
     ref["entries"][0]["level"] = 7
-    assert "主宰依赖易伤" not in prepare(c, ref, "EX2-manual")["text"]
+    assert "整手消耗" not in prepare(c, ref, "EX2-manual")["text"]
     assert not prepare(c, {**ref, "applicability": "matched"}, "EX2-manual")[
         "same_version_confirmed"]
 
@@ -130,3 +130,69 @@ def test_wire_rejects_empty_or_wrong_entries_score_or_answer_and_unmatched_state
     late = audit_wire_pair(messages([], prior="first arm answer"),
                            messages(items, prior="second arm answer"), items)
     assert late["status"] == "pass" and late["prior_assistant_content_differs"]
+
+def _typed_ref(entries, **extras):
+    return {"applicability": "conditional", "catalog_build": "0.115.0",
+            "entries": [{"canonical_id": k, "level": level, "rule": rule, "reference_cost": cost,
+                         "status": "reference_text"} for k, level, rule, cost in entries],
+            **extras}
+
+
+def test_vulnerability_payoffs_require_both_assets_and_matched_card_level():
+    c = make(VULNERABLE, "CARD_REWARD", "card:BULLY")
+    c["inventory"] = {"relics": [{"canonical_id": "relic:PAPER_PHROG"}]}
+    ref = _typed_ref([
+        ("relic:PAPER_PHROG", None, "易伤增加75%而非50%。", None),
+        ("card:BULLY", 0, "每有一层易伤就额外造成2点伤害。", 1),
+        ("card:TREMBLE", 1, "给予4层易伤。", 1),
+    ])
+    result = prepare(c, ref, "EX2-manual")
+    assert all(t in result["text"] for t in ("75%", "欺凌加2伤", "1费挂4层"))
+    assert "收益会变小" not in result["text"]
+    c["inventory"]["relics"].clear()
+    assert "75%" not in prepare(c, ref, "EX2-manual")["text"]
+    c["actions"][0]["upgrade"] = 0
+    assert "1费挂4层" not in prepare(c, ref, "EX2-manual")["text"]
+
+
+def test_camp_healing_is_thresholded_not_guaranteed_and_preview_is_not_observed():
+    c = make(CAMP, "REST", "card:ANY")
+    c["inventory"] = {"relics": [{"canonical_id": "relic:BURNING_BLOOD"},
+                                 {"canonical_id": "relic:MEAT_ON_THE_BONE"}]}
+    ref = _typed_ref([
+        ("relic:BURNING_BLOOD", None, "战斗后回复6点生命。", None),
+        ("relic:MEAT_ON_THE_BONE", None, "低于50%时回复12点生命。", None),
+    ])
+    result = prepare(c, ref, "EX2-manual")
+    assert "结算时不高于半血" in result["text"] and "并非每战稳回18" in result["text"]
+    assert "怒升到14伤" not in result["text"]
+    c["inventory"]["relics"].pop()
+    assert "再回12" not in prepare(c, ref, "EX2-manual")["text"]
+
+
+def test_post_boss_hand_tradeoffs_do_not_leak_into_other_card_rewards():
+    c = make(EXHAUST, "CARD_REWARD", "card:ANY")
+    ref = reference(c)
+    c["scene_context"] = {"room": "Elite"}
+    assert "过幕" not in prepare(c, ref, "EX2-manual")["text"]
+    c["scene_context"] = {"room": "Boss", "reward_stage": "post_boss_reward"}
+    result = prepare(c, ref, "EX2-manual")
+    assert "Boss已击败" in result["text"] and "过幕回复" in result["text"]
+    assert "下幕多敌" in result["text"] and "整手消耗" not in result["text"]
+
+
+def test_low_cost_defense_comparison_separates_common_recovery_from_timing():
+    c = make(RECOVERY, "CARD_REWARD", "card:NEOWS_FURY")
+    c["deck"]["counts"].append({"canonical_id": "card:BASH", "quantity": 1, "upgrade": 0})
+    c["deck"]["observed_total"] = c["deck"]["total"] = 3
+    ref = _typed_ref([
+        (RECOVERY[0], 0, "获得8点格挡，抽1张牌。", 1),
+        (RECOVERY[1], 0, "获得4点格挡，有易伤的敌人伤害降低50%。", 1),
+        (RECOVERY[2], 0, "消耗1张牌，抽2张。", 1),
+        ("card:BASH", 0, "给予易伤。", 2),
+        ("card:NEOWS_FURY", 0, "从弃牌堆中回收。", 1),
+    ])
+    r = prepare(c, ref, "EX2-manual")
+    assert all(x in r["text"] for x in ("8挡抽1", "伤害减半", "只余1费", "回收两者"))
+    assert r["comparison_status"] == "ready_public_conditions"
+    assert "排序的区别" in r["text"]
