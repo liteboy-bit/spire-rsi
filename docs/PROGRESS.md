@@ -502,3 +502,11 @@
 - 判断：烟测仍在有效推进，不能把 interim 摘要或 43 层结果当作最终验收；DSH 事件流/token 与终态 `completed` 必须等 job 结束后再核对。未重复启动其他模型批次。
 - Issue：`scripts/sync_github_issues.ps1 -UpdateIssues` 退出码 0；Open 4、Closed 1；无状态变化（M1 仍为进行中 6/8）。
 - 下一步：继续等待同一 DSH job 结束并完成 M1-06 验收；此时不启动 M1-07。
+
+### 2026-12-27 06:56 +08:00 | M1-06 DSH 单局烟测通过；启动 M1-07 DSH 30 种子批次
+- 终态：后台 job `pwsh-82adec6912514c90` completed、退出码 0；`summary.json` 为 `LOSS`、`completed=true`、`terminal=true`、`error=null`。耗时：MCP 会话 1,525.129 秒，DSH 进程 1,528.527 秒；DSH `0.2.2-alpha.2`。
+- 证据：470 decisions、471 tool calls（1 `observe` + 470 `step`）、0 tool errors、0 invalid actions；`furthest_floor=43`、`final_floor=43`；与 `decisions.jsonl` 中 `after_total_floor` 最大值及末条 `total_floor` 一致。
+- 受限接口与终态：MCP 日志只出现 `observe`/`step`，DSH 事件只出现 `mcp__spire__observe`/`mcp__spire__step`，tool input 仅 `action_index`；`unauthorized_tool_calls` 为空；DSH 事件终态 `final.reason.kind=completed`，无 error 事件，`process.json` 的 `dsh_exit=0`。
+- DSH 用量：472 个 usage step；input 664,661、output 149,298、reported total 17,532,039（`totalTokens` 含缓存读取口径）。`python scripts/summarize_p_group.py --input-dir artifacts\p-group\m1-06 --seed-range 2000-2000 --output artifacts\p-group\m1-06-summary.json` 退出码 0：1 attempted/completed/valid、0 errors、0 unauthorized、0 invalid。
+- 文档与 Issue：M1-06 标为完成，`docs/P-GROUP-COMPARISON.md` 区分烟测目录与 30 种子目录并记录验收结果；`sync_github_issues.ps1 -UpdateIssues` 退出码 0，M1 更新为进行中 7/8、close=False，Open 4、Closed 1。
+- 下一步已启动：M1-07 DSH 30 种子批次，命令 `python scripts\run_p_group_batch.py --seed-start 2000 --seed-end 2029 --workers 4 --output-root artifacts\p-group\m1-07`；后台 job `pwsh-4125ec614ebc4216`；启动后 4 个 worker 目录已有 interim 摘要，尚未完成，不重复启动。Codex、MiniMax、codex-cli 未安装，P-CODEX/P-MINIMAX 仍单列阻塞。

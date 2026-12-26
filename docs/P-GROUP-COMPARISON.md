@@ -29,7 +29,7 @@ P-DSH 是“同一模型、产品级 harness 设置”的子臂，不标注为�
 ```powershell
 & .\scripts\run_p_group_dsh.ps1 `
   -Seed 2000 -Character IRONCLAD -Ascension 10 `
-  -OutputDir artifacts\p-group\m1-07\seed-2000
+  -OutputDir artifacts\p-group\m1-06\seed-2000
 ```
 
 烟测验收：
@@ -39,6 +39,10 @@ P-DSH 是“同一模型、产品级 harness 设置”的子臂，不标注为�
 3. 没有禁用工具或隐藏字段访问；`unauthorized_tool_calls` 为空。
 4. `furthest_floor`/`final_floor` 与 `decisions.jsonl` 一致。
 5. DSH 进程退出码 0，`final.reason.kind=completed`。
+
+### 烟测结果（2026-12-27 06:56 +08:00）
+
+单局通过全部 5 项验收：seed 2000 / IRONCLAD / A10，DSH `0.2.2-alpha.2`，`LOSS`（最高楼层 43）、470 decisions、471 tool calls（1 `observe` + 470 `step`）、0 tool errors、0 invalid actions；MCP 与 DSH 事件工具名均只在白名单内，参数仅 `action_index`，`unauthorized_tool_calls` 为空；楼层与 `decisions.jsonl` 一致，DSH 退出码 0 且终于 `final.reason.kind=completed`。DSH 报告 total token 17,532,039（其中 input 664,661、output 149,298；`totalTokens` 含缓存读取），MCP 墙钟 1,525.129 秒、DSH 进程墙钟 1,528.527 秒。原始产物在 `artifacts/p-group/m1-06/seed-2000/`，未提交版本库。
 
 ## 30 种子对照
 
