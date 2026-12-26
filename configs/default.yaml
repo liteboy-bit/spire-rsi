@@ -4,26 +4,29 @@
 project:
   name: spire-rsi
   stage: M0
-  plan_version: "0.1"
+  plan_version: "0.2"
 
 runtime:
   # Use SPIRE_FAST_RUNTIME or a local override. Keep binaries outside git.
   library: null
   vocab_dir: null
   threads: 4
-  reset_flags: 268434203
+  reset_flags: 134216475
   max_decisions: 30000
   expected_abi_version: 2
 
 spire:
   advisor_server: null   # SPIRE_ADVISOR_SERVER
   train_dir: null        # SPIRE_TRAIN_DIR
-  checkpoint: null       # SPIRE_CHECKPOINT
+  checkpoint: null       # SPIRE_CHECKPOINT (single .pt)
+  models_dir: null       # SPIRE_MODELS_DIR (directory with the six role .pt files)
 
 llm:
   provider: openai-compatible
   base_url: null         # SPIRE_LLM_BASE_URL
   model: null            # SPIRE_LLM_MODEL
+  api_key_env: SPIRE_LLM_API_KEY
+  reasoning_effort: null # SPIRE_LLM_REASONING_EFFORT (e.g. xhigh)
   temperature: 0.0
   max_tokens: 512
   timeout_seconds: 60

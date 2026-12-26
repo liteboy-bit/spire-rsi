@@ -8,6 +8,7 @@ __pycache__/
 *.log
 
 # Local runtime/model/data artifacts (large, version-specific, not portable)
+vendor/
 runtime/
 models/
 data/

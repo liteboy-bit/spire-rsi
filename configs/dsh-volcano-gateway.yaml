@@ -1,0 +1,16 @@
+# Non-secret connection settings for the Volcano gateway used by the current DSH profile.
+# The API key is read from the environment variable named below; do not put it in this file.
+project:
+  name: spire-rsi
+  stage: M0
+runtime:
+  reset_flags: 134216475
+llm:
+  provider: openai-compatible
+  base_url: https://st8tp3ajl0df3n8b8l8qu.apigateway-cn-beijing.volceapi.com/v1
+  model: deepseek-v4.1-flash
+  api_key_env: SPIRE_LLM_API_KEY
+  reasoning_effort: xhigh
+  temperature: 0.0
+  max_tokens: 2048
+  timeout_seconds: 180

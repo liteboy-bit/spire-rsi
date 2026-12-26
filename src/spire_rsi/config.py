@@ -33,7 +33,8 @@ class RuntimeConfig:
     library: Path | None = None
     vocab_dir: Path | None = None
     threads: int = 4
-    reset_flags: int = 268434203
+    # SpireNet v2.2 weights were trained with Calc6r4 (134216475), not Calc6r6.
+    reset_flags: int = 134216475
     max_decisions: int = 30000
     expected_abi_version: int = 2
 
@@ -43,6 +44,7 @@ class SpireConfig:
     advisor_server: Path | None = None
     train_dir: Path | None = None
     checkpoint: Path | None = None
+    models_dir: Path | None = None
 
 
 @dataclass(frozen=True)
@@ -50,6 +52,8 @@ class LLMConfig:
     provider: str = "openai-compatible"
     base_url: str | None = None
     model: str | None = None
+    api_key_env: str = "SPIRE_LLM_API_KEY"
+    reasoning_effort: str | None = None
     temperature: float = 0.0
     max_tokens: int = 512
     timeout_seconds: int = 60
@@ -107,7 +111,7 @@ def load_config(path: str | Path | None = None) -> AppConfig:
         library=_env_path("SPIRE_FAST_RUNTIME") or _path_from(runtime_raw.get("library")),
         vocab_dir=_env_path("SPIRE_VOCAB_DIR") or _path_from(runtime_raw.get("vocab_dir")),
         threads=int(runtime_raw.get("threads", 4)),
-        reset_flags=int(runtime_raw.get("reset_flags", 268434203)),
+        reset_flags=int(runtime_raw.get("reset_flags", 134216475)),
         max_decisions=int(runtime_raw.get("max_decisions", 30000)),
         expected_abi_version=int(runtime_raw.get("expected_abi_version", 2)),
     )
@@ -117,12 +121,19 @@ def load_config(path: str | Path | None = None) -> AppConfig:
         or _path_from(spire_raw.get("advisor_server")),
         train_dir=_env_path("SPIRE_TRAIN_DIR") or _path_from(spire_raw.get("train_dir")),
         checkpoint=_env_path("SPIRE_CHECKPOINT") or _path_from(spire_raw.get("checkpoint")),
+        models_dir=_env_path("SPIRE_MODELS_DIR") or _path_from(spire_raw.get("models_dir")),
     )
 
     llm = LLMConfig(
         provider=str(llm_raw.get("provider", "openai-compatible")),
         base_url=os.environ.get("SPIRE_LLM_BASE_URL") or llm_raw.get("base_url"),
         model=os.environ.get("SPIRE_LLM_MODEL") or llm_raw.get("model"),
+        api_key_env=str(
+            os.environ.get("SPIRE_LLM_API_KEY_ENV")
+            or llm_raw.get("api_key_env", "SPIRE_LLM_API_KEY")
+        ),
+        reasoning_effort=os.environ.get("SPIRE_LLM_REASONING_EFFORT")
+        or llm_raw.get("reasoning_effort"),
         temperature=float(llm_raw.get("temperature", 0.0)),
         max_tokens=int(llm_raw.get("max_tokens", 512)),
         timeout_seconds=int(llm_raw.get("timeout_seconds", 60)),

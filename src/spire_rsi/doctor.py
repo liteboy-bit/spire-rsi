@@ -5,6 +5,7 @@ from __future__ import annotations
 import ctypes
 import importlib.util
 import json
+import os
 import platform
 import shutil
 from dataclasses import asdict, dataclass
@@ -142,7 +143,29 @@ def _llm_check(cfg: AppConfig) -> Check:
             "set SPIRE_LLM_BASE_URL and SPIRE_LLM_MODEL (or local config)",
             category="artifact",
         )
-    return Check("llm:config", "ok", f"{cfg.llm.model} @ {cfg.llm.base_url}", category="artifact")
+    effort = f"; reasoning_effort={cfg.llm.reasoning_effort}" if cfg.llm.reasoning_effort else ""
+    return Check(
+        "llm:config",
+        "ok",
+        f"{cfg.llm.model} @ {cfg.llm.base_url}{effort}",
+        category="artifact",
+    )
+
+
+def _llm_key_check(cfg: AppConfig) -> Check:
+    if os.environ.get(cfg.llm.api_key_env):
+        return Check(
+            "llm:api_key",
+            "ok",
+            f"{cfg.llm.api_key_env} is set in this process (value not shown)",
+            category="artifact",
+        )
+    return Check(
+        "llm:api_key",
+        "missing",
+        f"{cfg.llm.api_key_env} is not set; use scripts/with_dsh_gateway.ps1",
+        category="artifact",
+    )
 
 
 def _optional_tool(name: str) -> Check:
@@ -218,7 +241,11 @@ def run_doctor(cfg: AppConfig) -> DoctorReport:
     checks.append(
         _path_check("spire:checkpoint", cfg.spire.checkpoint, "SPIRE_CHECKPOINT", "artifact")
     )
+    checks.append(
+        _path_check("spire:models_dir", cfg.spire.models_dir, "SPIRE_MODELS_DIR", "artifact")
+    )
     checks.append(_llm_check(cfg))
+    checks.append(_llm_key_check(cfg))
 
     core_ok = all(check.ok for check in checks if check.category == "core")
     return DoctorReport(checks=checks, ready_for_m0=core_ok)

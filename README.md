@@ -12,9 +12,10 @@ The repository tracks the research plan, environment setup, experiment protocol,
 
 ## Current status
 
-- Paper/plan: v0.1, ready for iteration.
-- Code: M0 scaffold.
-- Environment: Python 3.12 / `uv` ready; native runtime and training stack are pending.
+- Paper/plan: v0.2, M0 environment preparation.
+- Code: LLM client, config loader, doctor, and research interfaces are in place.
+- Environment: Python 3.12 ready; DSH Volcano gateway `deepseek-v4.1-flash` smoke-tested; SpireNet v2.2 source and vocab/catalog verified.
+- Pending: six v2.2 `.pt` checkpoints, plus `fast_native_runtime.dll` or STS2 v0.114.0 game files for the public `SpireHost` path.
 - Main experiment: not started yet.
 
 ## Quick start
@@ -26,6 +27,19 @@ uv run pytest -q
 ```
 
 `doctor` reports core Python readiness and the optional Spire runtime/model/training paths. Add `--strict` when you want missing runtime inputs to produce a non-zero exit code.
+
+LLM smoke test through the DSH Volcano gateway (the wrapper maps the DSH credential into `SPIRE_LLM_API_KEY` for this process only):
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\with_dsh_gateway.ps1 `
+  python -m spire_rsi.cli llm-smoke --config .\configs\dsh-volcano-gateway.yaml
+```
+
+Artifact check (vocab hashes, six `.pt` hashes, runtime DLL presence):
+
+```powershell
+python .\scripts\check_artifacts.py
+```
 
 ## Expected local layout
 
@@ -47,10 +61,12 @@ The fast headless experiments need version-matched Spire artifacts. Put large bi
 | `SPIRE_FAST_RUNTIME` | Path to `fast_native_runtime.dll` / `.so` |
 | `SPIRE_VOCAB_DIR` | Path to matching `vocab` directory |
 | `SPIRE_ADVISOR_SERVER` | Path to `spire-advisor/server` |
-| `SPIRE_TRAIN_DIR` | Path to the training code / environment wrapper |
-| `SPIRE_CHECKPOINT` | Path to the SpireNet v2.2 checkpoint |
-| `SPIRE_LLM_BASE_URL` | Optional OpenAI-compatible LLM endpoint |
-| `SPIRE_LLM_MODEL` | Optional model name |
+| `SPIRE_TRAIN_DIR` | Path to the training code / environment wrapper (`vendor/spirenet/py`) |
+| `SPIRE_CHECKPOINT` | Path to one SpireNet v2.2 checkpoint |
+| `SPIRE_MODELS_DIR` | Directory with the six SpireNet v2.2 role checkpoints |
+| `SPIRE_LLM_BASE_URL` | OpenAI-compatible LLM endpoint |
+| `SPIRE_LLM_MODEL` | Model id |
+| `SPIRE_LLM_REASONING_EFFORT` | Reasoning effort, e.g. `xhigh` |
 
 The native runtime is not committed to this repository. Version, `vocab`, and `reset_flags` must match the target model and simulator.
 

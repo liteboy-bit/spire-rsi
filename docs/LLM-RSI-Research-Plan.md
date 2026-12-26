@@ -1,9 +1,9 @@
 # LLM + RSI 逼近 SpireNet PPO：研究方案与实施计划
 
-- 版本：v0.1
+- 版本：v0.2
 - 日期：2026-12-26
-- 状态：准备启动
-- 目标环境：STS2 + SpireAdvisor / SpireNet v2.2
+- 状态：M0 环境准备中
+- 目标环境：STS2 v0.114.0 + SpireAdvisor v1.7.4 / SpireNet v2.2
 - 主实验对象：冻结 LLM + Harness-RSI
 - 对照上界：SpireNet v2.2（专用 RL 系统）
 
@@ -39,9 +39,9 @@ SpireNet 在本研究中承担三个角色：
 ### 1.1 研究范围
 
 - 游戏：Slay the Spire 2（STS2）当前可用版本与 SpireAdvisor 兼容版本。
-- 模型观测：`Calc6r6` 结构化观测，34 张表，`reset_flags=268434203`。
+- 模型观测：SpireNet v2.2 发布说明确认使用 `Calc6r4` 结构化观测，`reset_flags=134216475`（不是 Calc6r6 的 `268434203`）。
 - 模型：SpireNet v2.2 作为专用 RL 上界。
-- LLM：待冻结的 base 或 instruct 模型，模型名在启动阶段固定，不在 RSI 过程中更新权重。
+- LLM：火山网关 `deepseek-v4.1-flash`（`reasoning_effort=xhigh`，temperature 0），第一阶段冻结权重。
 - 改进对象：语言层 harness，不修改游戏规则、不修改模拟器、不修改 LLM 权重。
 - 评测：公开观测、合法动作、固定预算、配对种子、三份数据隔离。
 
@@ -287,11 +287,11 @@ RSI 带来的提升能否迁移到未见角色、未见卡牌/遗物/事件、�
 
 从本地代码可以确认：
 
-1. **原生规则引擎**：`fast_native_runtime` 提供批量 reset / step / release，ABI v2，多线程运行；本地测试包装器见 [test_calc6r6_model.py](../server/tests/test_calc6r6_model.py)。
-2. **紧凑观测**：34 张表的二进制/结构化 `Frame`，没有渲染、场景树和 UI 等待。
-3. **GPU 批量前向**：[model.py](../server/spire/model.py) 中的 `GraphRunner` 使用 CUDA Graph、bf16、批量化；注释提到最多 256 的 batch 以及 CUDA Graph 对 CPU launch 开销的消除。
-4. **训练期特权 critic**：[critic.py](../server/spire/critic.py) 说明 critic 可以看到隐藏抽牌顺序，而 policy 的 `Sample` 不可以看到；这是训练期不对称 critic。
-5. **可能的搜索/专家迭代**：[model.py](../server/spire/model.py) 中存在 `include_pwin` / `pwin_logit` 路径，说明训练可能不只是 vanilla PPO；具体组成要看 `spire.train`。
+1. **原生规则引擎**：`fast_native_runtime` 提供批量 reset / step / release，ABI v2，多线程运行；公开 SpireNet v2.2 仓库提供 C# `SpireHost` 作为可运行路径，但不含该二进制；旧本地测试包装器见 [test_calc6r6_model.py](../../spire-advisor/server/tests/test_calc6r6_model.py)。
+2. **紧凑观测**：结构化二进制 `Frame`，没有渲染、场景树和 UI 等待。
+3. **GPU 批量前向**：[model.py](https://github.com/YuuLuo/spirenet/blob/v2.2/py/spire/model.py) 中的 `GraphRunner` 使用 CUDA Graph、bf16、批量化；注释提到最多 256 的 batch 以及 CUDA Graph 对 CPU launch 开销的消除。
+4. **训练期特权 critic**：[critic.py](https://github.com/YuuLuo/spirenet/blob/v2.2/py/spire/critic.py) 说明 critic 可以看到隐藏抽牌顺序，而 policy 的 `Sample` 不可以看到；这是训练期不对称 critic。
+5. **可能的搜索/专家迭代**：[model.py](https://github.com/YuuLuo/spirenet/blob/v2.2/py/spire/model.py) 中存在 `include_pwin` / `pwin_logit` 路径，说明训练可能不只是 vanilla PPO；具体组成要看 `spire.train`。
 
 一句话：SpireNet 快在“无渲染 Rust 规则引擎 + 并行环境 + GPU 批量前向”，不是每一局游戏都在现场训练策略。
 
@@ -303,7 +303,7 @@ RSI 带来的提升能否迁移到未见角色、未见卡牌/遗物/事件、�
 - ABI v2 接口：`ft_create_v2`、`ft_batch_run_v2` 等；
 - 匹配版本的游戏规则；
 - 匹配的 `vocab` / `catalog`；
-- 匹配的 `reset_flags`（Calc6r6：`268434203`）；
+- 匹配的 `reset_flags`（Calc6r4：`134216475`）；
 - Python 侧 `Frame` 解析、状态序列化、动作解码；
 - 批量 batch 包装器；
 - 奖励/终局/角色/模式配置。
@@ -316,7 +316,7 @@ RSI 带来的提升能否迁移到未见角色、未见卡牌/遗物/事件、�
 - 模型权重与优化器状态；
 - 训练与评测的版本锁定。
 
-SpireAdvisor 发布包当前包含推理与控制端代码、测试包装器；本地工作区没有 `fast_native_runtime` 与完整 `spire.train`。这属于第一启动阻塞项。
+SpireAdvisor 发布包当前包含推理与控制端代码、测试包装器。公开 SpireNet v2.2 源码已提供 `py/spire/train.py` 与 C# `SpireHost`；本机仍缺 `fast_native_runtime`（公开仓库不含）与 STS2 v0.114.0 游戏文件，完整快速闭环尚未跑通。
 
 ### 5.4 RSI 可利用的部分
 
@@ -341,6 +341,36 @@ SpireAdvisor 发布包当前包含推理与控制端代码、测试包装器；�
 - RSI 的评测吞吐取决于“跨对局批量推理 + 工具化 + 调用频率”；
 - 若 LLM 每步调用，端到端 RSI 的成本会显著高于 PPO；
 - 进入端到端实验前，先测 **单局 LLM 调用次数** 和 **模拟器吞吐**。
+
+### 5.5 当前产物与提供方式（2026-12-26）
+
+| 产物 | 当前状态 | 位置 / 提供方式 |
+|---|---|---|
+| SpireNet v2.2 源代码 | 已获取 | `vendor/spirenet/`；`py/spire/train.py` 为训练入口 |
+| v2.2 `vocab.json` / `catalog.json` | 已获取并校验 | `runtime/vocab/spirenet-v2.2/` |
+| SpireNet v2.2 checkpoint | 待提供 | 六个 `.pt` 文件；放到 `runtime/models/spirenet-v2.2/`，或设置 `SPIRE_MODELS_DIR` |
+| `fast_native_runtime.dll` | 待提供 | 公开源码/发布包不含；放到 `runtime/bin/fast_native_runtime.dll`，或设置 `SPIRE_FAST_RUNTIME` |
+| STS2 v0.114.0 游戏文件 | 待提供 | 公开 C# `SpireHost` 路径需要；本机未发现 |
+| LLM | 已配置并烟测通过 | `configs/dsh-volcano-gateway.yaml`；key 由 `scripts/with_dsh_gateway.ps1` 从 DSH 凭据映射 |
+
+已确认的 v2.2 观测与权重元数据：
+
+- `Calc6r4`，`reset_flags = 134216475`，ABI v2；
+- 六个角色各一个 EMA `.pt`；`SpireAdvisor` v1.7.2+（推荐 v1.7.4）；
+- 官方发布：<https://github.com/YuuLuo/spirenet/releases/tag/v2.2>，整包 `STS2-v0.114.0-A10-six-roles-1207ctrl-20261203.zip`（520,072,036 bytes）。
+
+Checkpoint 文件名与 SHA-256（来自 v2.2 release notes）：
+
+| 角色 | 文件 | SHA-256 |
+|---|---|---|
+| Ironclad | `IRONCLAD-s49r4-h18-v97070-ema.pt` | `c79ee4cafc1fa5939378eabb4855670184c4fb885fea640bbd6e367475a60222` |
+| Silent | `SILENT-s59r4-h18-v244774-ema.pt` | `a9637cc156e593df3516bb838cb0419f587d638efc31b201f68efeeb9175c96c` |
+| Regent | `REGENT-s58r4-h15-v64618-ema.pt` | `d8a02d6ed8370731739ac248924414367459fa8af1c27417aafcd4839eafd2b7` |
+| Necrobinder | `NECROBINDER-s50r4-h12-v107696-ema.pt` | `db5b4ef330d0ef63f8ec53ec2eb7ad482ee8f5698b85a9b84c4bf5827fd02b6b` |
+| Defect | `DEFECT-s48d12-h15-v104813-ema.pt` | `7ccd0b179b1835032d69410c169a5781e6501cc06481e1cb747172b28cf1225f` |
+| Fool | `FOOL-s44fr4-h15-v255133-ema.pt` | `579f2cad5bc2076ba39a35d7050fe924ad33d67e2e74370f56037322ac9d52c0` |
+
+`fast_native_runtime.dll` 不随公开源码或 SpireAdvisor 发布包分发。若手上有生成 v2.2 权重的原始 Windows 训练/运行时目录，复制其中与 `v0.114.0-rc11b-calc6r4` 对应的 `fast_native_runtime.dll`；若没有，走公开 `SpireHost` 路径：需要 STS2 v0.114.0 游戏安装目录、.NET 9 SDK，并按 `vendor/spirenet/host/README.md` 构建。公开 `SpireHost` 不依赖 `fast_native_runtime`，但速度与批量接口不同，需在 M0 单独测吞吐。
 
 ---
 
@@ -474,10 +504,10 @@ work/spire-advisor/
 
 任务：
 
-- 获取版本匹配的 `fast_native_runtime`；
-- 获取 `spire.train` / 环境接口；
-- 基于 `_NativeCaptureBatch` 实现 `NativeBatchEnv`；
-- 对齐 `vocab` / `catalog` / `reset_flags`；
+- 获取版本匹配的 `fast_native_runtime`，或确认改用公开 C# `SpireHost`；
+- 确认 `spire.train`（已在 `vendor/spirenet/py/spire/train.py`）；
+- 基于 `_NativeCaptureBatch` 实现 `NativeBatchEnv`（若走原生运行时），或实现 `SpireHost` 适配器；
+- 对齐 `vocab` / `catalog` / `reset_flags`（v2.2 已对齐）；
 - 做真机帧与运行时帧的 parity 测试；
 - 测环境 decisions/秒、games/小时、单局 LLM 调用次数。
 
@@ -586,11 +616,11 @@ work/spire-advisor/
 
 ## 10. 启动前需要确认的事项
 
-1. `fast_native_runtime` 的具体路径、版本与 ABI；
-2. `spire.train` / 环境包装器的位置与可用状态；
-3. SpireNet v2.2 checkpoint 路径，以及是否包含 value/critic 头；
-4. 主实验使用哪个 LLM（base 或 instruct）、参数规模、部署方式（本地/API）；
-5. GPU 与显存资源，以及推理服务的并发能力；
+1. `fast_native_runtime` 的具体路径、版本与 ABI；若拿不到，确认改用公开 `SpireHost` 并准备 STS2 v0.114.0 游戏目录；
+2. `spire.train` 已从公开 v2.2 源码取得，仍待确认训练配置与可用算力；
+3. 六个 SpireNet v2.2 checkpoint 的本地路径，以及是否包含 value/critic 头；
+4. 主实验 LLM 已定为火山网关 `deepseek-v4.1-flash`（xhigh），仍待确认预算与并发上限；
+5. GPU 与显存资源，以及推理服务的并发能力（当前本机无 CUDA）；
 6. 主实验的角色、Ascension、模式集合；
 7. 首批 `meta-train` / `meta-val` / `test` 的种子范围；
 8. 是否在 M3 阶段投入“重训匹配 PPO 基线”的工作量。
@@ -601,11 +631,12 @@ work/spire-advisor/
 
 ### 本地代码
 
-- [SpireAdvisor README](../README.md)
-- [Calc6r6 原生运行时测试包装器](../server/tests/test_calc6r6_model.py)
-- [训练期 critic 与隐藏抽牌顺序说明](../server/spire/critic.py)
-- [模型与 GraphRunner / 搜索相关代码](../server/spire/model.py)
-- [ember-rsi 参考实现](../../../arsi-repo/README.zh-CN.md)
+- [SpireAdvisor README](../../spire-advisor/README.md)
+- [Calc6r6 原生运行时测试包装器](../../spire-advisor/server/tests/test_calc6r6_model.py)
+- [训练期 critic 与隐藏抽牌顺序说明](https://github.com/YuuLuo/spirenet/blob/v2.2/py/spire/critic.py)
+- [模型与 GraphRunner / 搜索相关代码](https://github.com/YuuLuo/spirenet/blob/v2.2/py/spire/model.py)
+- SpireNet v2.2 训练入口：`vendor/spirenet/py/spire/train.py`
+- SpireNet v2.2 公开 Host 构建说明：`vendor/spirenet/host/README.md`
 
 ### RSI 调研
 
