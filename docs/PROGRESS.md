@@ -436,3 +436,10 @@
 - 后台证据：`job_list` 显示 `pwsh-dd158afa08714ff8` 为 running；`job_output` 无新终态；日志显示 seed 2000–2003 已 `start`；当前时间 02:59 时 B2 摘要文件数为 0，尚无 `aggregate.json`。继续保持单长任务，不启动其他模型批次。
 - Issue：`scripts/sync_github_issues.ps1 -UpdateIssues` 退出码 0；Open 4、Closed 1；M1 `5/8`、M2 `0/6`、M3 `0/3`、M4 `0/2`，本次无完成项需要改状态。
 - 记录修正：B2 实现与启动记录原先写成了计划时间 03:05/03:08，按实际提交时间改为 02:58（实现提交 `1f21555`、启动记录提交 `5b187c1`）；未改动任何实验结论或指标。
+
+### 2026-12-27 03:25 +08:00 | 定时同步：B2 仍运行，尚未产生终态摘要
+- 同步：`scripts/sync_github.ps1 -Merge` → `worktree_clean=True`、`FETCH=ok`、`incoming_commits=0`、`MERGE=already_up_to_date`、head `927c1da`，退出码 0。
+- 后台证据：`job_list` 显示 `pwsh-dd158afa08714ff8` running；B2 输出目录 `seed-*.json` 计数 0，`aggregate.json` 不存在。日志显示 seed 2000/2001/2002 约推进到 step 150–160，seed 2003 约 step 80；目前只有运行中日志，没有可核验的终局、错误率或聚合指标。
+- 决策：不重复启动评测，不启动第二个模型批次，不标记 M1-08 完成。
+- Issue：`scripts/sync_github_issues.ps1 -UpdateIssues` 退出码 0；Open 4、Closed 1；M1 `5/8`、M2 `0/6`、M3 `0/3`、M4 `0/2`，本次无状态变化。
+- 下一步：继续等待同一 job；下次检查先核验实际逐局摘要。
