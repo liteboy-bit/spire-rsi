@@ -175,3 +175,69 @@ def test_eighty_one_actions_and_same_name_targets_remain_distinct():
     assert len(report["comparisons"]) == 81
     assert len({r["label"] for r in report["comparisons"]}) == 81
     assert "怪物#80" in report["text"]
+
+
+@pytest.mark.parametrize(
+    ("metadata", "reason"),
+    [
+        ({"score_type": "display_only", "same_scale": True}, "non_logit_or_conflicting_score_type"),
+        ({"score_type": "unavailable", "same_scale": True}, "non_logit_or_conflicting_score_type"),
+        ({"score_type": None, "same_scale": True}, "non_logit_or_conflicting_score_type"),
+        (
+            {"score_kind": "logit", "score_type": "display_only", "same_scale": True},
+            "non_logit_or_conflicting_score_type",
+        ),
+        ({"score_type": "logit", "same_scale": False}, "unconfirmed_same_scale"),
+        ({"score_type": "logit", "same_scale": None}, "unconfirmed_same_scale"),
+        ({"score_type": "logit", "same_scale": 1}, "unconfirmed_same_scale"),
+        ({"score_type": "logit"}, "unconfirmed_same_scale"),
+        ({"same_scale": False}, "unconfirmed_same_scale"),
+        ({"score_type": "logit", "same_scale": True, "score_scale": {}}, "invalid_score_scale"),
+        (
+            {"score_type": "logit", "same_scale": True, "guard_changed": True},
+            "guard_rewrite_or_unknown",
+        ),
+        ({"guard_rewritten": True}, "guard_rewrite_or_unknown"),
+        ({"guard_changed": None}, "guard_rewrite_or_unknown"),
+    ],
+)
+def test_explicit_noncomparable_score_metadata_preserves_order(metadata, reason):
+    case, teacher = t4()
+    teacher.update(metadata)
+    report = compare(case, teacher)
+    assert report["status"] == "pass"
+    assert report["top_key"] == "S"
+    assert report["ordered_keys"] == ["S", "A", "B"]
+    assert report["score_reason"] == reason
+    assert report["margin"] is None and not report["near_tie_keys"]
+    assert not report["score_order_consistent"]
+    assert "A 排在 B 前，但两张都排在跳过后面。" in report["text"]
+    assert "1.5" not in report["text"]
+    assert all(
+        row["score_minus_top"] is None and row["score_minus_reference"] is None
+        for row in report["comparisons"]
+    )
+    context = answer_context(report, include_score_differences=True)
+    assert "1.5" not in context["text"]
+
+
+@pytest.mark.parametrize(
+    "metadata",
+    [
+        {},
+        {"score_type": "logit", "same_scale": True},
+        {"score_kind": "logit", "same_scale": True},
+        {
+            "score_type": "logit", "score_kind": "logit", "same_scale": True,
+            "guard_rewritten": False, "guard_changed": False,
+        },
+    ],
+)
+def test_declared_same_scale_logits_and_legacy_fixture(metadata):
+    case, teacher = t4()
+    teacher.update(metadata)
+    report = compare(case, teacher)
+    assert report["score_reason"] is None
+    assert report["margin"] == 1.2
+    assert report["score_order_consistent"] is True
+    assert "A 比 B 高 1.5" in report["text"]

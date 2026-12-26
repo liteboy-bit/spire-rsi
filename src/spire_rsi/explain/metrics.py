@@ -11,7 +11,13 @@ TIE = Decimal("0.3")
 
 
 def _dec(x):
-    if type(x) not in (int, float) or not isfinite(x):
+    if type(x) not in (int, float):
+        raise ValueError("non_finite_or_non_numeric_score")
+    try:
+        finite = isfinite(x)
+    except OverflowError:
+        finite = False
+    if not finite:
         raise ValueError("non_finite_or_non_numeric_score")
     return Decimal(str(x))
 
@@ -30,12 +36,29 @@ def score(prediction, teacher, mapping, policy=None):
     banned = teacher.get("banned") or {}
     if not isinstance(banned, dict | list):
         raise ValueError("invalid_banned")
-    banned = {s["action_key"] if isinstance(s, dict) else s for s in banned}
-    legal = set(allowed) - banned
+    banned = [s.get("action_key") if isinstance(s, dict) else s for s in banned]
+    if not all(isinstance(k, str) for k in banned) or len(banned) != len(set(banned)):
+        raise ValueError("invalid_banned")
+    public = set(ids.values())
+    # Batch A scorer maps predate the optional full (including illegal) registry.
+    all_keys = set(mapping.get("all_keys", ids.values()))
+    legal = set(allowed)
+    if set(banned) - all_keys or legal != public - set(banned):
+        raise ValueError("teacher_legal_set_mismatch")
+    ordered = teacher.get("ordered_keys")
+    if ordered is not None and (
+        not isinstance(ordered, list) or not all(isinstance(k, str) for k in ordered)
+        or len(ordered) != len(set(ordered)) or set(ordered) - all_keys
+        or legal - set(ordered)
+    ):
+        raise ValueError("teacher_order_mismatch")
     forced = teacher.get("forced_key")
     top = teacher.get("top_key")
     if (top is not None and top not in legal) or (forced is not None and forced != top):
         raise ValueError("invalid_teacher_top")
+    if (top is not None and ordered is not None and forced is None
+            and next((k for k in ordered if k in legal), None) != top):
+        raise ValueError("teacher_order_top_mismatch")
     pred = [ids[i] for i in prediction["ordered_prediction"]]
     ties = {ids[i] for i in prediction["tie_keys"]}
     valid = (prediction["valid"] and not prediction["abstain"]
@@ -43,6 +66,15 @@ def score(prediction, teacher, mapping, policy=None):
     pred = pred if valid else []
     first = pred[0] if pred else None
     scores = teacher.get("scores")
+    if isinstance(scores, dict) and scores.keys() - all_keys:
+        raise ValueError("scores_unknown_action")
+    comparable = (
+        # W3 imports declare score_type; legacy hand-written fixtures use score_kind
+        # or omit both. An explicit null, unknown kind or conflicting alias is not a logit.
+        all(teacher[k] == "logit" for k in ("score_type", "score_kind") if k in teacher)
+        and teacher.get("same_scale", True) is True
+        and (teacher.get("score_scale") is None or isinstance(teacher["score_scale"], str))
+    )
     known = top is not None and teacher.get("top_confirmed", True)
     n = len(legal)
     r = {
@@ -53,7 +85,7 @@ def score(prediction, teacher, mapping, policy=None):
         "top2": int(top in pred[:2]) if known and n >= 3 else None,
         "margin": None, "stratum": None, "regret": None, "tie_hit": None, "tie_f1": None,
         "pair_correct": 0, "pair_compared": 0, "pair_total": 0, "true_ties": None,
-        "skip_case": known and top in policy.get("skip_keys", []),
+        "skip_case": known and top in policy.get("skip_keys", mapping.get("skip_keys", [])),
         "scene": policy.get("scene"), "version": policy.get("version"),
         "model": policy.get("model"),
     }
@@ -65,7 +97,7 @@ def score(prediction, teacher, mapping, policy=None):
         reason = "forced"
     elif teacher.get("guard_rewritten") or teacher.get("guard_changed"):
         reason = "guard_rewrite"
-    elif not teacher.get("same_scale", True):
+    elif not comparable:
         reason = "incomparable_scale"
     elif not isinstance(scores, dict) or any(scores.get(k) is None for k in legal):
         reason = "missing_scores"
@@ -74,11 +106,28 @@ def score(prediction, teacher, mapping, policy=None):
     if reason:
         r["stratum"] = reason
         return r
-    z = {k: _dec(scores[k]) for k in legal}
+    values = {k: scores[k].get("logit") if isinstance(scores[k], dict) else scores[k]
+              for k in legal}
+    if any(v is None for v in values.values()):
+        r["stratum"] = "missing_scores"
+        return r
+    try:
+        z = {k: _dec(v) for k, v in values.items()}
+    except ValueError:
+        r["stratum"] = "invalid_scores"
+        return r
+    if not isfinite(float(max(z.values()) - min(z.values()))):
+        r["stratum"] = "unrepresentable_gap"
+        return r
     topz, second = sorted(z.values(), reverse=True)[:2]
     if z[top] != topz:
         r["stratum"] = "top_argmax_conflict"
         return r
+    if ordered is not None:
+        display = [k for k in ordered if k in legal]
+        if any(z[a] < z[b] for a, b in zip(display, display[1:], strict=False)):
+            r["stratum"] = "order_score_conflict"
+            return r
     margin = topz - second
     true_ties = {k for k, v in z.items() if topz - v < TIE}
     r.update(
@@ -164,6 +213,33 @@ def common_regret(parent, candidate):
             "candidate_missing_parent_eligible": sorted(
                 k for k in a if a[k] is not None and b.get(k) is None
             )}
+
+
+def calibrate_direction(repeats, *, fingerprint, evaluation_groups):
+    """Compute a conservative empirical gap-noise band on disjoint repeat groups.
+
+    This is the largest within-group range in the nominated pair's gap, not a
+    confidence bound and not evidence that an untested score is invariant.
+    """
+    eval_groups = set(evaluation_groups)
+    groups = set()
+    ranges = []
+    for r in repeats:
+        group = r["group_id"]
+        if group in eval_groups or group in groups:
+            raise ValueError("calibration_group_overlap")
+        if not group or not fingerprint or r.get("fingerprint") != fingerprint:
+            raise ValueError("calibration_fingerprint_mismatch")
+        groups.add(group)
+        pair = r["pair"]
+        if len(pair) != 2 or pair[0] == pair[1] or len(r["scores"]) < 2:
+            raise ValueError("need_repeated_same_pair")
+        gaps = [_dec(z[pair[0]]) - _dec(z[pair[1]]) for z in r["scores"]]
+        ranges.append(max(gaps) - min(gaps))
+    if not ranges:
+        raise ValueError("empty_calibration")
+    return {"independent": True, "fingerprint": fingerprint, "groups": sorted(groups),
+            "error_band": float(max(ranges)), "estimator": "maximum_repeat_gap_range"}
 
 
 def direction_record(before, after, pair, calibration, fingerprint):

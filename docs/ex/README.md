@@ -68,3 +68,5 @@ W3 首包格式见 [采集工单](03-teacher.md)。另按最终入口记录 T4 �
 - B（2026-12-26）：EX-S 三题两组两问，12/12 替身、真实请求 0、成本 0，目标 39 项测试通过。首版错误、修订原文和逐题分析分别保存于 `artifacts/explain/w6-exs-fixture-20261226/`、`w6-exs-fixture-r2-20261226/`；注册入口复现见 `20261226-batch-b-registered/`。真实回答效果仍 blocked。
 
 - E（2026-12-26）：21 项内存 Host/窗口统计验收、Ruff clean；人工独立起点 1，真实起点 0，完整记录 `artifacts/explain/20261226-batch-e/`。真实前缀准入/20 组试点 blocked。
+
+- C/D（2026-12-26，联合跨模块验收）：全部当前工作树 375 项通过、EX Ruff clean。实际 I 权重加载与 16 个历史合成帧诊断另标；W2/W3/W5 同尺度、W4 夹具逆操作和 W6 72+9 合成请求已验流程。真实模型、真实可重推帧、实际显示、独立评测仍 blocked。原始报告见 [PROGRESS](../PROGRESS.md) 及 `artifacts/explain/20261226-batch-cd/`。

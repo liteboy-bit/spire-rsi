@@ -52,7 +52,9 @@ _TEXT_LEAK = re.compile(
     r"(?:recommended|correct|best|teacher)\s+(?:choice|action|answer)|"
     r"(?:answer|rank|winner|seed|api[_ -]?key|score|recommendation)\s*[:=#]|"
     r"(?:首选|推荐(?:顺序)?|首推|答案|排名|得分|分数|第一名)[：:=为是]|"
-    r"(?:正确答案|教师排序|模型首选|原版首选)|(?:[a-z]:[\\/]|\\\\|/home/|/Users/)|"
+    r"(?:正确答案|教师排序|模型首选|原版首选|建议首选)|(?:[a-z]:[\\/]|\\\\|/home/|/Users/)|"
+    r"(?:https?://|(?:^|[\s/\\])[\w.-]+\.(?:jsonl?|csv|log|ya?ml|txt)\b)|"
+    r"\b(?:winner|answer)\s+is\s+|\bseed\s+\d+\b|"
     r"\b(?:ak_[0-9a-f]{12,}|sk-[A-Za-z0-9]{12,})", re.I
 )
 
@@ -125,13 +127,17 @@ def make_question(case, nonce):
     question.update(schema="ex.blind_question/1", case_id=opaque, actions=actions)
     question["question_id"] = digest(question)
     mapping = {"schema": "ex.scorer_map/1", "case_id": cid, "public_case_id": opaque,
-               "question_id": question["question_id"], "by_id": by_id}
+               "question_id": question["question_id"], "by_id": by_id, "all_keys": sorted(seen),
+               "skip_keys": sorted(k for _, k, a in entries if a["verb"].upper() == "SKIP")}
     mapping["mapping_digest"] = digest(mapping)
     return question, mapping
 
 
 def check_materials(materials, case_id, manifest, arm="EX"):
     """Vetted registry projections only; do not load answer-session cache in blind mode."""
+    if manifest.get("split_digest") != digest({k: v for k, v in manifest.items()
+                                               if k != "split_digest"}):
+        raise ValueError("split_changed")
     groups, splits = manifest["case_to_group"], manifest["case_to_split"]
     if arm not in {"EX", "EX0", "EX1", "EX2", "EX3", "EX2-manual"} or case_id not in groups:
         raise ValueError("wrong_arm_or_case")
@@ -160,6 +166,7 @@ def seal_prediction(question, prediction, path=None):
     valid_ids = {a["id"] for a in question["actions"]}
     keys = {"case_id", "question_id", "schema", "ordered_prediction", "tie_keys",
             "compared_ids", "direction", "flip", "abstain"}
+    submitted_digest = digest(prediction)
     if not isinstance(prediction, dict):
         prediction = {}
     ranks = prediction.get("ordered_prediction", [])
@@ -187,6 +194,7 @@ def seal_prediction(question, prediction, path=None):
         "direction": direction if valid else None, "flip": flip if valid else None,
         "abstain": abstain if valid else False, "valid": valid,
         "locked_at": datetime.now(UTC).isoformat(), "reason": None if valid else "invalid_reply",
+        "submitted_digest": submitted_digest,
     }
     locked["prediction_digest"] = digest(locked)
     if path is not None:
@@ -219,7 +227,8 @@ def reveal(path, pinned_digest, mapping, load_teacher, policy=None):
 
     if not isinstance(pinned_digest, str) or not pinned_digest:
         raise ValueError("missing_receipt")
-    with Path(path).open(encoding="utf-8") as f:
-        p = json.load(f)
+    from .records import loads
+
+    p = loads(Path(path).read_text(encoding="utf-8"))
     verify_lock(p, mapping, pinned_digest)
     return score(p, load_teacher(mapping["case_id"]), mapping, policy)

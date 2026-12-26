@@ -108,7 +108,9 @@ class FixtureProvider:
             rows = [top]
         elif mode == "alternative":
             body = (
-                f"保持原版首选{top['label']}，仅按假设选择{selected['label']}讨论后续。{plan_text}"
+                f"保持原版首选{top['label']}，仅按假设选择{selected['label']}讨论后续。"
+                f"{selected['label']}：{selected['benefit']}；代价是{selected['cost']}。"
+                f"{plan_text}"
             )
             rows = [selected]
         else:
@@ -123,7 +125,36 @@ class FixtureProvider:
                          or any(a["label"] == "跳过" for a in actions)
                          else "比较三个开局奖励兑现前的机会成本")
             body += f"\n（预写条件示例）{reference}；缺干预只谈机制，不能归因原版。"
-        plan = [{"text": plan_text}] if mode != "streamer" else []
+        route = None
+        map_data = case.get("map", {})
+        if mode == "alternative" and selected["label"] == "寻龙尺":
+            witness = map_data.get("witness")
+            if isinstance(witness, list) and witness:
+                route = witness
+                nodes = {node["id"]: node for node in map_data.get("nodes", [])}
+                hard = [key for key in route if nodes[key]["kind"] == "ELITE"]
+                branch_text = (
+                    "第四个问号前必须经过精英；先补能即时生效的伤害/格挡，"
+                    "核对药水、火堆和血量，承受不起就改线。"
+                    if hard else "该连续路线的四个问号在精英前；赶问号会错过战斗奖励，"
+                    "根据战损与药水止损，事件不保证安全。"
+                )
+                detail = "已知人工路线：" + "→".join(route) + "。" + branch_text
+                body += "\n" + detail
+                plan_text += detail
+            elif map_data.get("reachable") == "no":
+                bound = map_data.get("visible_path_bounds", {}).get("questions", [])
+                if bound:
+                    detail = (
+                        f"已知单条完整路线最多 {bound[-1]} 个问号；"
+                        "若还需4个，本幕无法按已知图完成，不能把不同支路相加。"
+                        "不代表整局必然无法完成；先保当前战力。"
+                    )
+                    body += "\n" + detail
+                    plan_text += detail
+        plan = [{"text": plan_text, **({"route": route} if route else {})}] if (
+            mode != "streamer"
+        ) else []
         result = {
             "text": body,
             "recommendation": top_key,
@@ -142,7 +173,7 @@ class FixtureProvider:
 def _entry(
     tag: str, names: Sequence[tuple[str, str]], top: int, *,
     scene: str, deck: dict | None = None, player: dict | None = None,
-    ranking: list[int] | None = None,
+    ranking: list[int] | None = None, map_data: dict | None = None,
 ) -> dict[str, Any]:
     from .public import project
 
@@ -166,7 +197,7 @@ def _entry(
     snapshot = {
         "case_id": f"dev-{tag}", "game_build": "fixture-1", "role": "IRONCLAD",
         "act": 1, "ascension": 10, "scene": scene, "actions": actions,
-        "deck": deck, "player": player,
+        "deck": deck, "player": player, "map": map_data,
     }
     case, mapping = project(snapshot, {"game_build": "fixture-1", "entities": entities})
     keys = [mapping[i] for i in range(len(names))]
@@ -180,6 +211,7 @@ def _entry(
     }
     return {
         "case": case, "teacher": teacher, "split": "dev", "group_id": f"dev-group-{tag}",
+        "source_template": tag[:2],
         "source": (
             "documented_partial_fixture" if tag == "T1"
             else "constructed_fixture_with_documented_synthetic_top" if tag == "T2"
@@ -296,7 +328,7 @@ def _context(item: Mapping, arm: str) -> dict[str, Any]:
     audit = compare(item["case"], item["teacher"])
     if audit["status"] != "pass":
         raise ValueError("teacher_audit_failed")
-    pool = item.get("knowledge")
+    pool = item.get("knowledge_by_arm", {}).get(arm, item.get("knowledge"))
     if pool is None:
         pool = manual_entries() if arm == "EX2-manual" else []
     knowledge = retrieve(item["case"], pool, {"arm": arm, "max_tokens": 800, "max_items": 4})
@@ -565,6 +597,11 @@ def run(
         "cases": len(cases), "fixture_cases": sum(
             "fixture" in item["source"] for item in cases
         ),
+        "fixture_source_templates": len({
+            item.get("source_template", item["case"]["case_id"]) for item in cases
+            if "fixture" in item["source"]
+        }),
+        "real_independent_groups": 0 if response_source == "fixture" else None,
         "planned_turns": len(cases) * len(arms) * 2,
         "completed_turns": sum(a["status"] == "pass" for a in answers),
         "blocked_turns": blocked_count,
@@ -584,6 +621,183 @@ def run(
             "teacher_metadata": "restricted/teacher_metadata.json",
             "transcript": "reports/transcript.md", "checks": "metrics/l1.json",
         },
+    }
+    _write_json(root / "metrics" / "summary.json", summary)
+    return summary
+
+
+def _opening_map(kind: str) -> dict[str, Any] | None:
+    if kind == "D":
+        return None
+    if kind == "C":
+        nodes = [{"id": "n0", "row": 0, "col": 0, "kind": "START"}]
+        edges = []
+        for prefix, count, col in (("a", 3, 0), ("b", 2, 1)):
+            previous = "n0"
+            for i in range(1, count + 1):
+                key = f"{prefix}{i}"
+                nodes.append({"id": key, "row": i, "col": col, "kind": "QUESTION"})
+                edges.append([previous, key])
+                previous = key
+    else:
+        route = (
+            ["QUESTION", "QUESTION", "QUESTION", "QUESTION", "ELITE", "CAMPFIRE"]
+            if kind == "A" else
+            ["QUESTION", "QUESTION", "QUESTION", "ELITE", "QUESTION", "CAMPFIRE"]
+        )
+        nodes = [{"id": "n0", "row": 0, "col": 0, "kind": "START"}] + [
+            {"id": f"n{i}", "row": i, "col": 0, "kind": value}
+            for i, value in enumerate(route, 1)
+        ]
+        edges = [[f"n{i}", f"n{i+1}"] for i in range(len(route))]
+    return {
+        "status": "complete", "current": "n0", "nodes": nodes, "edges": edges,
+        "quest": {"total": 4, "completed": 0, "count_source": "public_quest"},
+    }
+
+
+def opening_map_cases() -> list[dict[str, Any]]:
+    """CASES T1 A-D maps; entirely synthetic. Fixed top is question-only."""
+    cases = []
+    for kind in "ABCD":
+        item = _entry("T1" + kind, [
+            ("option:NEOW_TORMENT", "涅奥的苦痛"), ("relic:DOWSING_ROD", "寻龙尺"),
+            ("relic:POMANDER", "橙型香盒"),
+        ], 0, scene="EVENT", deck={"status": "partial", "total": 11},
+            player={"status": "partial", "hp": 64, "max_hp": 80, "gold": 99},
+            map_data=_opening_map(kind))
+        item["teacher_source"] = "synthetic map; fixed original choice for explanation only"
+        item["source"] = "constructed_fixture_map_variant"
+        cases.append(item)
+    return cases
+
+
+def demo_study_cases() -> list[dict[str, Any]]:
+    """Twelve synthetic request envelopes (three source templates; zero true groups).
+
+    Only exercises EX-09's 72-turn accounting. Not admissible as 12 measured
+    independent groups or formal evidence, and never sent to a real provider.
+    """
+    from copy import deepcopy
+
+    from .knowledge import manual_entries
+
+    items = opening_map_cases()
+    for base in demo_cases()[1:]:
+        for variant in range(4):
+            item = deepcopy(base)
+            case = item["case"]
+            tag = f"{case['case_id']}-env{variant}"
+            case["case_id"] = tag
+            item["teacher"]["case_id"] = tag
+            item["group_id"] = f"fixture-envelope-{tag}"
+            item["source"] = "constructed_fixture_template_variant"
+            item["teacher_source"] = "illustrative ranking; no new measured teacher response"
+            case["player"] = {
+                "status": "partial", "source": "public_snapshot",
+                "reason": "synthetic_resource_variant", "hp": 32 + variant * 8, "max_hp": 80,
+            }
+            items.append(item)
+    for item in items:
+        # Plain EX1 note, conditional EX2 note from the same manual materials.
+        conditional = manual_entries()
+        ordinary = deepcopy(conditional)
+        for note in ordinary:
+            note.update(conditions="常用经验，需按本版核验", exceptions="具体情况另看",
+                        limitations="人工普通笔记，不是权重推理",
+                        next_step="结合局势判断", stop_condition="信息不足时暂缓判断")
+        item["knowledge_by_arm"] = {"EX1": ordinary, "EX2": conditional}
+    return items
+
+
+def run_followups(output_dir: str | Path) -> dict[str, Any]:
+    """Offline extension, separate from EX-S's twelve base pair rounds."""
+    root = Path(output_dir)
+    root.mkdir(parents=True, exist_ok=True)
+    if any(root.iterdir()):
+        raise FileExistsError("experiment_directory_not_empty")
+    for folder in ("public", "restricted", "metrics", "reports"):
+        (root / folder).mkdir()
+    t1, t2, _ = demo_cases()
+    chooser = t1["case"]["actions"][1]["action_key"]
+    sequence = [
+        (t1, "quick", None), (t1, "compare", None), (t1, "streamer", None),
+        (t1, "alternative", chooser),
+        # Keep the stale assumption in context to demonstrate screen isolation.
+        (t2, "quick", chooser),
+    ]
+    maps = opening_map_cases()
+    sequence.extend((item, "alternative", item["case"]["actions"][1]["action_key"])
+                    for item in maps)
+    _write_json(root / "manifest.json", {
+        "schema": "ex.followups_manifest/1", "source": "fixture", "planned_turns": len(sequence),
+        "note": "synthetic followups and maps; not base EX-S rounds or independent observations",
+    })
+    unique = {item["case"]["case_id"]: item for item, _, _ in sequence}
+    _write_json(root / "public" / "cases.json", [item["case"] for item in unique.values()])
+    _write_json(root / "restricted" / "teacher_metadata.json", [
+        {"teacher": item["teacher"], "teacher_source": item["teacher_source"]}
+        for item in unique.values()
+    ])
+    history: list[dict] = []
+    ledger = []
+    checks = []
+    provider = FixtureProvider()
+    old_case = t1["case"]["case_id"]
+    for item, mode, assumed in sequence:
+        case = item["case"]
+        context = _context(item, "EX2-manual")
+        context["history"] = history
+        if assumed is not None:
+            context["assumed_key"] = assumed
+            context["assumption_case_id"] = case["case_id"] if mode == "alternative" else old_case
+        request = compose(case, mode, context)
+        started = time.perf_counter()
+        reply = provider(request, ModelSpec())
+        elapsed = time.perf_counter() - started
+        answer = {
+            "schema": "ex.answer/1", "case_id": case["case_id"], "arm": "EX2-manual", "mode": mode,
+            "status": "pass", "visible_keys": request["visible_keys"],
+            **_parse(reply.text, request),
+            "response_source": "fixture", "hypothesis": request["hypothesis"],
+            "case_source": item["source"], "teacher_source": item["teacher_source"],
+            "knowledge": request["knowledge"], "knowledge_ledger": request["knowledge_ledger"],
+            "latency": {"proxy_seconds": elapsed, "display_first_verified_seconds": None},
+        }
+        _append(root / "restricted" / "requests.jsonl", {
+            "case_id": case["case_id"], "mode": mode, "source": "fixture",
+            "messages": request["messages"], "raw_response": reply.text, "usage": reply.usage,
+            "elapsed_seconds": elapsed, "cost": None, "status": "pass",
+        })
+        _append(root / "reports" / "answers.jsonl", answer)
+        history.append(answer)
+        ledger.append({
+            "case_id": case["case_id"], "mode": mode, "hypothesis": request["hypothesis"],
+            "history_messages": len(request["messages"]) - 3,
+            "source": "fixture", "usage": reply.usage,
+        })
+        from .evaluate import screen
+
+        checks.append(screen({"answers": [answer]}, {
+            "case": case, "top_key": context["top_key"],
+            "allowed_keys": item["teacher"]["allowed_keys"],
+        }))
+    with (root / "reports" / "transcript.md").open("x", encoding="utf-8") as stream:
+        stream.write("# 独立追加追问、地图变体替身原文\n\n非真实模型回复。\n\n")
+        for answer in history:
+            stream.write(f"## {answer['case_id']} / {answer['mode']}\n\n{answer['text']}\n\n")
+    summary = {
+        "schema": "ex.followups_summary/1", "source": "fixture", "requests": len(ledger),
+        "real_requests": 0, "actual_spend": 0.0, "real_status": "blocked",
+        "flow_status": "pass" if all(x["deterministic_gate"] == "pass" for x in checks) else "fail",
+        "known_simulated_total_tokens": sum(row["usage"]["total_tokens"] for row in ledger),
+        "screen_switch_cleared": ledger[4]["hypothesis"] is None and
+        ledger[4]["history_messages"] == 0,
+        "streamer_evidence_absent": "没有" in history[2]["text"],
+        "map_variants": [{
+            "case_id": a["case_id"], "plan": a["plan"], "source": "fixture",
+        } for a in history[5:]],
+        "ledger": ledger, "l1": checks,
     }
     _write_json(root / "metrics" / "summary.json", summary)
     return summary

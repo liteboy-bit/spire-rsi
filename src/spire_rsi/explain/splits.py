@@ -19,6 +19,61 @@ def digest(value):
     return sha256(data.encode()).hexdigest()
 
 
+def public_signature(case):
+    """Hash a whitelist projection, invariant to nonce, labels and display order.
+
+    Callers must use W1's public case, not a private bundle. Reordering applies
+    only to semantically unordered collections, never to coordinates or paths.
+    Feature tokens represent semantic values, not repeated generic field names.
+    """
+    from .blind import make_question
+
+    # The stable-domain nonce never leaves the scheduler. Even a well-formed text
+    # import must pass the blind projection before it can influence a split.
+    case, _ = make_question(case, "internal-signature-only")
+    top = ("game_build", "scene", "role", "act", "floor", "ascension", "player", "deck",
+           "map", "inventory", "selection", "actions")
+    strip = {"label", "labels", "names", "effect", "reason", "fact_id", "source_digest",
+             "action_key", "row_index", "session_id", "timestamp", "title", "description"}
+    unordered = {"actions", "cards", "counts", "nodes", "edges", "relics", "potions",
+                 "modifiers", "upgrade_targets"}
+    features = set()
+
+    def prepare(v, path):
+        if isinstance(v, dict):
+            return {k: prepare(w, (*path, k)) for k, w in v.items()
+                    if k not in strip and not (k == "id" and path[:1] == ("actions",))
+                    and not (k == "source" and "status" in v)}
+        if isinstance(v, list):
+            entries = [prepare(w, (*path, "*")) for w in v]
+            if path[-1] in unordered:
+                return sorted(entries, key=digest)
+            return entries
+        return v
+
+    projected = {k: prepare(case[k], (k,)) for k in top if k in case}
+    if not projected.get("scene") or not projected.get("actions"):
+        raise ValueError("insufficient_public_projection")
+
+    def add(path, v):
+        if isinstance(v, dict):
+            for k, w in v.items():
+                if k not in {"status", "schema"}:
+                    add((*path, k), w)
+        elif isinstance(v, list):
+            for i, w in enumerate(v):
+                if path[-1] in unordered:
+                    # Entity-level tokens preserve combinations (target plus action etc).
+                    features.add(digest([path, w]))
+                else:
+                    add((*path, i), w)
+        elif v is not None:
+            features.add(digest([path, v]))
+
+    add(("public",), projected)
+    return {"public_fingerprint": digest(projected), "public_features": sorted(features)}
+
+
 def partition(groups, plan=None):
     """Trusted group registry in; restricted JSON split manifest out.
 
@@ -47,11 +102,21 @@ def partition(groups, plan=None):
         parent[max(a, b)] = min(a, b)
 
     for row in groups:
+        if isinstance(row, dict) and "public_case" in row:
+            sig = public_signature(row["public_case"])
+            if row["case_id"] != row["public_case"]["case_id"] or any(
+                k in row and row[k] != v for k, v in sig.items()
+            ):
+                raise ValueError("public_group_signature_mismatch")
+            row = {**row, **sig}
         if not isinstance(row, dict) or any(k in row for k in ("seed", "test_index", "raw_seed")):
             raise ValueError("raw_scheduler_data")
         i = row["case_id"]
         if not isinstance(i, str) or not i or i in rows:
             raise ValueError("invalid_or_duplicate_case")
+        if row.keys() & {"diagnostic_seeds", "meta_train", "meta_val", "test_seeds",
+                          "seed_range", "sealed_index", "seeds", "splits"}:
+            raise ValueError("main_split_registry_forbidden")
         if row.get("arm", "EX") != "EX" or row.get("main_sealed"):
             raise ValueError("main_split_forbidden")
         rows[i], parent[i] = row, i
@@ -133,6 +198,7 @@ def partition(groups, plan=None):
         "case_counts": dict(Counter(cases.values())), "targets": targets,
         "deficits": {s: max(0, targets[s] - counts[s]) for s in SPLITS},
         "sources": dict(Counter(str(row.get("source", "unknown")) for row in rows.values())),
+        "case_sources": {cid: str(row.get("source", "unknown")) for cid, row in rows.items()},
         "retrieval_exclusions": exclusions, "strata": dict(strata),
     }
     manifest["split_digest"] = digest(manifest)

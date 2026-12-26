@@ -85,6 +85,7 @@ def test_no_fabricated_logit_metrics(kwargs, expected):
 def test_single_legal_forced_banned():
     q, m, ids, t = setup_case()
     t["banned"] = {"pick-a": "blocked", "pick-b": "blocked"}
+    t["allowed_keys"] = ["skip"]
     p = blind.seal_prediction(q, {"ordered_prediction": [ids["pick-a"]]})
     r = metrics.score(p, t, m)
     assert r["stratum"] == "single_legal" and r["strict_hit"] is None

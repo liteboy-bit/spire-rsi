@@ -19,6 +19,9 @@ def freeze(candidate, registration):
         "parent"
     ):
         raise ValueError("need_one_candidate_with_parent")
+    change = candidate.get("single_change")
+    if not (isinstance(change, str) and change.strip() or isinstance(change, dict) and len(change)):
+        raise ValueError("missing_single_change")
     if any(k not in registration or registration[k] in ("", None) for k in _REQUIRED):
         raise ValueError("incomplete_preregistration")
     if (type(registration["min_groups"]) is not int or registration["min_groups"] < 2
@@ -119,13 +122,17 @@ def independent(frozen, candidate, rows, manifest, *, receipt, mode="simulation"
     result = paired(rows, seed=reg["seed"], repetitions=reg["repetitions"])
     result["missing_registered_groups"] = sorted(expected - set(result["group_differences"]))
     result["mode"] = mode
+    result["unverified_source_cases"] = sorted({
+        r["case_id"] for r in rows if manifest.get("case_sources", {}).get(r["case_id"])
+        in (None, "unknown", "fixture", "synthetic", "manual", "stub", "simulated")
+    })
     interval = result["paired_95ci"]
     if mode == "simulation":
         decision = "simulation_only"
     elif any(r.get("severe_error") is True for r in rows):
         decision = "retain_parent"
     elif (result["eligible_groups"] < reg["min_groups"] or result["missing_registered_groups"]
-          or result["failures"] or interval is None
+          or result["failures"] or result["unverified_source_cases"] or interval is None
           or not all(type(r.get("severe_error")) is bool for r in rows)):
         decision = "insufficient_evidence"
     elif interval[1] < reg["noninferiority_margin"]:
@@ -150,5 +157,8 @@ def retest_status(frozen, *, round_index, game_build, role, model_version, previ
         return {"state": "blocked", "reason": "missing_paired_old_groups"}
     rows = [{"group_id": g, "pair_id": g, "parent": v, "candidate": current[g]}
             for g, v in previous.items()]
-    return {"state": "pass", "kind": "retention_only",
-            "stats": paired(rows, seed=reg["seed"], repetitions=reg["repetitions"])}
+    report = paired(rows, seed=reg["seed"], repetitions=reg["repetitions"])
+    regressed = [g for g, change in report["group_differences"].items() if change < 0]
+    return {"state": "pass", "kind": "retention_only", "stats": report,
+            "regressed_groups": regressed, "release_authorized": False,
+            "decision": "review_regressions" if regressed else "no_regression_observed"}

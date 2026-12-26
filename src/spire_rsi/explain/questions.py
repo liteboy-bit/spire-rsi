@@ -279,11 +279,16 @@ def compose(case: Mapping[str, Any], mode: str, context: Mapping[str, Any]) -> d
     if knowledge:
         payload["knowledge"] = knowledge
     prompt = BLIND_PROMPT if blind else PROMPT + JSON_FORMAT
+    question_text = TEXTS[mode]
+    if mode == "alternative" and hypothesis is not None:
+        name = next((a.get("label", hypothesis) for a in public["actions"]
+                     if a.get("action_key") == hypothesis), hypothesis)
+        question_text = f"我拿了{name}，第一张抓什么？何时止损或改线？"
     messages = [
         {"role": "system", "content": prompt},
         {"role": "user", "content": canonical_json(payload)},
         *messages,
-        {"role": "user", "content": TEXTS[mode]},
+        {"role": "user", "content": question_text},
     ]
     return {
         "schema": "ex.request/1", "case_id": public["case_id"], "arm": arm, "mode": mode,

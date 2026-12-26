@@ -73,7 +73,7 @@ python -m spire_rsi.cli explain smoke --output-dir artifacts/explain/example-off
 ```
 
 T4 is a manually constructed development fixture, not an observed model result.
-The EX package does not change the main decision arms. See [EX tracking](docs/ex/README.md).
+The EX package does not change the main decision arms. Use `python -m spire_rsi.cli explain --help` for local preflight, import audit, blind prediction/sealing/scoring, evidence and branch summary. See [EX tracking](docs/ex/README.md).
 
 ## Expected local layout
 

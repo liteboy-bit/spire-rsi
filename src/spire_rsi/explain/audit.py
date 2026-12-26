@@ -147,6 +147,8 @@ def _render(audit: Mapping[str, Any], include_scores: bool) -> str:
             lines.append("分差小于 0.3 的近并列候选：" + "、".join(labels) + "。")
     if audit["score_order_conflict"]:
         lines.append("分数与最终排序不一致；保留原版首选，不以分数重排。")
+    elif audit.get("score_reason") == "guard_rewrite_or_unknown":
+        lines.append("护栏发生变化或状态未确认；保留原版顺序，不引用分差。")
     elif not audit["scores_available"] and include_scores:
         lines.append("分数不完整或不可比，只陈述可核验的次序。")
     return "\n".join(lines)
@@ -243,11 +245,26 @@ def compare(case: Mapping[str, Any], teacher: Mapping[str, Any]) -> dict[str, An
                 errors.append(f"scores:{key}:non_finite_or_invalid")
     status = "fail" if errors else "pass" if allowed else "blocked"
     reason = "; ".join(errors) if errors else "no_legal_action" if not allowed else None
-    score_kind = teacher.get("score_kind", "logit")
+    # W3 uses score_type; legacy fixtures and W2 used score_kind. An
+    # explicit declaration cannot be overridden by a convenient default.
+    score_declarations = [
+        teacher[field] for field in ("score_type", "score_kind") if field in teacher
+    ]
     score_scale = teacher.get("score_scale")
-    comparable_scale = score_kind == "logit" and (
-        score_scale is None or isinstance(score_scale, str)
-    )
+    legacy_implicit_logits = not score_declarations and "same_scale" not in teacher
+    score_reason = None
+    if any(value != "logit" for value in score_declarations):
+        score_reason = "non_logit_or_conflicting_score_type"
+    elif not legacy_implicit_logits and teacher.get("same_scale") is not True:
+        score_reason = "unconfirmed_same_scale"
+    elif score_scale is not None and not isinstance(score_scale, str):
+        score_reason = "invalid_score_scale"
+    elif any(
+        field in teacher and teacher[field] is not False
+        for field in ("guard_rewritten", "guard_changed")
+    ):
+        score_reason = "guard_rewrite_or_unknown"
+    comparable_scale = score_reason is None
     scores = {
         key: _score(raw_scores.get(key)) if comparable_scale else None
         for key in allowed
@@ -309,6 +326,7 @@ def compare(case: Mapping[str, Any], teacher: Mapping[str, Any]) -> dict[str, An
         "reference_key": reference,
         "comparisons": rows,
         "scores_available": scores_available,
+        "score_reason": score_reason,
         "score_order_consistent": score_order_consistent,
         "score_order_conflict": score_order_conflict,
         "margin": margin,
