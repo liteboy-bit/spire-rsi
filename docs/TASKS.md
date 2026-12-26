@@ -75,7 +75,11 @@
   - 执行：新增 `scripts/eval_llm_notes.py`（`--phase train|eval|all`，默认在 `meta-train` 顺序训练 10 局，`meta-val` 30 局并行评测；笔记状态 `notes.json`、逐局摘要/日志、按笔记哈希跳过已完成评测；反射调用成本单独记入笔记历史与 `aggregate.json`）。
   - 验证：`python -m ruff check --no-cache scripts/eval_llm_notes.py src/spire_rsi/llm/notes.py src/spire_rsi/llm/spire_episode.py tests/test_llm_notes.py` 通过；`python -m pytest --disable-warnings` → `506 passed`，退出码 0；`eval_llm_notes.py --help` 正常。若反思调用失败或返回空文，训练运行器保留已完成对局摘要，下次只重试反思而不重跑对局；训练未完成时跳过评测。
 - [ ] **M1-05 成本估算**：给出 RSI 每轮及总成本的估算方法。
-  - 状态：待办
+  - 状态：实现完成（2026-12-26 18:20 +08:00），待 M1-03 汇总后代入实测成本生成正式估算
+  - 实施：新增 `src/spire_rsi/cost_estimate.py`（候选生成、训练/适应、反思、验证、最终测试的 token/金额/墙钟估算）；新增 `scripts/estimate_rsi_cost.py`（从 M1-03 `aggregate.json` 读取单局均值，可读 `notes.json` 估反思成本）。支持错误局开销系数 `--episode-overhead-factor`，proposal/reflection 未测时输出 `unmeasured_components` 与 null 金额，不假设单价。
+  - 文档：`docs/COST-ESTIMATION.md` 给出 `T_round`/`T_total`/金额公式、候选包含失败与拒绝的计数口径、reasoning token 不重复计费、early stopping 双列报告要求。
+  - 验证：`python -m pytest --disable-warnings` → `511 passed`，退出码 0；目标 Ruff 通过；`scripts/estimate_rsi_cost.py --help` 正常。
+  - 证据：`src/spire_rsi/cost_estimate.py`、`scripts/estimate_rsi_cost.py`、`tests/test_cost_estimate.py`、`docs/COST-ESTIMATION.md`。
 - [ ] **M1-06 P 组现成 Agent harness 适配器与可行性**：为 DSH、Codex、MiniMax 提供只暴露 SpireHost 公开观测、合法动作和 `step` 的受限适配器；固定产品版本、模型和工具集，先做单局烟测与泄漏检查。
   - 状态：待办（外部依赖：产品安装/API 可用性与可配置模型；不可用产品记录阻塞原因）
   - 验收：至少一个可用产品在 IRONCLAD/Standard/A10 上跑通一局；日志证明无 shell、文件读取、网络、评测种子编号、`meta-train`/`meta-val`/`test` 标签、SpireNet 概率或 value 访问；其余产品给出可用性结论。
