@@ -412,3 +412,10 @@
 - `sync_github.ps1 -Merge`：`FETCH=ok`、`incoming_commits=0`、`MERGE=already_up_to_date`，head `9af9930`，退出码 0；无新代码变更。
 - M1-04 job `pwsh-73d8fecda0ef4d07` 仍在运行。评测已完成 23/30：seed 2000–2021 及 2023 均为终态 `LOSS`、0 error，最高楼层依次为 7、27、17、17、7、7、11、7、9、12、9、9、17、29、17、17、8、8、13、17、9、8、7，均值 12.57，累计 8,286,759 tokens；seed 2022/2024/2025/2026 仍在运行。
 - `aggregate.json` 仍未生成，M1-04 尚未完成；继续保持单长任务，不启动 B2 或 DSH 批次。
+
+### 2026-12-27 02:55 +08:00 | M1-04 完成：bounded notes 30/30 终态，负结果；开始 M1-08
+- 同步：`sync_github.ps1 -Merge` 直连失败后改用本地代理，`FETCH=ok`、`incoming_commits=0`、`MERGE=already_up_to_date`，head `7533a23`，退出码 0。
+- 后台 job `pwsh-73d8fecda0ef4d07` 完成，退出码 0。实际产物核验：30 份评测摘要、30 `LOSS`、0 error；`artifacts/llm-eval/m1-04-bounded-notes/aggregate.json` 存在且 `n_completed=30`；`notes.json` 10 次更新、3,300 字符、压缩 1 次；所有评测摘要 notes SHA-256 一致（`f2c24c...d8dce`）。
+- 结果：win rate 0.0，Wilson 95% CI [0, 0.1135]；`furthest_floor` 均值 12.40、最大 29；3,697 decisions、3,846 requests；invalid 167（4.34%）、repairs 149、fallbacks 18（0.49%）；prompt 4,747,320 / completion 5,896,404 / reasoning 5,837,540 / total 10,643,724；平均 LLM 11.49 秒/次、平均单局 1,474.73 秒、批次 11,440.942 秒。
+- 与 M1-03 B 比较：楼层均值 12.67 → 12.40，配对均值差 -0.27（9 升、12 降、9 平）；胜率同为 0；token 增加 46.5%；按当前诊断门槛未晋级。训练 10/10 `LOSS`、floor 均值 12.30，反思 11 requests / 27,822 tokens。
+- 结论与下一步：M1-04 作为实验完成但假设未得到支持；已开始 M1-08（B2 opt-in 完整公开牌组/牌堆内容渲染与单变量评测入口），默认 B/C 渲染保持不变。尚未启动 B2 正式 30 局或 DSH 批次。

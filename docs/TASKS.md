@@ -1,6 +1,6 @@
 # Spire RSI 任务清单
 
-最后更新：2026-12-27 02:27 +08:00
+最后更新：2026-12-27 02:55 +08:00
 
 ## 维护规则
 
@@ -51,7 +51,7 @@
 
 ## M1：LLM 协议与基线
 
-> 当前执行顺序（覆盖条目编号）：M1-04（运行中）→ M1-08（B2 观测诊断）→ M1-06 → M1-07。M1-08 是 2026-12-26 按 [ADAPT-001](ADAPTATION-LOG.md) 批准的优先诊断臂。
+> 当前执行顺序（覆盖条目编号）：M1-08（B2 观测诊断）→ M1-06 → M1-07。M1-08 是 2026-12-26 按 [ADAPT-001](ADAPTATION-LOG.md) 批准的优先诊断臂。
 
 - [x] **M1-01 数据划分**：确定并落盘 `meta-train` / `meta-val` / `test` 种子范围，封存 `test`。
   - 状态：已完成（2026-12-26 16:37 +08:00）
@@ -71,13 +71,18 @@
   - 实施：`src/spire_rsi/eval_stats.py`（Wilson 95% CI 与失败局隔离汇总）、`scripts/eval_llm_val.py`（可恢复批量、逐局原子摘要、`aggregate.json`）、`src/spire_rsi/floor_progress.py`、`scripts/annotate_floors.py`。
   - 修复：首轮正式批次遇到 `JSON_REPAIR_PROMPT.format` 花括号未转义导致 `KeyError`；已修复并增加回归测试。恢复守卫只跳过终态 `WIN`/`LOSS` 且无错误的摘要。
   - 证据：`artifacts/llm-eval/m1-03-meta-val-json/`（`aggregate.json`、30 份 `seed-*.json/.jsonl`）、`artifacts/llm-eval/m1-03-meta-val-json.log`、`artifacts/llm-eval/m1-03-floor-backfill.log`、`docs/EVAL-METHOD.md`。
-- [ ] **M1-04 bounded notes 基线 C**：实现经验记忆并评测。
-  - 状态：进行中（2026-12-27 02:27 +08:00；后台 job `pwsh-73d8fecda0ef4d07` 仍在运行；训练 10/10 已完成，均为 `LOSS`，floor 依次为 9、15、15、8、9、7、15、17、11、17；`notes.json` 已 10 次更新、文本 3,300 字符、压缩 1 次；冻结 notes 评测已完成 23/30，均为 `LOSS`，0 error，最高楼层均值 12.57，累计 8,286,759 tokens；尚无 30 局汇总）
+- [x] **M1-04 bounded notes 基线 C**：实现经验记忆并评测。
+  - 状态：已完成（2026-12-27 02:52 +08:00，后台 job `pwsh-73d8fecda0ef4d07` 退出码 0；30/30 评测终态，0 error，30 `LOSS`；负结果：预注册诊断 primary 未改善）
+  - 留出评测：30/30 `LOSS`，win rate 0.0，Wilson 95% CI [0.0, 0.1135]；`furthest_floor` 均值 12.40、最大 29；3,697 decisions、3,846 requests、invalid 167（4.34%）、repairs 149、fallbacks 18（0.49%）。
+  - token 与延迟：prompt 4,747,320 / completion 5,896,404（reasoning 5,837,540）/ total 10,643,724；平均单次 11.49 秒，平均单局墙钟 1,474.73 秒；批次墙钟 11,440.942 秒。
+  - 对照 B：均值楼层 12.67 → 12.40（配对均值差 -0.27；9 升、12 降、9 平），胜率均 0；总 token 增加 46.5%（7,266,938 → 10,643,724），invalid 149 → 167；按当前诊断门槛未晋级。
+  - 冻结 notes：10 次更新、3,300 字符、压缩 1 次；30 份评测摘要 notes SHA-256 全部一致（`f2c24c165edcdcfc5e8f4623eed09ed1d92bd61f58fa598d240015cb197d8dce`）。训练 10/10 `LOSS`，floor 9/15/15/8/9/7/15/17/11/17，均值 12.30；训练与 11 次反思合计 2,973,206 tokens（其中反思 27,822）。
   - 实施：新增 `src/spire_rsi/llm/notes.py`（有界笔记状态、反思追加、超预算压缩/确定性回退、摘要与成本记录）；`run_llm_episode` 支持可选 `notes`，仅把有界 Hints 追加到系统提示，不改动作协议、工具、控制流或逐决策上下文，并在摘要写入 `policy.kind=llm_bounded_notes` 和笔记字符数/SHA-256。
   - 执行：新增 `scripts/eval_llm_notes.py`（`--phase train|eval|all`，默认在 `meta-train` 顺序训练 10 局，`meta-val` 30 局并行评测；笔记状态 `notes.json`、逐局摘要/日志、按笔记哈希跳过已完成评测；反射调用成本单独记入笔记历史与 `aggregate.json`）。
   - 验证：`python -m ruff check --no-cache scripts/eval_llm_notes.py src/spire_rsi/llm/notes.py src/spire_rsi/llm/spire_episode.py tests/test_llm_notes.py` 通过；`python -m pytest --disable-warnings` → `506 passed`，退出码 0；`eval_llm_notes.py --help` 正常。若反思调用失败或返回空文，训练运行器保留已完成对局摘要，下次只重试反思而不重跑对局；训练未完成时跳过评测。
+  - 证据：`artifacts/llm-eval/m1-04-bounded-notes/aggregate.json`、`train/seed-1000.json`…`seed-1009.json`、`eval/seed-2000.json`…`seed-2029.json`、`notes.json`、`artifacts/llm-eval/m1-04-bounded-notes.log`。
 - [x] **M1-05 成本估算**：给出 RSI 每轮及总成本的估算方法。
-  - 状态：已完成（2026-12-26 19:52 +08:00）；待 M1-04 产出实测反思 token 后可追加一次更新
+  - 状态：已完成（2026-12-26 19:52 +08:00）；M1-04 结束后补充实测反思成本：10 次训练反思共 11 requests、27,822 tokens（prompt 16,440 / completion 11,382 / reasoning 9,833）。
   - 实施：新增 `src/spire_rsi/cost_estimate.py`（候选生成、训练/适应、反思、验证、最终测试的 token/金额/墙钟估算）；新增 `scripts/estimate_rsi_cost.py`（从 M1-03 `aggregate.json` 读取单局均值，可读 `notes.json` 估反思成本）。支持错误局开销系数 `--episode-overhead-factor`，proposal/reflection 未测时输出 `unmeasured_components` 与 null 金额，不假设单价。
   - 实测代入：`artifacts/cost/m1-05-rsi-cost.json`；默认 10 轮 × 4 候选 × 30 局验证 + 30 局最终测试共 1,230 局、297,944,458 token；串行约 20.0 天，4 并行理想约 5.0 天；单局均值 242,231 token、1,406.47 秒。输入/输出单价未提供，金额为 `null`；proposal/reflection token 仍标为未测。
   - 文档：`docs/COST-ESTIMATION.md` 给出 `T_round`/`T_total`/金额公式、候选包含失败与拒绝的计数口径、reasoning token 不重复计费、early stopping 双列报告要求。
@@ -96,7 +101,7 @@
   - 验收：每个可用产品报告 30 个种子的胜率、Wilson 95% CI、非法动作、工具调用/失败、token/费用、延迟和产品版本；P 组不并入 A–G 主表，不作为 RSI 训练/验证材料；阻塞产品单列。
   - 证据：有待补充。
 - [ ] **M1-08 B2 完整公开观测诊断臂**：在不加 notes、技能或派生摘要的前提下，补全模型可见的牌组与牌堆内容，隔离测量观测完整性。
-  - 状态：已批准，待 M1-04 完成后实施（优先级高于 M1-06/M1-07；未改动 B/C 默认渲染或运行中产物）
+  - 状态：进行中（2026-12-27 02:55 +08:00；M1-04 已完成，开始实施 opt-in 观测臂和验证测试；B/C 默认渲染保持不变）
   - 设计：状态渲染器增加当前牌组、抽牌堆、弃牌堆和消耗牌堆中的卡牌多重集合，按稳定键排序，不显示抽牌顺序；只使用公开状态，不读取 SpireNet 输出、RNG 或隐藏信息。
   - 控制：与 B 相同模型/服务版本、采样参数、动作协议、步数上限及 30 个 `meta-val` 配对种子；先只改观测内容，伤害/击杀线等派生摘要留作单独 ADAPT 条目。
   - 验收：B2 30 局有逐局与聚合记录、楼层、协议错误和 token/延迟；报告与 B 的配对楼层/胜率差值和失败切片；结论写入 ADAPT-001 与 PROGRESS。证据待补。
