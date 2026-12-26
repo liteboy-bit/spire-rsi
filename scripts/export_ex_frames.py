@@ -51,6 +51,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--max-per-episode", type=int, default=8)
     parser.add_argument("--first-card-reward-only", action="store_true")
     parser.add_argument("--include-frames", action="store_true")
+    parser.add_argument(
+        "--allow-unverified-raw-frames",
+        action="store_true",
+        help="Explicitly allow exporting raw unverified host frames (marks bundle_verified=False)",
+    )
     parser.add_argument("--no-ux-guard", action="store_true")
     parser.add_argument("--allow-main-dev-splits", action="store_true")
     parser.add_argument("--audit-out", type=Path, help="Optional local-only source audit JSON")
@@ -73,6 +78,7 @@ def main(argv: list[str] | None = None) -> int:
         max_per_episode=args.max_per_episode,
         first_card_reward_only=args.first_card_reward_only,
         include_frames=args.include_frames,
+        allow_unverified_raw_frames=args.allow_unverified_raw_frames,
         allow_main_dev_splits=args.allow_main_dev_splits,
     )
     if args.audit_out is not None:

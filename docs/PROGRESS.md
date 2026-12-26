@@ -370,3 +370,15 @@
 - 后台 job `pwsh-73d8fecda0ef4d07` 仍在运行，已从训练阶段进入冻结 notes 评测阶段。训练 1000–1009 共 10/10 局完成且均为 `LOSS`，最高楼层依次为 9、15、15、8、9、7、15、17、11、17；最后 seed 1009 为 167 decisions、514,558 tokens。
 - 训练汇总：1,127 decisions、1,175 requests、2,945,384 tokens、invalid 50（4.44%）、repairs 48、fallbacks 2、累计 LLM 时间 13,713.9 秒、训练种子 `furthest_floor` 均值 12.30。`notes.json` 已 10 次更新，压缩 1 次，文本 3,300 字符（上限 4,000）。
 - 评测进度：`eval/` 下已有 30 局中的首份终态摘要 seed 2000：`LOSS`、floor 7、76 decisions、163,139 tokens；seed 2001–2004 日志显示正在并行推进。当前没有 30 局 `aggregate.json`，不能宣布 M1-04 完成；不启动 B2 或第二个长任务。
+
+### 2026-12-27 00:05 +08:00 | EX Track A：v0.115.0 完整三幕实盘帧对拍、1,176 变体自然局反事实图谱与导出器加固
+- **同步基线**：先安全 fast-forward 合并远端至 `11d13c1`（保留合作者 M1-04 10 局训练收官与冻结 notes 评测启动记录，零改动主臂与封存 split）。
+- **W3 导出与校验加固**：
+  - `src/spire_rsi/explain/live_v0115_import.py`：升级 32 表帧校验器，支持严格核验后的公开 `Zone.PREVIEW` 升级预览行（必须指向公开 `DECK`/`CHOICE`/`OFFER` 同牌且 `UPGRADE_LEVEL == subject + 1`）并拒收未访问节点泄露 `RESOLVED_ROOM != 0`；新增可读动作标签、分差桶（`near_tie < 0.3` / `medium < 1.0` / `strong >= 1.0`）以及自然局反事实图谱生成器 `build_counterfactual_atlas()`（严格隔离 `live_top_agrees == True` 实证翻转与 `False` 分歧屏）。
+  - `src/spire_rsi/explain/host_exporter.py` 与 `scripts/export_ex_frames.py`：落实审查意见，在 `export_episode_loop` 强校验 `teacher["top_key"]` 与实际执行 `chosen_row` 一致（不一致则隔离计入 `teacher_execution_mismatch`），并在 `export_from_host` 增加 `allow_unverified_raw_frames` 显式门控（默认禁止无 `verify_frame` 时把裸帧标成 `pass`）。
+  - `LLMAdvisor` 侧同步完成 `Zone.PREVIEW` 公开预览与已访问节点 `RESOLVED_ROOM` 保留（不影响原 `sanitize_obs` 默认行为及旧单测），并修正 `_deck_removals` 删除孤儿预览行；`LLMAdvisor` 目标测试 `12 passed`。
+- **首个完整三幕自然局实证（`live_v0115_run2_full`，铁甲 A10 标准模式 Floor 49 通关局）**：
+  - 全部 **118 / 118** 宏观帧通过 `capture.read_bundle(..., verify_frame=...)`（`replayable`，确定性重复误差 `0.0`），实盘 vs CPU float32 Top-1 一致 **113 / 118（95.8%）**（`MAP` 41/41、`EVENT` 23/23、`SHOP` 11/11 全 100% 一致；仅 5 屏 `CARD_REWARD`/`REST` 因旧采集器未留 `Zone.PREVIEW` 存在分歧并已隔离）。
+  - 在 118 屏上完成 **1,176 个**单因素真实权重反事实变体（CPU 2 线程耗时 `113.7s`），获得 **43 条实盘一致屏 Top-1 翻转**（36 条纯偏好翻转 + 7 条商店金币预算回退翻转）与 **17 屏自然低分差竞争屏（`m < 1.0`）**，首次在自然对局中验证了易伤联动（`战栗` ↔ `巨像`/`欺凌` 与单张饱和）、消耗联动（`黑暗之拥` ↔ `破灭`/`烙印`、`重振精神` ↔ `黑暗之拥`、`灰烬打击` ↔ `添柴`）、慢热防线联动（`岩石铠甲` ↔ `恶魔形态`）、遗物改变营火/药水阈值（`石炉加湿器`、`燃烧之血`）及血线/卡组驱动选路翻转（精英 vs 小怪/营火）。详见 [LIVE-V0115-FIRST-ATLAS-2026-12-26.md](ex/LIVE-V0115-FIRST-ATLAS-2026-12-26.md)（仅限单局内验证，需多局复现后才可晋级发布）。
+- **验证**：独立无 Torch CI 匹配环境 `ruff check --no-cache .` 全通过，`pytest -q` 全仓通过（新增 4 项 W3 校验与门控单测）。
+- **下一步**：Track B 交由 6.3 Astra 并行推进盲预测（`EX-06`）、去题号化通用条件知识库（`EX-08`）与去混淆 2×2 流式对照；Track A 待玩家重启 `Start-Play.ps1` 采集新局（Run 3+）验证 `Zone.PREVIEW` 修复能否消除最后 5 屏分歧，并扩展多局独立样本。

@@ -686,23 +686,33 @@ def export_episode_loop(
                         event_id=f"ev{req_id:05d}",
                         tick=req_id * 2,
                     )
-                    writer.add_case(
-                        case_id=case_id,
-                        portable_pub=portable_pub,
-                        teacher=teacher_rec,
-                        frame_bytes=frame_payload if include_frames else None,
-                    )
-                    captured.append(
-                        {
-                            "case_id": case_id,
-                            "scene": scene,
-                            "step": decisions,
-                            "floor": snap["floor"],
-                            "action_count": n_actions,
-                            "score_type": teacher_rec["score_type"],
-                            "has_frame": include_frames,
-                        }
-                    )
+                    key_to_row = {k: r for r, k in row_to_key.items()}
+                    teacher_top_row = key_to_row.get(teacher_rec["top_key"])
+                    if teacher_top_row != chosen_row:
+                        skipped_reasons["teacher_execution_mismatch"] = (
+                            skipped_reasons.get("teacher_execution_mismatch", 0) + 1
+                        )
+                    else:
+                        writer.add_case(
+                            case_id=case_id,
+                            portable_pub=portable_pub,
+                            teacher=teacher_rec,
+                            frame_bytes=frame_payload if include_frames else None,
+                        )
+                        captured.append(
+                            {
+                                "case_id": case_id,
+                                "scene": scene,
+                                "step": decisions,
+                                "floor": snap["floor"],
+                                "action_count": n_actions,
+                                "score_type": teacher_rec["score_type"],
+                                "teacher_top_row": teacher_top_row,
+                                "executed_row": chosen_row,
+                                "execution_agrees": True,
+                                "has_frame": include_frames,
+                            }
+                        )
                 except Exception as exc:  # noqa: BLE001
                     key = type(exc).__name__
                     skipped_reasons[key] = skipped_reasons.get(key, 0) + 1
@@ -737,11 +747,17 @@ def export_from_host(
     max_per_episode: int = 8,
     first_card_reward_only: bool = False,
     include_frames: bool = False,
+    allow_unverified_raw_frames: bool = False,
     allow_main_dev_splits: bool = False,
     checkpoint: Path | None = None,
     verify_frame: Callable[..., dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Run SpireHost + SpireAdvisor on collaborator's v0.114.0 machine and export EX bundle."""
+    if include_frames and verify_frame is None and not allow_unverified_raw_frames:
+        raise ValueError(
+            "include_frames=True requires a verify_frame callback or explicit "
+            "allow_unverified_raw_frames=True opt-in (raw host frames are not whitelisted)"
+        )
     checked_seeds = validate_export_seeds(
         seeds, allow_main_dev_splits=allow_main_dev_splits
     )
@@ -821,17 +837,25 @@ def export_from_host(
 
     manifest = writer.finalize()
     bundle_check = None
-    if not include_frames or verify_frame is not None:
+    frame_status = "no_frames"
+    if not include_frames:
+        bundle_check = read_bundle(output_dir, verify_frame=None)
+    elif verify_frame is not None:
         bundle_check = read_bundle(output_dir, verify_frame=verify_frame)
+        frame_status = "verified_by_callback"
+    else:
+        frame_status = "unverified_raw_payload"
 
+    verified_ok = bundle_check is not None and bundle_check.get("status") == "pass"
     return {
-        "status": "pass",
+        "status": "pass" if verified_ok else "unverified_raw_frames",
         "experiment_id": experiment_id,
         "output_dir": str(Path(output_dir).resolve()),
         "episodes_run": len(episodes),
         "cases_exported": sum(e["captured_count"] for e in episodes),
         "include_frames": include_frames,
-        "bundle_verified": bundle_check is not None and bundle_check.get("status") == "pass",
+        "frame_sanitization_status": frame_status,
+        "bundle_verified": verified_ok,
         "member_count": len(manifest["members"]),
         "episodes": episodes,
     }

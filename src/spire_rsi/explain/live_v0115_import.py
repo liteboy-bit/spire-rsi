@@ -11,10 +11,12 @@ optionally executes single-factor counterfactual probes on real live frames.
 from __future__ import annotations
 
 import hashlib
+import inspect
 import json
 import math
 import os
 import re
+import statistics
 import struct
 import sys
 from collections.abc import Callable, Mapping, Sequence
@@ -307,16 +309,74 @@ def check_sanitized_v0115_frame_bytes(data: bytes, schema: Any) -> dict[str, Any
         raise Invalid("v0115_frame_cells_or_seats_invalid")
     cards_rows, cards_w, cards_off, _ = table_meta[int(schema.Table.CARDS)]
     allowed_zones = {int(schema.Zone.DECK), int(schema.Zone.CHOICE), int(schema.Zone.OFFER)}
+    preview_zone = int(schema.Zone.PREVIEW) if hasattr(schema.Zone, "PREVIEW") else None
     zone_col = int(schema.CardCol.ZONE)
-    for idx in range(cards_rows):
-        zone = struct.unpack_from("<i", data, cards_off + (idx * cards_w + zone_col) * 4)[0]
-        if zone not in allowed_zones:
-            raise Invalid("v0115_frame_private_card_zone")
+    link_col = getattr(schema.CardCol, "LINK_ROW", None)
+    cid_col = getattr(schema.CardCol, "CARD_ID", None)
+    up_col = getattr(schema.CardCol, "UPGRADE_LEVEL", None)
+    seat_col = getattr(schema.CardCol, "SEAT", None)
 
+    card_rows_unpacked: list[tuple[int, ...]] = [
+        struct.unpack_from(f"<{cards_w}i", data, cards_off + idx * cards_w * 4)
+        for idx in range(cards_rows)
+    ]
+    preview_count = 0
+    for row in card_rows_unpacked:
+        zone = int(row[zone_col])
+        if zone in allowed_zones:
+            continue
+        if (
+            preview_zone is not None
+            and zone == preview_zone
+            and link_col is not None
+            and cid_col is not None
+            and up_col is not None
+        ):
+            link_idx = int(row[int(link_col)])
+            if not (0 <= link_idx < cards_rows):
+                raise Invalid("v0115_frame_invalid_preview_row")
+            subject = card_rows_unpacked[link_idx]
+            if int(subject[zone_col]) not in allowed_zones:
+                raise Invalid("v0115_frame_invalid_preview_row")
+            if int(row[int(cid_col)]) != int(subject[int(cid_col)]):
+                raise Invalid("v0115_frame_invalid_preview_row")
+            if int(row[int(up_col)]) != int(subject[int(up_col)]) + 1:
+                raise Invalid("v0115_frame_invalid_preview_row")
+            if seat_col is not None and int(row[int(seat_col)]) not in (-1, 0):
+                raise Invalid("v0115_frame_invalid_preview_row")
+            preview_count += 1
+            continue
+        raise Invalid("v0115_frame_private_card_zone")
+
+    # Reject any unvisited map node carrying a non-zero RESOLVED_ROOM.
+    map_nodes_tid = int(schema.Table.MAP_NODES)
+    map_rows, map_w, map_off, _ = table_meta[map_nodes_tid]
+    state_col = getattr(schema.MapNodeCol, "STATE", None)
+    resolved_col = getattr(schema.MapNodeCol, "RESOLVED_ROOM", None)
+    node_state_enum = getattr(schema, "MapNodeState", None)
+    if (
+        state_col is not None
+        and resolved_col is not None
+        and node_state_enum is not None
+        and int(state_col) < map_w
+        and int(resolved_col) < map_w
+    ):
+        public_states = {int(node_state_enum.VISITED), int(node_state_enum.CURRENT)}
+        for idx in range(map_rows):
+            mrow = struct.unpack_from(f"<{map_w}i", data, map_off + idx * map_w * 4)
+            if int(mrow[int(state_col)]) not in public_states and int(mrow[int(resolved_col)]) != 0:
+                raise Invalid("v0115_frame_unvisited_resolved_room")
+
+    has_preview_flag = bool(
+        hasattr(schema.FrameFlag, "UPGRADE_PREVIEW")
+        and (flags & int(schema.FrameFlag.UPGRADE_PREVIEW))
+    )
     return {
         "table_count": n_tables,
         "n_actions": n_actions,
         "all_columns_whitelisted": True,
+        "preview_rows": preview_count,
+        "has_preview_flag": has_preview_flag,
         "frame_sha256": hashlib.sha256(data).hexdigest(),
     }
 
@@ -677,20 +737,69 @@ def _policy_teacher_from_logits(
     }
 
 
+def _action_label(act: Mapping[str, Any]) -> str:
+    """Format a concise human-readable label for a decoded snapshot action."""
+    verb = str(act.get("verb") or "ACTION")
+    if verb == "SKIP":
+        return "SKIP"
+    if verb == "TRAVEL" and isinstance(act.get("position"), list) and len(act["position"]) == 2:
+        r, c = act["position"]
+        return f"TRAVEL:[r{r},c{c}]"
+    src = str(act.get("source") or "")
+    up = int(act.get("upgrade") or 0)
+    up_suffix = f"+{up}" if up > 0 else ""
+    if verb == "PICK_OFFER_CARD" and src:
+        short = src.split(":", 1)[1] if ":" in src else src
+        return f"PICK:{short}{up_suffix}"
+    if verb == "CHOOSE_OPTION" and src:
+        short = src.split(":", 1)[1] if src.startswith("option:") else src
+        cost = act.get("cost")
+        cost_suffix = f"[{cost}g]" if isinstance(cost, int) and cost >= 0 else ""
+        return f"OPT:{short}{up_suffix}{cost_suffix}"
+    if src:
+        return f"{verb}:{src}{up_suffix}"
+    return verb
+
+
+def _margin_info(logits: Sequence[float]) -> tuple[float | None, str]:
+    """Compute Top1-Top2 logit margin and pilot margin bucket."""
+    if len(logits) < 2:
+        return None, "single"
+    ordered = sorted((float(x) for x in logits), reverse=True)
+    margin = ordered[0] - ordered[1]
+    if margin < 0.3:
+        bucket = "near_tie"
+    elif margin < 1.0:
+        bucket = "medium"
+    else:
+        bucket = "strong"
+    return round(margin, 6), bucket
+
+
 def compare_live_vs_cpu(
     *,
     live_reply: Mapping[str, Any] | None,
     row_to_key: Mapping[int, str],
     cpu_logits: Sequence[float],
     cpu_pwin: float,
+    row_to_label: Mapping[int, str] | None = None,
 ) -> dict[str, Any]:
     """Compare recorded live SpireAdvisor reply against standalone CPU float32 policy."""
+    labels = row_to_label or {}
     cpu_rows = sorted(range(len(cpu_logits)), key=lambda r: (-float(cpu_logits[r]), r))
     cpu_order = [row_to_key[r] for r in cpu_rows]
+    margin, margin_bucket = _margin_info(cpu_logits)
     out: dict[str, Any] = {
+        "cpu_top_row": cpu_rows[0],
         "cpu_top_key": cpu_order[0],
+        "cpu_top_label": labels.get(cpu_rows[0], cpu_order[0]),
+        "cpu_second_row": cpu_rows[1] if len(cpu_rows) >= 2 else None,
+        "cpu_second_label": labels.get(cpu_rows[1], cpu_order[1]) if len(cpu_rows) >= 2 else None,
         "cpu_ordered_keys": cpu_order,
         "cpu_pwin": round(float(cpu_pwin), 6),
+        "margin": margin,
+        "margin_bucket": margin_bucket,
+        "action_count": len(cpu_rows),
         "live_available": False,
         "top_agrees": None,
         "order_matches": None,
@@ -709,7 +818,8 @@ def compare_live_vs_cpu(
     ]
     if not live_allowed_rows:
         return out
-    live_top_key = row_to_key[live_allowed_rows[0]]
+    live_top_row = live_allowed_rows[0]
+    live_top_key = row_to_key[live_top_row]
     live_order = [
         row_to_key[int(a["row"])]
         for a in live_actions
@@ -726,7 +836,9 @@ def compare_live_vs_cpu(
     live_pwin = live_reply.get("pwin")
     out.update(
         live_available=True,
+        live_top_row=live_top_row,
         live_top_key=live_top_key,
+        live_top_label=labels.get(live_top_row, live_top_key),
         live_ordered_keys=live_order,
         top_agrees=(live_top_key == cpu_order[0]),
         order_matches=(live_order == cpu_order),
@@ -961,6 +1073,7 @@ def probe_live_frame_with_llmadvisor(
     frame_bytes: bytes,
     scorer: LocalV0115Scorer,
     llmadvisor_root: Path = DEFAULT_LLMADVISOR_ROOT,
+    row_to_label: Mapping[int, str] | None = None,
 ) -> dict[str, Any]:
     """Run single-factor counterfactual variants on a captured v0.115.0 frame via CPU weights."""
     root_str = str(Path(llmadvisor_root).resolve())
@@ -973,14 +1086,22 @@ def probe_live_frame_with_llmadvisor(
 
     kb = KnowledgeBase.load()
     baseline = Baseline.load(LOCK)
+    sig = inspect.signature(sanitize_obs)
+    sanitize_kwargs: dict[str, Any] = {}
+    if "preserve_public_previews" in sig.parameters:
+        sanitize_kwargs["preserve_public_previews"] = True
+    if "preserve_visited_rooms" in sig.parameters:
+        sanitize_kwargs["preserve_visited_rooms"] = True
     clean = sanitize_obs(
         frame_bytes,
         baseline,
         {"game_mode": "Standard", "reset_flags": FLAGS, "peek": False},
+        **sanitize_kwargs,
     )
     if clean is None:
         return {"status": "skipped", "reason": "not_sanitizable_macro_frame", "variants": []}
 
+    labels = row_to_label or {}
     clean_bytes = clean.encode()
     vs = list(variants(clean, kb))
     batch_bytes = [clean_bytes, clean_bytes, *(v.frame.encode() for v in vs)]
@@ -996,6 +1117,7 @@ def probe_live_frame_with_llmadvisor(
     base_order = sorted(range(len(base_logits)), key=lambda r: (-base_logits[r], r))
     top = base_order[0]
     ref = base_order[1] if len(base_order) >= 2 else None
+    margin, margin_bucket = _margin_info(base_logits)
     variant_rows = []
     for v, res in zip(vs, others, strict=True):
         avail = v.rows if v.rows is not None else tuple(range(len(res["logits"])))
@@ -1019,6 +1141,9 @@ def probe_live_frame_with_llmadvisor(
                 "delta_pwin_pp": round((res["pwin"] - base["pwin"]) * 100.0, 4),
                 "top1_flipped": bool(new_top is not None and new_top != top),
                 "new_top_row": new_top,
+                "new_top_label": (
+                    labels.get(new_top, f"row{new_top}") if new_top is not None else None
+                ),
                 "logits": [round(x, 6) for x in res["logits"]],
             }
         )
@@ -1029,12 +1154,266 @@ def probe_live_frame_with_llmadvisor(
         "status": "pass",
         "repeat_max_abs_error": repeat_err,
         "base_top_row": top,
+        "base_top_label": labels.get(top, f"row{top}"),
         "base_second_row": ref,
+        "base_second_label": labels.get(ref, f"row{ref}") if ref is not None else None,
+        "base_margin": margin,
+        "base_margin_bucket": margin_bucket,
         "base_pwin": round(base["pwin"], 6),
         "base_logits": [round(x, 6) for x in base_logits],
         "variant_count": len(variant_rows),
         "variants": variant_rows,
     }
+
+
+def build_counterfactual_atlas(
+    parity_rows: Sequence[Mapping[str, Any]],
+    probe_rows: Sequence[Mapping[str, Any]],
+    *,
+    experiment_id: str,
+    role: str,
+    checkpoint: str,
+) -> tuple[dict[str, Any], str]:
+    """Aggregate natural-run parity, margin buckets, verified flips, and disagreements."""
+    parity_by_id = {str(r["case_id"]): r for r in parity_rows}
+    scene_counts: dict[str, int] = {}
+    margin_counts: dict[str, int] = {"near_tie": 0, "medium": 0, "strong": 0, "single": 0}
+    agree_diffs: list[float] = []
+    disagreements: list[dict[str, Any]] = []
+    close_screens: list[dict[str, Any]] = []
+
+    for row in parity_rows:
+        scene = str(row.get("scene") or "UNKNOWN")
+        scene_counts[scene] = scene_counts.get(scene, 0) + 1
+        bucket = str(row.get("margin_bucket") or "single")
+        margin_counts[bucket] = margin_counts.get(bucket, 0) + 1
+        if row.get("top_agrees") is True:
+            diff = row.get("max_abs_logit_diff")
+            if isinstance(diff, (int, float)):
+                agree_diffs.append(float(diff))
+            if bucket in ("near_tie", "medium"):
+                close_screens.append(
+                    {
+                        "case_id": row["case_id"],
+                        "act": row["act"],
+                        "floor": row["floor"],
+                        "scene": scene,
+                        "margin": row.get("margin"),
+                        "margin_bucket": bucket,
+                        "cpu_top_label": row.get("cpu_top_label"),
+                        "cpu_second_label": row.get("cpu_second_label"),
+                        "cpu_pwin": row.get("cpu_pwin"),
+                    }
+                )
+        elif row.get("top_agrees") is False:
+            disagreements.append(
+                {
+                    "case_id": row["case_id"],
+                    "act": row["act"],
+                    "floor": row["floor"],
+                    "scene": scene,
+                    "live_top_label": row.get("live_top_label"),
+                    "cpu_top_label": row.get("cpu_top_label"),
+                    "max_abs_logit_diff": row.get("max_abs_logit_diff"),
+                    "abs_pwin_diff": row.get("abs_pwin_diff"),
+                    "live_guard_active": row.get("live_guard_active"),
+                    "has_preview_flag": row.get("has_preview_flag"),
+                }
+            )
+
+    verified_flips: list[dict[str, Any]] = []
+    strong_drivers: list[dict[str, Any]] = []
+    disagreed_flips: list[dict[str, Any]] = []
+    total_variants = 0
+
+    for prow in probe_rows:
+        if prow.get("status") != "pass":
+            continue
+        cid = str(prow["case_id"])
+        par = parity_by_id.get(cid, {})
+        agrees = par.get("top_agrees") is True
+        variants_list = prow.get("variants") or []
+        total_variants += len(variants_list)
+        for v in variants_list:
+            dgap = v.get("delta_gap_vs_second")
+            dtop = v.get("delta_top_logit")
+            mag = max(abs(dgap or 0.0), abs(dtop or 0.0))
+            entry = {
+                "case_id": cid,
+                "act": prow.get("act"),
+                "floor": prow.get("floor"),
+                "scene": prow.get("scene"),
+                "base_top_label": prow.get("base_top_label"),
+                "base_second_label": prow.get("base_second_label"),
+                "base_margin": prow.get("base_margin"),
+                "base_pwin": prow.get("base_pwin"),
+                "factor": v.get("factor"),
+                "caption": v.get("caption"),
+                "delta_gap_vs_second": dgap,
+                "delta_top_logit": dtop,
+                "delta_pwin_pp": v.get("delta_pwin_pp"),
+                "new_top_label": v.get("new_top_label"),
+                "top1_flipped": bool(v.get("top1_flipped")),
+                "live_top_agrees": par.get("top_agrees"),
+            }
+            if entry["top1_flipped"]:
+                if agrees:
+                    verified_flips.append(entry)
+                else:
+                    disagreed_flips.append(entry)
+            elif agrees and mag >= 0.5:
+                strong_drivers.append(entry)
+
+    def _sort_key(r: Mapping[str, Any]) -> float:
+        return -max(abs(r["delta_gap_vs_second"] or 0.0), abs(r["delta_top_logit"] or 0.0))
+
+    verified_flips.sort(key=_sort_key)
+    strong_drivers.sort(key=_sort_key)
+    disagreed_flips.sort(key=_sort_key)
+    close_screens.sort(key=lambda r: (float(r["margin"]) if r["margin"] is not None else 999.0))
+
+    atlas: dict[str, Any] = {
+        "schema": "ex.live_v0115_atlas/1",
+        "experiment_id": experiment_id,
+        "role": role,
+        "checkpoint": checkpoint,
+        "total_cases": len(parity_rows),
+        "probed_cases": sum(1 for r in probe_rows if r.get("status") == "pass"),
+        "total_variants": total_variants,
+        "live_top_agrees": sum(1 for r in parity_rows if r.get("top_agrees") is True),
+        "live_top_disagrees": len(disagreements),
+        "agree_median_max_abs_logit_diff": (
+            round(statistics.median(agree_diffs), 6) if agree_diffs else None
+        ),
+        "agree_max_abs_logit_diff": round(max(agree_diffs), 6) if agree_diffs else None,
+        "scene_counts": dict(sorted(scene_counts.items())),
+        "margin_buckets": margin_counts,
+        "verified_flip_count": len(verified_flips),
+        "strong_driver_count": len(strong_drivers),
+        "close_screen_count": len(close_screens),
+        "quarantined_disagreed_flip_count": len(disagreed_flips),
+        "verified_flips": verified_flips,
+        "strong_drivers": strong_drivers[:40],
+        "close_screens": close_screens,
+        "disagreements": disagreements,
+    }
+
+    lines = [
+        f"# Live v0.115.0 Natural-Run Counterfactual Atlas (`{experiment_id}`)",
+        "",
+        f"- Role: `{role}` | Checkpoint: `{checkpoint}`",
+        (
+            f"- Exported frames: `{atlas['total_cases']}` | Probed: `{atlas['probed_cases']}` | "
+            f"Total variants: `{total_variants}`"
+        ),
+        (
+            f"- Live-vs-CPU Top-1 parity: `{atlas['live_top_agrees']}/{atlas['total_cases']}` "
+            f"agree, `{atlas['live_top_disagrees']}` quarantined disagreements"
+        ),
+        (
+            f"- Agreeing-frame `max_abs_logit_diff`: median "
+            f"`{atlas['agree_median_max_abs_logit_diff']}`, "
+            f"max `{atlas['agree_max_abs_logit_diff']}`"
+        ),
+        f"- Scene counts: `{atlas['scene_counts']}`",
+        f"- Margin buckets: `{margin_counts}`",
+        "",
+        f"## 1. Verified Natural-Run Top-1 Flips ({len(verified_flips)})",
+        "",
+        (
+            "Strictly filtered to `live_top_agrees == True` screens so drifted/quarantined "
+            "frames never contaminate attribution."
+        ),
+        "",
+    ]
+    if verified_flips:
+        lines.append(
+            "| Case | Act/Floor | Scene | Base Top → Second (m) | "
+            "Intervention | Δgap | Δpwin | Flipped To |"
+        )
+        lines.append("|---|---|---|---|---|---:|---:|---|")
+        for f in verified_flips[:30]:
+            lines.append(
+                f"| `{f['case_id']}` | A{f['act']}F{f['floor']} | {f['scene']} | "
+                f"`{f['base_top_label']}` vs `{f['base_second_label']}` ({f['base_margin']}) | "
+                f"`{f['factor']}` {f['caption']} | {f['delta_gap_vs_second']} | "
+                f"{f['delta_pwin_pp']:+.2f}pp | `{f['new_top_label']}` |"
+            )
+    else:
+        lines.append("_No verified Top-1 flips observed in this run._")
+
+    lines.extend(
+        [
+            "",
+            (
+                f"## 2. High-Sensitivity Verified Non-Flipping Drivers "
+                f"({len(strong_drivers)} total, top 20)"
+            ),
+            "",
+        ]
+    )
+    if strong_drivers:
+        lines.append(
+            "| Case | Act/Floor | Scene | Base Top (m) | Intervention | Δgap | Δtop | Δpwin |"
+        )
+        lines.append("|---|---|---|---|---|---:|---:|---:|")
+        for d in strong_drivers[:20]:
+            lines.append(
+                f"| `{d['case_id']}` | A{d['act']}F{d['floor']} | {d['scene']} | "
+                f"`{d['base_top_label']}` ({d['base_margin']}) | `{d['factor']}` {d['caption']} | "
+                f"{d['delta_gap_vs_second']} | {d['delta_top_logit']} | "
+                f"{d['delta_pwin_pp']:+.2f}pp |"
+            )
+    else:
+        lines.append("_None with |Δgap| or |Δtop| >= 0.5._")
+
+    lines.extend(
+        [
+            "",
+            f"## 3. Natural Near-Tie & Medium-Margin Screens (`m < 1.0`, {len(close_screens)})",
+            "",
+            (
+                "Prime blind-eval (`EX-06`) and conditional-explanation targets where "
+                "two legal options genuinely compete."
+            ),
+            "",
+        ]
+    )
+    if close_screens:
+        lines.append("| Case | Act/Floor | Scene | Bucket | Margin | Top-1 | Top-2 | pwin |")
+        lines.append("|---|---|---|---|---:|---|---|---:|")
+        for c in close_screens[:25]:
+            lines.append(
+                f"| `{c['case_id']}` | A{c['act']}F{c['floor']} | {c['scene']} | "
+                f"`{c['margin_bucket']}` | {c['margin']} | `{c['cpu_top_label']}` | "
+                f"`{c['cpu_second_label']}` | {c['cpu_pwin']} |"
+            )
+    else:
+        lines.append("_No near-tie or medium-margin agreeing screens in this batch._")
+
+    lines.extend(
+        [
+            "",
+            f"## 4. Quarantined Live-vs-CPU Disagreements ({len(disagreements)})",
+            "",
+        ]
+    )
+    if disagreements:
+        lines.append(
+            "| Case | Act/Floor | Scene | Live Top | CPU Top | "
+            "max |Δlogit| | Δpwin | Guard | PreviewFlag |"
+        )
+        lines.append("|---|---|---|---|---|---:|---:|---|---|")
+        for q in disagreements:
+            lines.append(
+                f"| `{q['case_id']}` | A{q['act']}F{q['floor']} | {q['scene']} | "
+                f"`{q['live_top_label']}` | `{q['cpu_top_label']}` | {q['max_abs_logit_diff']} | "
+                f"{q['abs_pwin_diff']} | {q['live_guard_active']} | {q['has_preview_flag']} |"
+            )
+    else:
+        lines.append("_Zero live-vs-CPU Top-1 disagreements._")
+    lines.append("")
+    return atlas, "\n".join(lines)
 
 
 def export_live_v0115_bundle(
@@ -1069,7 +1448,7 @@ def export_live_v0115_bundle(
         frame_sha = hashlib.sha256(frame_bytes).hexdigest()
         if meta.get("frame_sha256") and meta["frame_sha256"] != frame_sha:
             raise Invalid("recorded_frame_sha256_mismatch")
-        check_sanitized_v0115_frame_bytes(frame_bytes, scorer.schema)
+        checked = check_sanitized_v0115_frame_bytes(frame_bytes, scorer.schema)
 
         scored = scorer.score_frames([frame_bytes])[0]
         parsed = scored["frame"]
@@ -1086,6 +1465,7 @@ def export_live_v0115_bundle(
         snap = v0115_frame_to_snapshot(
             parsed, scorer.schema, scorer.vocab, case_id=cid, game_build="v0.115.0"
         )
+        row_to_label = {int(a["row"]): _action_label(a) for a in snap["actions"]}
         projected, row_to_key = project(snap)
         portable_pub = portable_case(projected)
 
@@ -1110,6 +1490,7 @@ def export_live_v0115_bundle(
             row_to_key=row_to_key,
             cpu_logits=scored["logits"],
             cpu_pwin=scored["pwin"],
+            row_to_label=row_to_label,
         )
         parity_rows.append(
             {
@@ -1120,6 +1501,12 @@ def export_live_v0115_bundle(
                 "floor": snap["floor"],
                 "scene": snap["scene"],
                 "frame_sha256": frame_sha,
+                "preview_rows": checked["preview_rows"],
+                "has_preview_flag": checked["has_preview_flag"],
+                "action_labels": [
+                    {"row": r, "key": row_to_key[r], "label": row_to_label[r]}
+                    for r in sorted(row_to_key)
+                ],
                 **parity,
             }
         )
@@ -1129,6 +1516,7 @@ def export_live_v0115_bundle(
                 frame_bytes=frame_bytes,
                 scorer=scorer,
                 llmadvisor_root=llmadvisor_root,
+                row_to_label=row_to_label,
             )
             probe_rows.append(
                 {
@@ -1137,6 +1525,7 @@ def export_live_v0115_bundle(
                     "act": snap["act"],
                     "floor": snap["floor"],
                     "row_to_key": {str(k): v for k, v in row_to_key.items()},
+                    "row_to_label": {str(k): v for k, v in row_to_label.items()},
                     **probe_res,
                 }
             )
@@ -1172,6 +1561,7 @@ def export_live_v0115_bundle(
         encoding="utf-8",
     )
 
+    atlas: dict[str, Any] | None = None
     if run_probes:
         probe_dir = out_root / "probes"
         probe_dir.mkdir(parents=True, exist_ok=True)
@@ -1179,6 +1569,18 @@ def export_live_v0115_bundle(
             json.dumps(probe_rows, ensure_ascii=False, indent=2, allow_nan=False) + "\n",
             encoding="utf-8",
         )
+        atlas, atlas_md = build_counterfactual_atlas(
+            parity_rows,
+            probe_rows,
+            experiment_id=experiment_id,
+            role=scorer.role,
+            checkpoint=scorer.checkpoint_path.name,
+        )
+        (probe_dir / "atlas.json").write_text(
+            json.dumps(atlas, ensure_ascii=False, indent=2, allow_nan=False) + "\n",
+            encoding="utf-8",
+        )
+        (probe_dir / "atlas.md").write_text(atlas_md, encoding="utf-8")
         md_lines = [
             f"# Live v0.115.0 Counterfactual Attribution ({experiment_id})",
             "",
@@ -1194,11 +1596,13 @@ def export_live_v0115_bundle(
                 md_lines.append(f"- Skipped: `{row.get('reason')}`\n")
                 continue
             md_lines.append(
-                f"- Base pwin: `{row['base_pwin']:.4f}` | Repeat max abs error: "
-                f"`{row['repeat_max_abs_error']}` | Variants: `{row['variant_count']}`"
+                f"- Base: `{row['base_top_label']}` vs `{row['base_second_label']}` "
+                f"(m={row['base_margin']}, bucket=`{row['base_margin_bucket']}`, "
+                f"pwin={row['base_pwin']:.4f}) | Repeat err: `{row['repeat_max_abs_error']}` | "
+                f"Variants: `{row['variant_count']}`"
             )
             for v in row["variants"][:8]:
-                flip_tag = " **[TOP1 FLIPPED]**" if v["top1_flipped"] else ""
+                flip_tag = f" **[FLIP → `{v['new_top_label']}`]**" if v["top1_flipped"] else ""
                 md_lines.append(
                     f"  - `{v['factor']}` {v['caption']}: Δgap={v['delta_gap_vs_second']} "
                     f"Δtop={v['delta_top_logit']} Δpwin={v['delta_pwin_pp']:+.2f}pp{flip_tag}"
@@ -1206,4 +1610,10 @@ def export_live_v0115_bundle(
             md_lines.append("")
         (probe_dir / "counterfactuals.md").write_text("\n".join(md_lines), encoding="utf-8")
 
-    return {"summary": summary, "manifest": manifest, "verified": verified, "probes": probe_rows}
+    return {
+        "summary": summary,
+        "manifest": manifest,
+        "verified": verified,
+        "probes": probe_rows,
+        "atlas": atlas,
+    }

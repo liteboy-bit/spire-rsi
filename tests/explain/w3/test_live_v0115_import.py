@@ -16,6 +16,7 @@ from spire_rsi.explain.live_v0115_import import (
     WEIGHTS_BY_ROLE,
     LocalV0115Scorer,
     _fnv1a32,
+    build_counterfactual_atlas,
     check_sanitized_v0115_frame_bytes,
     compare_live_vs_cpu,
     discover_live_captures,
@@ -34,6 +35,7 @@ class _FrameFlag(IntEnum):
     HAS_MAP = 1
     TEAM_VIEW = 2
     DECK_IN_COMBAT = 4
+    UPGRADE_PREVIEW = 64
 
 
 class _G(IntEnum):
@@ -81,6 +83,8 @@ class _CardCol(IntEnum):
     CARD_ID = 2
     UPGRADE_LEVEL = 3
     ENERGY_COST = 4
+    SEAT = 5
+    LINK_ROW = 6
 
 
 class _RelicCol(IntEnum):
@@ -107,6 +111,15 @@ class _MapNodeCol(IntEnum):
     ROW = 0
     COL = 1
     POINT_TYPE = 2
+    STATE = 3
+    RESOLVED_ROOM = 4
+
+
+class _MapNodeState(IntEnum):
+    NORMAL = 0
+    REACHABLE = 1
+    VISITED = 2
+    CURRENT = 3
 
 
 class _OptionCol(IntEnum):
@@ -150,6 +163,7 @@ class _Zone(IntEnum):
     HAND = 2
     CHOICE = 3
     OFFER = 4
+    PREVIEW = 9
 
 
 class _ItemZone(IntEnum):
@@ -175,6 +189,7 @@ _SCHEMA = SimpleNamespace(
     CreatureCol=_CreatureCol,
     CreatureKind=_CreatureKind,
     MapNodeCol=_MapNodeCol,
+    MapNodeState=_MapNodeState,
     OptionCol=_OptionCol,
     OptionKind=_OptionKind,
     RefCol=_RefCol,
@@ -211,6 +226,8 @@ def _pack_32_table_frame(
     flags: int = 0,
     in_combat: int = 0,
     card_zone_override: int | None = None,
+    extra_cards: list[list[int]] | None = None,
+    map_nodes_override: list[list[int]] | None = None,
 ) -> bytes:
     gvals = [0] * 64
     gvals[int(_G.KIND)] = 5  # CARD_REWARD
@@ -222,15 +239,15 @@ def _pack_32_table_frame(
 
     tables: list[tuple[int, list[list[int]]]] = [(1, []) for _ in range(32)]
     tables[int(_Table.SEATS)] = (8, [[0, 2, 55, 80, 115, 0, 3, 6]])
-    tables[int(_Table.CARDS)] = (
-        5,
-        [
-            [card_zone_override or int(_Zone.DECK), 5, 10, 0, 1],
-            [int(_Zone.DECK), 1, 11, 0, 1],
-            [int(_Zone.OFFER), 1, 12, 0, 2],
-            [int(_Zone.OFFER), 1, 13, 0, 1],
-        ],
-    )
+    base_cards = [
+        [card_zone_override or int(_Zone.DECK), 5, 10, 0, 1, 0, -1],
+        [int(_Zone.DECK), 1, 11, 0, 1, 0, -1],
+        [int(_Zone.OFFER), 1, 12, 0, 2, -1, -1],
+        [int(_Zone.OFFER), 1, 13, 0, 1, -1, -1],
+    ]
+    if extra_cards:
+        base_cards.extend(extra_cards)
+    tables[int(_Table.CARDS)] = (7, base_cards)
     tables[int(_Table.RELICS)] = (
         2,
         [
@@ -239,7 +256,15 @@ def _pack_32_table_frame(
         ],
     )
     tables[int(_Table.POTIONS)] = (2, [[int(_ItemZone.OWNED), 30]])
-    tables[int(_Table.MAP_NODES)] = (3, [[0, 1, 1], [1, 1, 1]])
+    tables[int(_Table.MAP_NODES)] = (
+        5,
+        map_nodes_override
+        if map_nodes_override is not None
+        else [
+            [0, 1, 1, int(_MapNodeState.VISITED), 2],
+            [1, 1, 1, int(_MapNodeState.REACHABLE), 0],
+        ],
+    )
     tables[int(_Table.MAP_EDGES)] = (2, [[0, 1]])
     tables[int(_Table.OPTIONS)] = (5, [[int(_OptionKind.CARD_REWARD_ALT), 1, -1, -1, -1]])
     tables[int(_Table.ACTIONS)] = (
@@ -428,3 +453,127 @@ def test_compare_live_vs_cpu_detects_top_flip() -> None:
     assert out["live_top_key"] == "ak_b"
     assert out["cpu_top_key"] == "ak_a"
     assert out["live_guard_active"] is True
+
+
+def test_frame_validator_preview_and_unvisited_room_guardrails() -> None:
+    valid_preview = _pack_32_table_frame(
+        flags=int(_FrameFlag.UPGRADE_PREVIEW),
+        # Upgrades offer card row 2 (id=12, up=0->1)
+        extra_cards=[[int(_Zone.PREVIEW), 1, 12, 1, 1, -1, 2]],
+    )
+    checked = check_sanitized_v0115_frame_bytes(valid_preview, _SCHEMA)
+    assert checked["preview_rows"] == 1
+    assert checked["has_preview_flag"] is True
+
+    # Mismatched card_id on preview must fail
+    bad_cid = _pack_32_table_frame(
+        extra_cards=[[int(_Zone.PREVIEW), 1, 13, 1, 1, -1, 2]],
+    )
+    with pytest.raises(Invalid, match="invalid_preview_row"):
+        check_sanitized_v0115_frame_bytes(bad_cid, _SCHEMA)
+
+    # Unlinked preview must fail
+    unlinked = _pack_32_table_frame(
+        extra_cards=[[int(_Zone.PREVIEW), 1, 12, 1, 1, -1, -1]],
+    )
+    with pytest.raises(Invalid, match="invalid_preview_row"):
+        check_sanitized_v0115_frame_bytes(unlinked, _SCHEMA)
+
+    # Unvisited map node with non-zero RESOLVED_ROOM must fail
+    leaked_room = _pack_32_table_frame(
+        map_nodes_override=[
+            [0, 1, 1, int(_MapNodeState.VISITED), 2],
+            [1, 1, 1, int(_MapNodeState.REACHABLE), 4],
+        ]
+    )
+    with pytest.raises(Invalid, match="unvisited_resolved_room"):
+        check_sanitized_v0115_frame_bytes(leaked_room, _SCHEMA)
+
+
+def test_build_counterfactual_atlas_separates_verified_flips_and_disagreements() -> None:
+    parity = [
+        {
+            "case_id": "c_agree",
+            "act": 1,
+            "floor": 6,
+            "scene": "CARD_REWARD",
+            "top_agrees": True,
+            "max_abs_logit_diff": 0.01,
+            "margin": 0.25,
+            "margin_bucket": "near_tie",
+            "cpu_top_label": "PICK:DARK_EMBRACE",
+            "cpu_second_label": "SKIP",
+            "cpu_pwin": 0.85,
+        },
+        {
+            "case_id": "c_drift",
+            "act": 1,
+            "floor": 7,
+            "scene": "REST",
+            "top_agrees": False,
+            "max_abs_logit_diff": 1.4,
+            "abs_pwin_diff": 0.03,
+            "margin": 0.6,
+            "margin_bucket": "medium",
+            "live_top_label": "OPT:HEAL",
+            "cpu_top_label": "OPT:SMITH",
+            "live_guard_active": False,
+            "has_preview_flag": False,
+        },
+    ]
+    probes = [
+        {
+            "case_id": "c_agree",
+            "status": "pass",
+            "act": 1,
+            "floor": 6,
+            "scene": "CARD_REWARD",
+            "base_top_label": "PICK:DARK_EMBRACE",
+            "base_second_label": "SKIP",
+            "base_margin": 0.25,
+            "base_pwin": 0.85,
+            "variants": [
+                {
+                    "factor": "deck",
+                    "caption": "移除《添柴》",
+                    "delta_gap_vs_second": -3.2,
+                    "delta_top_logit": -2.8,
+                    "delta_pwin_pp": -4.5,
+                    "top1_flipped": True,
+                    "new_top_label": "SKIP",
+                }
+            ],
+        },
+        {
+            "case_id": "c_drift",
+            "status": "pass",
+            "act": 1,
+            "floor": 7,
+            "scene": "REST",
+            "base_top_label": "OPT:SMITH",
+            "base_second_label": "OPT:HEAL",
+            "base_margin": 0.6,
+            "base_pwin": 0.72,
+            "variants": [
+                {
+                    "factor": "hp",
+                    "caption": "生命 50→40",
+                    "delta_gap_vs_second": -2.1,
+                    "delta_top_logit": -1.5,
+                    "delta_pwin_pp": -5.0,
+                    "top1_flipped": True,
+                    "new_top_label": "OPT:HEAL",
+                }
+            ],
+        },
+    ]
+    atlas, md = build_counterfactual_atlas(
+        parity, probes, experiment_id="unit_atlas", role="IRONCLAD", checkpoint="demo.pt"
+    )
+    assert atlas["verified_flip_count"] == 1
+    assert atlas["quarantined_disagreed_flip_count"] == 1
+    assert atlas["verified_flips"][0]["case_id"] == "c_agree"
+    assert atlas["close_screen_count"] == 1
+    assert len(atlas["disagreements"]) == 1
+    assert "Verified Natural-Run Top-1 Flips (1)" in md
+    assert "Quarantined Live-vs-CPU Disagreements (1)" in md

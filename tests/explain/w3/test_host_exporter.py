@@ -13,6 +13,7 @@ from spire_rsi.explain.host_exporter import (
     BundleWriter,
     build_teacher_record,
     export_episode_loop,
+    export_from_host,
     frame_to_snapshot,
     validate_export_seeds,
 )
@@ -334,3 +335,56 @@ def test_export_with_frames_and_prob_only_fallback(tmp_path) -> None:
     )
     assert rec["score_type"] == "unavailable"
     assert rec["scores"] is None
+
+
+def test_export_episode_loop_quarantines_teacher_execution_mismatch(tmp_path) -> None:
+    out = tmp_path / "bundle_mismatch"
+    writer = BundleWriter(
+        out,
+        experiment_id="host_v0114_mismatch",
+        table_count=16,
+        guard="on",
+        resource_digests={"checkpoint": WEIGHT_DIGEST},
+    )
+
+    class _MisorderedEngine:
+        def infer(self, *, req_id, game, frame_bytes, prev_action, peek):
+            # First allowed action is row 1 (prob=0.10); max-prob action is row 0 (prob=0.80).
+            return {
+                "ok": True,
+                "actions": [
+                    {"row": 1, "prob": 0.10, "logit": -1.0, "banned": False},
+                    {"row": 0, "prob": 0.80, "logit": 2.5, "banned": False},
+                    {"row": 2, "prob": 0.10, "logit": -1.2, "banned": False},
+                ],
+            }
+
+    host = _FakeHost([_make_card_reward_frame(), _make_terminal_frame()])
+    ep = export_episode_loop(
+        host=host,
+        engine=_MisorderedEngine(),
+        schema=_SCHEMA,
+        vocab=_Vocab(),
+        writer=writer,
+        seed=4002,
+        character_id=2,
+        ascension=10,
+        reset_flags=FLAGS,
+        episode_index=1,
+        first_card_reward_only=True,
+        include_frames=False,
+    )
+    assert host.stepped == [0]
+    assert ep["captured_count"] == 0
+    assert ep["skipped"].get("teacher_execution_mismatch") == 1
+
+
+def test_export_from_host_rejects_unverified_raw_frames_without_opt_in(tmp_path) -> None:
+    dummy_paths = SimpleNamespace()
+    with pytest.raises(ValueError, match="allow_unverified_raw_frames"):
+        export_from_host(
+            dummy_paths,  # type: ignore[arg-type]
+            seeds=[4000],
+            output_dir=tmp_path / "raw_bundle",
+            include_frames=True,
+        )
