@@ -48,6 +48,7 @@
 
 ### 进度跟踪机制初始化
 - 状态：已完成
-- 实施：建立 [TASKS.md](TASKS.md) 任务清单和本文件；设定每 30 分钟检查、每日 23:30 汇总。
-- 证据：`docs/TASKS.md`、`docs/PROGRESS.md`。
+- 实施：建立 [TASKS.md](TASKS.md) 任务清单和本文件；设置每 30 分钟进度检查（`schedule-15a742e9-740b-4872-82af-f069acb3506b`，首跑 2026-12-26 16:25 +08:00）与每日 23:30 汇总（`schedule-6f2eb05b-ba47-47b6-9ac3-1bb0be6f5f94`）。
+- 验证：`schedule_list` 显示两条任务均为 `state=scheduled`。
+- 证据：`docs/TASKS.md`、`docs/PROGRESS.md`、`schedule_list` 输出。
 - 下一步：按定时任务持续追加实施记录，并在每次状态变化后更新任务清单。
