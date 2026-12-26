@@ -69,6 +69,7 @@ The offline T4 audit is available independently of Host, model weights and API k
 $env:PYTHONPATH = "src"
 python -m spire_rsi.explain audit
 python -m spire_rsi.cli explain audit --json
+python -m spire_rsi.cli explain smoke --output-dir artifacts/explain/example-offline
 ```
 
 T4 is a manually constructed development fixture, not an observed model result.

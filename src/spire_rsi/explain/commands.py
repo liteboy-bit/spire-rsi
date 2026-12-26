@@ -48,6 +48,14 @@ def _parser():
     audit.add_argument("--case", type=Path)
     audit.add_argument("--teacher", type=Path)
     audit.add_argument("--json", action="store_true")
+    smoke = subs.add_parser("smoke", help="EX-S offline request/reply fixture workflow")
+    smoke.add_argument("--output-dir", type=Path, required=True)
+    answer = subs.add_parser("answer", help="compose a request only; no provider invocation")
+    answer.add_argument("--case", type=Path, required=True)
+    answer.add_argument("--context", type=Path, required=True)
+    answer.add_argument(
+        "--mode", choices=["quick", "compare", "alternative", "streamer", "blind"], required=True
+    )
     return parser
 
 
@@ -71,6 +79,23 @@ def main(argv: list[str] | None = None) -> int:
                 print("人工 T4 夹具，非实测教师结果。" if not args.case else "输入记录审计。")
                 print(result["text"])
             return 0 if result["status"] == "pass" else 1
+        if args.command == "smoke":
+            from .smoke import demo_cases, run
+
+            output = args.output_dir
+            if output.exists() and (not output.is_dir() or any(output.iterdir())):
+                parser.error("--output-dir must be new or empty; never overwrite a run")
+            result = run(demo_cases(), output)
+            _print(result)
+            gate_fail = any(
+                check["deterministic_gate"] == "fail" for check in result["l1"]
+            )
+            return 0 if result["flow_status"] == "pass" and not gate_fail else 1
+        if args.command == "answer":
+            from .questions import compose
+
+            _print(compose(_read(args.case), args.mode, _read(args.context)))
+            return 0
     except (OSError, ValueError) as exc:
         print(str(exc), file=sys.stderr)
         return 2

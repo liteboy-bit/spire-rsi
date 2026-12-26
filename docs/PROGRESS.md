@@ -149,3 +149,10 @@
 - T4 是人工开发题：首选跳过，A 比 B 高 1.5，但两张均输给跳过；人工预测 A 的 regret 1.2，margin 1.2。换序、C 仍首选、目标/禁选/强制/近并列、81 个动作、遮蔽真实语义键与锁前拒绝一并验收。未把结果当胜率或真实教师实测。
 - 复现：`$env:PYTHONPATH='src;artifacts/explain/_devtools'; python -m spire_rsi.explain audit`、`python -m spire_rsi.cli explain audit`；`python -m pytest -q -o addopts= -p no:cacheprovider tests/explain/w1/test_public.py tests/explain/w2/test_blind_eval.py tests/explain/w5/test_audit.py tests/explain/integration`。入口仅在 explain 时加载；主线 CLI JSON 默认与 legacy-text 保持，完整回归通过。
 - 完整人工 T4 中文、公开题、独立受限标签映射、封存预测、评分 JSON、全部实际命令与测试输出：`artifacts/explain/20261226-batch-a/`（Git 忽略）。A 离线流程 pass；实际独立预测、教师/实局、EX-S 生成质量未验。继续批次 B 与 C/D/E，不等待缺失真实材料。
+
+### 2026-12-26 16:56 +08:00 | EX 批次 B：早期两问对照与条件知识
+
+- W6 EX-S 的实际离线替身为三个开发题 × EX0/EX2-manual × 两问 = 12/12；统一入口 `python -m spire_rsi.cli explain smoke --output-dir artifacts/explain/20261226-batch-b-registered` 已执行。全部六组确定性门 pass，语义核实 unknown；12 模拟请求、模拟 1560 token、真实请求 0、费用 0 元，价格未测。T1 部分截图字段及原排序由 CASES 描述，T2 历史合成帧真实权重首选，T3 人工锚点；非三个独立真实局面。
+- 第一轮 `artifacts/explain/w6-exs-fixture-20261226/` 保存完整输入、答复和失败；发现 T1 EX2 两答误提不可选跳过，新 L1 拒绝。修订独立目录 `artifacts/explain/w6-exs-fixture-r2-20261226/` 复跑 12/12，逐题分析见 `reports/audit.md`。T1 条件 3 费连打漏 22 基础伤害/剩 0 费与痛击反例，T2/T3 具体同屏费用和干预分差缺失，追问主正文高度模板化。两组差异不证明真实模型更好。
+- W5 条件知识通过 24 项（上限、整条剔除、同源排除、版本与反例），EX0 不加载知识；EX2 每次最多四条、800 输入 token（实际以 UTF-8 代理上界核对，非 provider token）。W6 14 项、主代理入口 1 项，总 B 39 passed / 0 failed，Ruff clean；独立暂存树导出全量回归 168 passed / 0 failed。模型请求不自动联网；固定替身被明确标记。
+- 原文：`artifacts/explain/20261226-batch-b-registered/reports/transcript.md`，`reports/answers.jsonl`，`restricted/requests.jsonl`；另有 `metrics/l1.json`、`metrics/summary.json` 和本批实际测试日志。首次错例与修订原文均不入 Git。真实 EX-S 需经授权冻结模型服务/预算及带真实首选的公开题；继续其余可离线工作。
