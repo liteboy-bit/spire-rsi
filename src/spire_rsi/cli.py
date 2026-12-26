@@ -86,12 +86,18 @@ def _build_parser() -> argparse.ArgumentParser:
         help="LLM reply contract (default: strict JSON action schema)",
     )
     llm_eval.add_argument("--output", type=Path, default=None)
+    subparsers.add_parser("explain", help="isolated decision-explanation research")
     return parser
 
 
 def main(argv: list[str] | None = None) -> int:
+    arguments = sys.argv[1:] if argv is None else argv
+    if arguments[:1] == ["explain"]:
+        from .explain.commands import main as explain_main
+
+        return explain_main(arguments[1:])
     parser = _build_parser()
-    args = parser.parse_args(argv)
+    args = parser.parse_args(arguments)
 
     if args.version:
         print(__version__)

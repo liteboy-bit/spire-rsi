@@ -141,3 +141,11 @@
 - 验证：`$env:PYTHONPATH='src'; python -m pytest -q`，46 passed；`JSON_REPAIR_PROMPT.format(last=7)` 输出合法示例和 `0 through 7`。
 - 重启：16:44 启动 job `pwsh-93198f08f13b4576`（4 worker，复用 `artifacts/llm-eval/m1-03-meta-val-json/`；成功的种子会跳过，错误/缺失种子重跑）；运行器会重建 `aggregate.json`。
 - 下一步：等待 30 局完成并记录汇总指标；随后自动开始 M1-04。
+
+### 2026-12-26 16:52 +08:00 | EX 批次 A：公开题、全候选审计与盲测隔离
+
+- 仓库开工基线 d7696f9；fetch 后远端新增 6feb946、8d7100d、7441a0b、d11de87（zouwei，M0/M1 与 JSON 修复等）。只保存主代理 CLI 改动，安全 fast-forward 到 d11de87，再恢复 EX 注册。合作者主实验协议、提示词、新 split/统计文件与进度原样保留；未读取封存测试种子。
+- W1（EX-01）19 项；W2（EX-02/06/14 流程）43 项；W5（EX-03）18 项；主代理跨模块 3 项，共 83 项离线通过、0 失败。初次 Ruff 有 W2 三行长度问题，已修复，全目标 Ruff 0.17.8 clean；远端快进后 A + 最新主线 129 passed / 0 failed（主线 46）。Python 3.12.7，pytest 7.4.4；本机未装 uv，按现有 Python + Git 忽略的 Ruff 工具执行。无真实模型或 Host 启动、0 付费。
+- T4 是人工开发题：首选跳过，A 比 B 高 1.5，但两张均输给跳过；人工预测 A 的 regret 1.2，margin 1.2。换序、C 仍首选、目标/禁选/强制/近并列、81 个动作、遮蔽真实语义键与锁前拒绝一并验收。未把结果当胜率或真实教师实测。
+- 复现：`$env:PYTHONPATH='src;artifacts/explain/_devtools'; python -m spire_rsi.explain audit`、`python -m spire_rsi.cli explain audit`；`python -m pytest -q -o addopts= -p no:cacheprovider tests/explain/w1/test_public.py tests/explain/w2/test_blind_eval.py tests/explain/w5/test_audit.py tests/explain/integration`。入口仅在 explain 时加载；主线 CLI JSON 默认与 legacy-text 保持，完整回归通过。
+- 完整人工 T4 中文、公开题、独立受限标签映射、封存预测、评分 JSON、全部实际命令与测试输出：`artifacts/explain/20261226-batch-a/`（Git 忽略）。A 离线流程 pass；实际独立预测、教师/实局、EX-S 生成质量未验。继续批次 B 与 C/D/E，不等待缺失真实材料。
