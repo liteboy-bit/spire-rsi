@@ -425,3 +425,8 @@
 - 接入：`run_llm_episode` 记录 `policy.observation_mode`；`eval_llm_val.py --observation-mode full_public_cards` 使用独立目录 `artifacts/llm-eval/m1-08-b2-meta-val-json`，聚合写入 `observation_mode`，并拒绝覆盖其他模式摘要；B2 禁止与 notes 同用。
 - 验证：`ruff check` 退出码 0；目标测试 `7 passed`；全量 `pytest --disable-warnings` → `602 passed`，退出码 0；CLI help 退出码 0。真实 SpireHost reset 并推进到战斗帧（seed=11、step=3）：B2 输出 `DECK (10 cards)`（抽牌 5 + 手牌 5）、`DRAW PILE (5 cards)` 与 seat 的 draw 计数一致；B 默认无 `DRAW PILE`；B2 输出不含位次字段。
 - 状态：实现和验证完成；未启动 30 局。下一操作是在独立目录运行 `meta-val` 30 个配对种子，然后与 B 做逐种子楼层差和失败切片。
+
+### 2026-12-27 03:08 +08:00 | M1-08 B2 30 局启动
+- 启动命令：`with_dsh_gateway.ps1 python scripts/eval_llm_val.py --config configs/dsh-volcano-gateway.yaml --split meta-val --character IRONCLAD --observation-mode full_public_cards --workers 4 --output-dir artifacts/llm-eval/m1-08-b2-meta-val-json`，后台 job `pwsh-dd158afa08714ff8`，日志 `artifacts/llm-eval/m1-08-b2-meta-val-json.log`。
+- 启动确认：job output 显示 seed 2000、2001、2002、2003 已 `start`，状态 running；尚无终态。独立输出目录运行前不存在，未覆盖 B/C。
+- 下一步：等待该单一长任务完成，核验 30 份摘要、聚合、错误与 token，并将 B2 与 B 做逐种子配对差及失败切片；完成前不标记 M1-08 通过，也不启动第二个模型批次。
