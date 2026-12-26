@@ -13,11 +13,10 @@ The repository tracks the research plan, environment setup, experiment protocol,
 
 ## Current status
 
-- Paper/plan: v0.2, M0 environment preparation.
-- Code: LLM client, config loader, doctor, and research interfaces are in place.
-- Environment: Python 3.12 ready; DSH Volcano gateway `deepseek-v4.1-flash` smoke-tested; SpireNet v2.2 source and vocab/catalog verified.
-- Pending: six v2.2 `.pt` checkpoints and STS2 v0.114.0 game files for the public `SpireHost` path. The private `fast_native_runtime.dll` is optional, not required by public `SpireNet`.
-- Main experiment: not started yet.
+- Paper/plan: v0.3. M0's real baseline loop works; the frozen-LLM public-frame loop (`llm-eval`) is implemented and smoke-tested for 10 decisions. The full LLM episode, batch wrapper, and throughput accounting remain.
+- Environment: Python 3.12; DSH Volcano gateway `deepseek-v4.1-flash` (`xhigh`) smoke-tested; STS2 v0.114.0 game files prepared; Calc5/Calc6 SpireHost built; six SpireNet v2.2 checkpoints verified.
+- Baseline: all six characters completed a Standard solo Ascension 10 game at seed 11 and won (`spirenet-eval`, CPU, zero inference errors). This is a local smoke baseline, not the official 6,000-game score.
+- Main experiment: not started yet. `fast_native_runtime.dll` remains optional.
 
 ## Quick start
 
@@ -36,11 +35,28 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\with_dsh_gateway.p
   python -m spire_rsi.cli llm-smoke --config .\configs\dsh-volcano-gateway.yaml
 ```
 
+Frozen-LLM episode through the public SpireHost frame (10-decision smoke took ~87 s wall with `xhigh`, including one truncated-reply retry):
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\with_dsh_gateway.ps1 `
+  python -m spire_rsi.cli llm-eval --config .\configs\dsh-volcano-gateway.yaml `
+  --character IRONCLAD --seed 11 --max-decisions 10
+```
+
 Artifact check (vocab hashes, six `.pt` hashes, runtime DLL presence):
 
 ```powershell
 python .\scripts\check_artifacts.py
 ```
+
+SpireNet v2.2 baseline through the real SpireHost (single-process CPU episode takes roughly 1.5–3 minutes; six parallel processes take about 4–5 minutes each):
+
+```powershell
+$env:PYTHONPATH = "src"
+python -m spire_rsi.cli spirenet-eval --characters IRONCLAD --seeds 11 --ascension 10 --max-decisions 1000
+```
+
+Omit `--characters` to run all six roles. Paths are auto-detected from `runtime/` and `vendor/` when config values are null; details are in [docs/ENVIRONMENT.md](docs/ENVIRONMENT.md).
 
 ## Expected local layout
 
@@ -65,6 +81,8 @@ The fast headless experiments need version-matched Spire artifacts. Put large bi
 | `SPIRE_TRAIN_DIR` | Path to the training code / environment wrapper (`vendor/spirenet/py`) |
 | `SPIRE_CHECKPOINT` | Path to one SpireNet v2.2 checkpoint |
 | `SPIRE_MODELS_DIR` | Directory with the six SpireNet v2.2 role checkpoints |
+| `SPIRE_HOST_DIST` | Path to a version-matched `SpireHost` dist directory |
+| `SPIRE_GAME_DIR` | Path to the prepared STS2 v0.114.0 game directory |
 | `SPIRE_LLM_BASE_URL` | OpenAI-compatible LLM endpoint |
 | `SPIRE_LLM_MODEL` | Model id |
 | `SPIRE_LLM_REASONING_EFFORT` | Reasoning effort, e.g. `xhigh` |
@@ -82,6 +100,7 @@ src/spire_rsi/           Python package
   doctor.py              readiness checks
   interfaces.py          env/harness/eval protocols
   envs/                  adapters (native + mock)
+  baselines/             SpireNet v2.2 baseline evaluator
   harness/               harness artifact schema
 tests/                   unit tests that run without the native runtime
 ```

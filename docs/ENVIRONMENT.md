@@ -1,6 +1,6 @@
 # 环境准备记录
 
-日期：2026-12-26。记录本机当前可用内容、待补内容和 M0 的启动顺序。
+日期：2026-12-26。记录本机当前可用内容、产物位置与 M0 验证结果。
 
 ## 本机检查结果
 
@@ -20,18 +20,17 @@
 | `fast_native_runtime.dll` | 未发现；公开源码/发布包不含 |
 | SpireNet v2.2 训练代码 | 已获取：`vendor/spirenet/py/spire/train.py` |
 | SpireNet v2.2 `vocab` / `catalog` | 已获取并校验：`runtime/vocab/spirenet-v2.2/` |
-| SpireNet v2.2 checkpoint | 未找到；六个 `.pt` 待提供 |
-| STS2 v0.114.0 游戏文件 | 未发现；公开 `SpireHost` 路径需要 |
+| SpireNet v2.2 checkpoint | 已获取并校验：六个 `.pt` 在 `runtime/models/spirenet-v2.2/` |
+| STS2 v0.114.0 游戏文件 | 已准备：`vendor/spirenet/host/game/` |
+| 匹配 v2.2 的推理服务 | 已获取：`vendor/spire-advisor-server/`（SpireAdvisor v1.7.4 `server/`） |
+| Calc5/Calc6 SpireHost | 已构建：`vendor/spirenet/host/dist/20261226-145511-rsi-v22-calc6b/` |
 | LLM | 火山网关 `deepseek-v4.1-flash`，已配置并烟测通过 |
 
 ## 结论
 
-Python 层、LLM 协议层和 v2.2 词表已经可以运行；M0 的完整实验闭环仍等待两类外部输入：
+M0 的端到端闭环已跑通：公开 C# `SpireHost`（已补 Calc5/Calc6 观测编码）、SpireAdvisor v1.7.4 匹配推理包、六个 SpireNet v2.2 checkpoint 可以在本机 CPU 上完成真实对局。2026-12-26 用 seed 11、Ascension 10 对六个角色各跑一局，六局全部 `WIN`（详见下文“M0 验证结果”）。
 
-1. 六个 SpireNet v2.2 `.pt` checkpoint；
-2. STS2 v0.114.0 游戏文件（走公开 C# `SpireHost`）；`fast_native_runtime.dll` 只是可选的私有加速路径，公开仓库不含它，也不需要等它。
-
-`spire.train` 训练/环境包装代码与 `vocab` / `catalog` 已经取得，不需要额外提供。
+`spire.train` 训练/环境包装代码与 `vocab` / `catalog` 已经取得；`fast_native_runtime.dll` 仍是可选私有加速路径，不是 M0 必需，也不阻塞后续 LLM + RSI 实验。
 
 公开 `SpireHost` 路径需要 .NET 9 SDK、Python 3.10+ 和游戏文件；它不需要 Rust 工具链，也不需要 `fast_native_runtime.dll`。只有确认拿到私有 `fast_native_runtime.dll` 时，才需要额外验证 ABI v2 路径。`spire.train` 的训练/评测命令默认就是通过 `SpireHost.exe --serve` 启动游戏宿主。
 
@@ -95,14 +94,14 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\with_dsh_gateway.p
 
 v2.2 观测与训练元数据：`Calc6r4`，`reset_flags=134216475`，ABI v2，`1207` 专精控制模块，`SpireAdvisor v1.7.2+`（推荐 v1.7.4）。
 
-### 待提供
+### 产物状态与可选输入
 
-#### 1. 六个 `.pt` checkpoint
+#### 1. 六个 `.pt` checkpoint（已就绪）
 
-放到 `runtime/models/spirenet-v2.2/`，或设置 `SPIRE_MODELS_DIR` 指向它们所在目录；单个文件也可用 `SPIRE_CHECKPOINT`。
+已放在 `runtime/models/spirenet-v2.2/`；也可用 `SPIRE_MODELS_DIR` 指向它们所在目录，单个文件用 `SPIRE_CHECKPOINT`。`doctor` 会报告 `spire:checkpoints ok (6 checkpoint(s))`。
 
-- 如果游戏 PC 上已经用 SpireAdvisor 跑过 SpireNet v2.2，直接复制 `%LOCALAPPDATA%\SpireAdvisor\models\` 下的六个 `.pt`。
-- 否则从 <https://github.com/YuuLuo/spirenet/releases/tag/v2.2> 下载整包 `STS2-v0.114.0-A10-six-roles-1207ctrl-20261203.zip`（520,072,036 bytes），解压后取六个 `.pt`。
+- 如果游戏 PC 上已经用 SpireAdvisor 跑过 SpireNet v2.2，对应 `%LOCALAPPDATA%\SpireAdvisor\models\` 下的六个 `.pt`。
+- 来源：<https://github.com/YuuLuo/spirenet/releases/tag/v2.2> 的 `STS2-v0.114.0-A10-six-roles-1207ctrl-20261203.zip`（520,072,036 bytes），解压后取六个 `.pt`。
 
 文件名与 SHA-256：
 
@@ -123,7 +122,9 @@ db5b4ef330d0ef63f8ec53ec2eb7ad482ee8f5698b85a9b84c4bf5827fd02b6b  NECROBINDER-s5
 - 原始目录常见位置是 `...\dist\v0.114.0-rc11b-calc6r4\windows\`；具体以原机器为准。
 - 没有它就直接走下面的公开 C# `SpireHost`，不需要再找这个 DLL。
 
-#### 3. STS2 v0.114.0 游戏文件（公开 `SpireHost` 路径需要）
+#### 3. STS2 v0.114.0 游戏文件（已就绪）
+
+本机已从手机端 v0.114.0 payload 提取到 `artifacts/incoming/sts2-v0.114.0`，并用 `prepare_game_dir.py` 准备到 `vendor/spirenet/host/game/`。该目录包含 `SlayTheSpire2.pck`（2,156,859,618 bytes）、`release_info.json`、206 个 `data_sts2_windows_x86_64/` 文件和已校验的 `sts2.dll`。
 
 如果手机上已经用 `Sts2MobileLauncher` 导入过 PC 版游戏，直接把它使用的 `SlayTheSpire2.zip`（或解压后的整个 PC 游戏目录）复制到本机 `work\spire-rsi\artifacts\incoming\` 即可；不需要单独找 `sts2.dll`，我们从整包里取。若在 Steam PC 上安装，也可以直接复制安装目录或在本机安装。
 
@@ -149,6 +150,55 @@ host\dist\<stamp>-mybuild\SpireHost.exe --verify-dist
 
 公开 `SpireHost` 是默认研究路径，不需要 `fast_native_runtime`：接口是 `py/spire/host.py` 的 `RealHostSpec` / `HostConfig`，需要显式提供 host command、vocab 和 catalog 路径。速度和批处理能力要单独在 M0 测。
 
+## 匹配 v2.2 的推理与 SpireHost
+
+公开 SpireNet 源码的 `SpireHost.Obs` 早于 v2.2 权重，缺少 `Calc5`/`Calc6` 观测。本次采用 SpireAdvisor v1.7.4 发布包中与权重匹配的实现：
+
+- 推理包：`vendor/spire-advisor-server/`，来自 SpireAdvisor v1.7.4 release 的 `server/`；包含 `infer.py`、`advisor_server.py`、`protocol.py`、`ux_guard.py` 以及更新后的 `spire/` 模块。
+- 宿主驱动：`spire/host.py`、`spire/pipes.py`、`spire/sysutil.py` 从 SpireNet 补入；注意更新后的 `spire/proto.py` 中 `is_obs` / `is_terminal` / `is_error` 是 `@property`，不要按方法调用。
+- 观测编码：从 SpireAdvisor v1.7.4 `mod/HostSrc/SpireHost.Obs/` 移植了 10 个文件，包括 `ObsEncoder.Calc5.cs`、`ObsEncoder.Calc6.cs`、`SchemaV1.cs` 等；备份在 `backup/spirenet-host-obs-pre-calc5/`。
+- 宿主协议：`Protocol/ProtocolServer.cs` 的 `definedFlags` 增加了 `ResetFlag.Calc5Truth` / `Calc6Truth`（bit 25/26），因此接受 v2.2 的 `reset_flags=134216475`。
+- 可复现的 dist：`vendor/spirenet/host/dist/20261226-145511-rsi-v22-calc6b/`，构建结果为 0 warning / 0 error。
+
+运行基线（默认会自动发现上述路径）：
+
+```powershell
+cd work\spire-rsi
+$env:PYTHONPATH = "src"
+python -m spire_rsi.cli spirenet-eval --characters IRONCLAD --seeds 11 --ascension 10 --max-decisions 1000
+```
+
+完整六角色：
+
+```powershell
+python -m spire_rsi.cli spirenet-eval --seeds 11 --ascension 10
+```
+
+基线模块在 `src/spire_rsi/baselines/spirenet.py`；CLI 每次只加载一个角色的 checkpoint，将其复用于该角色的全部 seed。`spirenet-eval` 只用于 SpireNet 对照臂，不应把它的动作概率输入 LLM 主实验臂。
+
+## M0 验证结果
+
+2026-12-26 使用匹配 v2.2 的宿主和推理包，在 CPU 上以 seed 11、Ascension 10 运行六个角色，均完成整局：
+
+| 角色 | checkpoint 版本 | 决策数 | 结果 |
+|---|---:|---:|---|
+| IRONCLAD | 97070 | 718 | WIN |
+| SILENT | 244774 | 910 | WIN |
+| REGENT | 64618 | 844 | WIN |
+| NECROBINDER | 107696 | 813 | WIN |
+| DEFECT | 104813 | 807 | WIN |
+| FOOL | 255133 | 830 | WIN |
+
+六局 `inference_errors=0`；单进程 CPU 单局约 1.5–3 分钟，六进程并行复核时每局约 232–271 秒（并行会争用 CPU）。这验证了“准备后的 v0.114.0 游戏 → Calc5/Calc6 SpireHost → v2.2 checkpoint → 合法动作 → 终局”的链路。六个角色的 CLI 复核结果在 `artifacts/baseline/`，合并结果在 `artifacts/baseline/seed11-asc10-all.json`（6/6 WIN，0 error，0 truncated，平均 820.3 决策）；早期单局烟测在 `artifacts/host-smoke/policy-*-seed-11.json`。
+
+### LLM 公开帧控制链路（2026-12-26）
+
+实现位于 `src/spire_rsi/llm/spire_obs.py`（公开表/合法动作文本化）与 `spire_episode.py`（冻结 LLM 选动作、host step、调用与 token 统计），CLI 为 `llm-eval`。模型只看到公开状态、手牌/敌人/意图/选项/奖励与合法动作索引，不读取 SpireNet 策略输出或隐藏抽牌信息。
+
+10 决策烟测（IRONCLAD, seed 11, A10, `deepseek-v4.1-flash`, `xhigh`, `max_tokens=4096`）：共 11 次 LLM 请求（1 次超长输出被截断后重试）、0 fallback、0 推理错误；端到端 wall **87.046 秒**，其中 LLM 请求累计 **85.307 秒**，平均 **8.7 秒/决策**（含一次超长失败重试），总 token **15,859**。此前 `max_tokens=2048` 的 5 决策烟测因 `reasoning` 占满预算产生 2 次空回复、1 次 fallback，因此将本地网关配置提升为 `max_tokens=8192`。完整 Ironclad 单局（seed 11 / A10）正在后台运行，产物前缀 `artifacts/llm-eval/ironclad-seed11-full`；整局结束后应补充实际决策数、结果与单局成本。
+
+对照：SpireNet v2.2 为 232–271 秒/局（六进程并行）或约 87 秒（单进程 718 决策）；LLM 单次决策约秒级，单局预计显著慢于专用 RL 策略。
+
 ## 环境变量
 
 ```powershell
@@ -158,6 +208,8 @@ $env:SPIRE_ADVISOR_SERVER = "C:\path\to\spire-advisor\server"
 $env:SPIRE_TRAIN_DIR = "C:\path\to\spirenet\py"
 $env:SPIRE_MODELS_DIR = "C:\path\to\spirenet-v2.2-models"
 $env:SPIRE_CHECKPOINT = "C:\path\to\spirenet-v2.2\IRONCLAD-s49r4-h18-v97070-ema.pt"
+$env:SPIRE_HOST_DIST = "C:\path\to\spirenet\host\dist\<stamp>-rsi-v22-calc6b"
+$env:SPIRE_GAME_DIR = "C:\path\to\spirenet\host\game"
 $env:SPIRE_LLM_BASE_URL = "https://st8tp3ajl0df3n8b8l8qu.apigateway-cn-beijing.volceapi.com/v1"
 $env:SPIRE_LLM_MODEL = "deepseek-v4.1-flash"
 $env:SPIRE_LLM_REASONING_EFFORT = "xhigh"
@@ -165,21 +217,29 @@ $env:SPIRE_LLM_REASONING_EFFORT = "xhigh"
 
 这些路径均不应提交到 git。`configs/default.yaml` 保留了同样的字段，便于本地 YAML 覆盖。
 
-## M0 启动顺序
+## M0 进度与剩余项
 
-1. 放入六个 `.pt`，运行 `doctor --strict` 检查已配置路径；`fast_native_runtime.dll` 未配置不算 M0 阻塞。
-2. 按 `vendor/spirenet/host/README.md` 用 STS2 v0.114.0 构建公开 `SpireHost`，并用 `--verify-dist`。
-3. 若要额外使用私有 `fast_native_runtime.dll`，再确认 ABI 版本为 2、`reset_flags` 为 `134216475`。
-4. 指向 `spire-advisor/server`（或 `vendor/spirenet/py`），验证 `spire.proto` 能解析 reset/step 帧。
-5. 提供并加载一个 `ResetCmd`，用 `NativeBatchEnv.reset_many`（或 `HostProcess`）做 batch reset 烟测。
-6. 配置 LLM endpoint（已完成），跑通“读公开帧 → 选合法动作 → step”单局。
-7. 把单局日志落盘，建立 M0 的吞吐与耗时基线。
-8. 在 `meta-train`/`meta-val`/`test` 划分好后，才进入 C/D/E 组的 RSI 对比。
+已完成：
+
+1. 六个 v2.2 `.pt` 已放入 `runtime/models/spirenet-v2.2/`；`doctor` 显示 `spire:checkpoints ok`。
+2. 已准备 STS2 v0.114.0 游戏目录并构建 Calc5/Calc6 SpireHost，dist 通过 `--verify-dist`。
+3. 已接入匹配 v1.7.4 推理包，完成 reset/step 帧解析。
+4. 已用真实 SpireHost 对六个角色各跑完一局（seed 11, Ascension 10，全部 WIN）。
+5. 已将基线评测封装为 `spirenet-eval` 并落盘结果。
+6. 火山网关 LLM 已完成 `llm-smoke`（`deepseek-v4.1-flash`, `reasoning_effort=xhigh`）。
+7. 已实现 `llm-eval`：公开帧 → 文本 → 冻结 LLM 选合法动作 → host step；10 决策烟测通过（11 次请求、0 fallback、87.046 秒、15,859 tokens），完整单局正在运行。
+
+剩余：
+
+8. 完成 LLM 整局结果、决策数与 token/时间成本统计；补批量 reset/step 环境吞吐与内存基准。
+9. 在 `meta-train`/`meta-val`/`test` 划分好后，建立 C/D/E 组的 RSI 对比；主实验臂不得使用 SpireNet 动作概率。
+10. 如需吞吐优化，再评估私有 `fast_native_runtime.dll` 或并行 host 进程；当前 C# SpireHost + CPU 已足够做小规模 M0/M1。
 
 ## 已知约束
 
 - `fast_native_runtime` 与模型必须版本匹配：v2.2 / `rc11b-calc6r4`、Calc6r4、`reset_flags=134216475`。不要使用 Calc6r6 / `268434203` 的运行时或旧词表。
 - 主研究臂只读取公开帧；`HDRAW`、隐藏抽牌顺序和 PPO 动作标签只出现在单独报告的 F 组。
-- 本机当前没有 GPU；CPU PyTorch 可以跑通小规模烟测，完整 SpireNet 评估与 LLM 本地推理需要另行准备算力或远程 endpoint。
+- 本机没有 GPU；CPU PyTorch 已可跑通六个 v2.2 基线整局，单进程单局约 1.5–3 分钟（六进程并行约 4–5 分钟）。大规模评估与 LLM 本地推理仍需算力规划或继续使用远程 endpoint。
 - 本机没有已安装的 Rust 工具链；如果后续拿到训练/运行时源码，再安装 `rustup` 和对应 target。
-- 本机没有 STS2 v0.114.0 游戏文件；公开 `SpireHost` 路径需要先从游戏 PC 复制或在本机安装游戏。
+- 公开 SpireHost 只接受 STS2 v0.114.0；当前已准备 `vendor/spirenet/host/game/`，换版本会触发版本/哈希拒绝。
+- 当前 SpireHost dist 是本地补丁版（Calc5/6 编码 + reset flags bit 25/26），不要用旧 dist 或未打补丁的 host 加载 v2.2 权重。

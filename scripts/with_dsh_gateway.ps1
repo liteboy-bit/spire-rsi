@@ -47,6 +47,7 @@ if ($env:PYTHONPATH) {
     $env:PYTHONPATH = $srcPath
 }
 
+$ErrorActionPreference = "Continue"
 if ($Command.Count -eq 1) {
     & $Command[0]
 } else {

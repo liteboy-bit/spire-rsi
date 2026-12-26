@@ -135,6 +135,78 @@ def _server_check(cfg: AppConfig) -> Check:
     return Check("spire:advisor_server", "ok", detail, category="artifact")
 
 
+def _models_check(cfg: AppConfig) -> Check:
+    path = cfg.spire.models_dir
+    if path is None:
+        return Check(
+            "spire:checkpoints",
+            "missing",
+            "set SPIRE_MODELS_DIR to the six v2.2 checkpoint files",
+            category="artifact",
+        )
+    if not path.is_dir():
+        return Check(
+            "spire:checkpoints",
+            "missing",
+            f"models directory not found: {path}",
+            category="artifact",
+        )
+    checkpoints = sorted(path.glob("*-ema.pt")) or sorted(path.glob("*.pt"))
+    if not checkpoints:
+        return Check(
+            "spire:checkpoints",
+            "missing",
+            f"no .pt checkpoints under {path}",
+            category="artifact",
+        )
+    return Check(
+        "spire:checkpoints",
+        "ok",
+        f"{len(checkpoints)} checkpoint(s): {', '.join(item.name for item in checkpoints)}",
+        category="artifact",
+    )
+
+
+def _host_check(cfg: AppConfig) -> Check:
+    path = cfg.spire.host_dist
+    if path is None:
+        return Check(
+            "spire:host_dist",
+            "missing",
+            "set SPIRE_HOST_DIST to a SpireHost dist directory",
+            category="artifact",
+        )
+    exe = path / "SpireHost.exe"
+    if not exe.is_file():
+        return Check(
+            "spire:host_dist",
+            "missing",
+            f"SpireHost.exe not found under {path}",
+            category="artifact",
+        )
+    return Check("spire:host_dist", "ok", str(exe), category="artifact")
+
+
+def _game_check(cfg: AppConfig) -> Check:
+    path = cfg.spire.game_dir
+    if path is None:
+        return Check(
+            "spire:game_dir",
+            "missing",
+            "set SPIRE_GAME_DIR to the prepared STS2 v0.114.0 directory",
+            category="artifact",
+        )
+    dll = path / "sts2.dll"
+    if not dll.is_file():
+        return Check(
+            "spire:game_dir",
+            "missing",
+            f"sts2.dll not found under {path}",
+            category="artifact",
+        )
+    return Check("spire:game_dir", "ok", str(path), category="artifact")
+
+
 def _llm_check(cfg: AppConfig) -> Check:
     if not cfg.llm.base_url or not cfg.llm.model:
         return Check(
@@ -244,6 +316,9 @@ def run_doctor(cfg: AppConfig) -> DoctorReport:
     checks.append(
         _path_check("spire:models_dir", cfg.spire.models_dir, "SPIRE_MODELS_DIR", "artifact")
     )
+    checks.append(_models_check(cfg))
+    checks.append(_host_check(cfg))
+    checks.append(_game_check(cfg))
     checks.append(_llm_check(cfg))
     checks.append(_llm_key_check(cfg))
 

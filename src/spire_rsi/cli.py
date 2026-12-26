@@ -5,9 +5,10 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+from pathlib import Path
 
 from . import __version__
-from .config import load_config
+from .config import REPO_ROOT, load_config
 from .doctor import render_report, run_doctor
 from .llm.client import LLMRequestError, OpenAIChatClient
 
@@ -28,6 +29,57 @@ def _build_parser() -> argparse.ArgumentParser:
     smoke = subparsers.add_parser("llm-smoke", help="test the configured OpenAI-compatible gateway")
     smoke.add_argument("--config", default=None, help="path to a YAML config file")
     smoke.add_argument("--prompt", default="ping", help="user message for the smoke test")
+
+    evaluate = subparsers.add_parser(
+        "spirenet-eval",
+        help="run the SpireNet v2.2 baseline through SpireHost",
+    )
+    evaluate.add_argument("--config", default=None, help="path to a YAML config file")
+    evaluate.add_argument(
+        "--characters",
+        nargs="+",
+        default=None,
+        help="characters to evaluate (default: config eval.characters, else all six)",
+    )
+    evaluate.add_argument(
+        "--seeds",
+        nargs="+",
+        type=int,
+        default=None,
+        help="seeds (default: config eval.seeds, else [11])",
+    )
+    evaluate.add_argument("--ascension", type=int, default=None)
+    evaluate.add_argument("--max-decisions", type=int, default=None)
+    evaluate.add_argument("--checkpoint", type=Path, default=None)
+    evaluate.add_argument("--server-dir", type=Path, default=None)
+    evaluate.add_argument("--vocab-dir", type=Path, default=None)
+    evaluate.add_argument("--models-dir", type=Path, default=None)
+    evaluate.add_argument("--host-dist", type=Path, default=None)
+    evaluate.add_argument("--game-dir", type=Path, default=None)
+    evaluate.add_argument("--device", default="cpu")
+    evaluate.add_argument("--ux-guard", action="store_true")
+    evaluate.add_argument("--output", type=Path, default=None)
+
+    llm_eval = subparsers.add_parser(
+        "llm-eval",
+        help="run one frozen-LLM episode through SpireHost using public observations",
+    )
+    llm_eval.add_argument("--config", default=None, help="path to a YAML config file")
+    llm_eval.add_argument("--character", default="IRONCLAD")
+    llm_eval.add_argument("--seed", type=int, default=11)
+    llm_eval.add_argument("--ascension", type=int, default=None)
+    llm_eval.add_argument("--max-decisions", type=int, default=None)
+    llm_eval.add_argument("--server-dir", type=Path, default=None)
+    llm_eval.add_argument("--vocab-dir", type=Path, default=None)
+    llm_eval.add_argument("--models-dir", type=Path, default=None)
+    llm_eval.add_argument("--host-dist", type=Path, default=None)
+    llm_eval.add_argument("--game-dir", type=Path, default=None)
+    llm_eval.add_argument("--reasoning-effort", default=None)
+    llm_eval.add_argument("--temperature", type=float, default=None)
+    llm_eval.add_argument("--max-tokens", type=int, default=None)
+    llm_eval.add_argument("--timeout", type=float, default=None)
+    llm_eval.add_argument("--decision-log", type=Path, default=None)
+    llm_eval.add_argument("--output", type=Path, default=None)
     return parser
 
 
@@ -84,6 +136,106 @@ def main(argv: list[str] | None = None) -> int:
             )
         )
         return 0
+
+    if args.command == "spirenet-eval":
+        from .baselines.spirenet import (
+            DEFAULT_CHARACTERS,
+            evaluate_characters,
+            resolve_runtime_paths,
+        )
+
+        cfg = load_config(args.config)
+        characters = tuple(
+            character.upper()
+            for character in (args.characters or cfg.eval.characters or DEFAULT_CHARACTERS)
+        )
+        seeds = list(args.seeds if args.seeds is not None else (cfg.eval.seeds or [11]))
+        ascension = cfg.eval.ascension if args.ascension is None else args.ascension
+        max_decisions = (
+            cfg.runtime.max_decisions if args.max_decisions is None else args.max_decisions
+        )
+        try:
+            paths = resolve_runtime_paths(
+                cfg,
+                server_dir=args.server_dir,
+                vocab_dir=args.vocab_dir,
+                models_dir=args.models_dir,
+                host_dist=args.host_dist,
+                game_dir=args.game_dir,
+            )
+            result = evaluate_characters(
+                paths,
+                characters,
+                seeds,
+                ascension=ascension,
+                max_decisions=max_decisions,
+                device=args.device,
+                ux_guard=args.ux_guard,
+                checkpoint=args.checkpoint,
+                log_dir=REPO_ROOT / "artifacts" / "baseline",
+                progress=lambda message: print(
+                    f"[spirenet-eval] {message}", file=sys.stderr, flush=True
+                ),
+            )
+        except (FileNotFoundError, ImportError, ModuleNotFoundError, ValueError) as exc:
+            print(str(exc), file=sys.stderr)
+            return 2
+        text = json.dumps(result, ensure_ascii=False, indent=2)
+        print(text)
+        if args.output:
+            args.output.parent.mkdir(parents=True, exist_ok=True)
+            args.output.write_text(text + "\n", encoding="utf-8")
+        summary = result["summary"]
+        return 0 if summary["completed"] == summary["episodes"] and summary["errors"] == 0 else 1
+
+    if args.command == "llm-eval":
+        from dataclasses import replace
+
+        from .baselines.spirenet import resolve_runtime_paths
+        from .llm.spire_episode import run_llm_episode
+
+        cfg = load_config(args.config)
+        overrides = {}
+        if args.reasoning_effort is not None:
+            overrides["reasoning_effort"] = args.reasoning_effort
+        if args.temperature is not None:
+            overrides["temperature"] = args.temperature
+        if args.max_tokens is not None:
+            overrides["max_tokens"] = args.max_tokens
+        if args.timeout is not None:
+            overrides["timeout_seconds"] = args.timeout
+        llm_config = replace(cfg.llm, **overrides) if overrides else cfg.llm
+        try:
+            paths = resolve_runtime_paths(
+                cfg,
+                server_dir=args.server_dir,
+                vocab_dir=args.vocab_dir,
+                models_dir=args.models_dir,
+                host_dist=args.host_dist,
+                game_dir=args.game_dir,
+            )
+            result = run_llm_episode(
+                cfg,
+                paths,
+                character=args.character,
+                seed=args.seed,
+                ascension=cfg.eval.ascension if args.ascension is None else args.ascension,
+                max_decisions=args.max_decisions,
+                llm_config=llm_config,
+                output_log=args.decision_log,
+                progress=lambda message: print(
+                    f"[llm-eval] {message}", file=sys.stderr, flush=True
+                ),
+            )
+        except (FileNotFoundError, ImportError, ModuleNotFoundError, ValueError) as exc:
+            print(str(exc), file=sys.stderr)
+            return 2
+        text = json.dumps(result, ensure_ascii=False, indent=2)
+        print(text)
+        if args.output:
+            args.output.parent.mkdir(parents=True, exist_ok=True)
+            args.output.write_text(text + "\n", encoding="utf-8")
+        return 0 if not result.get("error") else 1
 
     parser.print_help()
     return 0

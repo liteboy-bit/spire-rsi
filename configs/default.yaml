@@ -4,7 +4,7 @@
 project:
   name: spire-rsi
   stage: M0
-  plan_version: "0.2"
+  plan_version: "0.3"
 
 runtime:
   # Use SPIRE_FAST_RUNTIME or a local override. Keep binaries outside git.
@@ -20,6 +20,8 @@ spire:
   train_dir: null        # SPIRE_TRAIN_DIR
   checkpoint: null       # SPIRE_CHECKPOINT (single .pt)
   models_dir: null       # SPIRE_MODELS_DIR (directory with the six role .pt files)
+  host_dist: null        # SPIRE_HOST_DIST (an immutable SpireHost dist directory)
+  game_dir: null         # SPIRE_GAME_DIR (prepared STS2 v0.114.0 game directory)
 
 llm:
   provider: openai-compatible
@@ -33,7 +35,7 @@ llm:
 
 eval:
   characters: []
-  ascension: 0
+  ascension: 10
   seeds: []
   metrics:
     - win_rate

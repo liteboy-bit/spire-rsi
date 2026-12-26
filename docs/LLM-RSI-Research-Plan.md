@@ -1,8 +1,8 @@
 # LLM + RSI 逼近 SpireNet PPO：研究方案与实施计划
 
-- 版本：v0.2
+- 版本：v0.3
 - 日期：2026-12-26
-- 状态：M0 环境准备中
+- 状态：M0 端到端基线已跑通（真实 SpireHost + v2.2 checkpoint，六角色 seed 11 / A10 全部 WIN）；LLM 公开帧选动作闭环已实现并通过短程烟测；待做 LLM 整局结果、吞吐与成本测量、数据划分
 - 目标环境：STS2 v0.114.0 + SpireAdvisor v1.7.4 / SpireNet v2.2
 - 主实验对象：冻结 LLM + Harness-RSI
 - 对照上界：SpireNet v2.2（专用 RL 系统）
@@ -320,7 +320,7 @@ RSI 带来的提升能否迁移到未见角色、未见卡牌/遗物/事件、�
 - 模型权重与优化器状态；
 - 训练与评测的版本锁定。
 
-SpireAdvisor 发布包当前包含推理与控制端代码、测试包装器。公开 SpireNet v2.2 源码已提供 `py/spire/train.py` 与 C# `SpireHost`；本机仍缺 STS2 v0.114.0 游戏文件，完整快速闭环尚未跑通。`fast_native_runtime` 是可选私有加速路径，不阻塞公开 `SpireHost` 路径。
+SpireAdvisor v1.7.4 发布包提供与 v2.2 权重匹配的推理包（`infer.py` / `spire/` / `AdvisorEngine`），公开 SpireNet v2.2 源码提供 `py/spire/train.py` 与 C# `SpireHost`。本机已将 v0.114.0 游戏文件、Calc5/Calc6 观测编码和 reset flags 补丁组合起来，真实 SpireHost 已能加载六个 v2.2 checkpoint 并完成 A10 对局；`fast_native_runtime` 仍是可选私有加速路径，不阻塞公开 `SpireHost` 路径。LLM 侧的“公开帧 → 文本 → 选合法动作 → host step”闭环已实现（`src/spire_rsi/llm/spire_obs.py`、`spire_episode.py`、CLI `llm-eval`），只读取公开表与合法动作行，不加载 SpireNet 策略输出；已完成 10 决策烟测，整局结果与成本仍在测量。
 
 ### 5.4 RSI 可利用的部分
 
@@ -352,9 +352,11 @@ SpireAdvisor 发布包当前包含推理与控制端代码、测试包装器。�
 |---|---|---|
 | SpireNet v2.2 源代码 | 已获取 | `vendor/spirenet/`；`py/spire/train.py` 为训练入口 |
 | v2.2 `vocab.json` / `catalog.json` | 已获取并校验 | `runtime/vocab/spirenet-v2.2/` |
-| SpireNet v2.2 checkpoint | 待提供 | 六个 `.pt` 文件；放到 `runtime/models/spirenet-v2.2/`，或设置 `SPIRE_MODELS_DIR` |
+| SpireNet v2.2 checkpoint | 已获取并校验 | 六个 `.pt` 在 `runtime/models/spirenet-v2.2/`；也可用 `SPIRE_MODELS_DIR` |
+| 匹配 v2.2 的推理包 | 已获取 | `vendor/spire-advisor-server/`，来自 SpireAdvisor v1.7.4 release `server/` |
+| Calc5/Calc6 SpireHost | 已构建并验证 | `vendor/spirenet/host/dist/20261226-145511-rsi-v22-calc6b/` |
 | `fast_native_runtime.dll` | 可选，非必需 | 公开源码/发布包不含；有则放到 `runtime/bin/fast_native_runtime.dll` 或设置 `SPIRE_FAST_RUNTIME`，没有则走 `SpireHost` |
-| STS2 v0.114.0 游戏文件 | 待提供（默认路径必需） | 公开 C# `SpireHost` 路径需要；本机未发现 |
+| STS2 v0.114.0 游戏文件 | 已准备 | `vendor/spirenet/host/game/`；来自本机 `artifacts/incoming/sts2-v0.114.0` |
 | LLM | 已配置并烟测通过 | `configs/dsh-volcano-gateway.yaml`；key 由 `scripts/with_dsh_gateway.ps1` 从 DSH 凭据映射 |
 
 已确认的 v2.2 观测与权重元数据：
@@ -374,7 +376,7 @@ Checkpoint 文件名与 SHA-256（来自 v2.2 release notes）：
 | Defect | `DEFECT-s48d12-h15-v104813-ema.pt` | `7ccd0b179b1835032d69410c169a5781e6501cc06481e1cb747172b28cf1225f` |
 | Fool | `FOOL-s44fr4-h15-v255133-ema.pt` | `579f2cad5bc2076ba39a35d7050fe924ad33d67e2e74370f56037322ac9d52c0` |
 
-默认路径不需要 `fast_native_runtime.dll`：公开 SpireNet v2.2 的训练/评测通过 C# `SpireHost` 驱动未修改的 `sts2.dll`，需要 STS2 v0.114.0 游戏安装目录、.NET 9 SDK，并按 `vendor/spirenet/host/README.md` 构建。该 DLL 只是另一条私有加速路径；若手上有生成 v2.2 权重的原始 Windows 目录，可复制与 `v0.114.0-rc11b-calc6r4` 对应的 `fast_native_runtime.dll` 做吞吐对比。公开 `SpireHost` 与私有 runtime 的接口和批量能力不同，需在 M0 分别测吞吐。
+默认路径不需要 `fast_native_runtime.dll`：公开 SpireNet v2.2 的训练/评测通过 C# `SpireHost` 驱动未修改的 `sts2.dll`，需要 STS2 v0.114.0 游戏安装目录、.NET 9 SDK，并按 `vendor/spirenet/host/README.md` 构建。本次已从 SpireAdvisor v1.7.4 移植 Calc5/Calc6 观测编码，并在 `ProtocolServer.cs` 中允许 reset flags bit 25/26，从而让 SpireHost 真正加载 v2.2 权重。该 DLL 只是另一条私有加速路径；若手上有生成 v2.2 权重的原始 Windows 目录，可复制与 `v0.114.0-rc11b-calc6r4` 对应的 `fast_native_runtime.dll` 做吞吐对比。公开 `SpireHost` 与私有 runtime 的接口和批量能力不同，需分别测吞吐；当前未测私有路径。
 
 ---
 
@@ -504,7 +506,11 @@ work/spire-advisor/
 
 ### 8.2 里程碑
 
-#### M0：环境与吞吐基线（启动阻塞项）
+#### M0：环境与吞吐基线（部分完成）
+
+已完成：游戏文件准备、Calc5/Calc6 SpireHost 构建、v2.2 权重加载、真实整局基线（六角色 seed 11 / A10，全部 WIN）、`spirenet-eval` 封装与结果落盘；LLM 公开帧文本化、合法动作解码与 `llm-eval` 单局循环已实现，并通过 10 决策烟测。
+
+待完成：LLM 整局结果与耗时/成本统计、批量 reset/step 包装器、环境 decisions/秒与内存基准。
 
 任务：
 
@@ -606,7 +612,7 @@ work/spire-advisor/
 
 | 风险 | 影响 | 应对 |
 |---|---|---|
-| STS2 游戏文件缺失 / `SpireHost` 未构建 | 默认快速评测启动受阻 | 先拿 v0.114.0 游戏文件并构建 `SpireHost`；同时用 mock 环境做协议与 harness 开发 |
+| STS2 游戏文件或 Calc5/6 host 版本不匹配 | 默认快速评测启动受阻 | 已准备 v0.114.0 与本地补丁 dist（`20261226-145511-rsi-v22-calc6b`）；换版本时重新构建并校验哈希 |
 | 私有 `fast_native_runtime` 缺失或版本不匹配 | 只影响可选加速路径 | 不阻塞公开 `SpireHost` 路径；有 DLL 再单独验证 ABI v2 与吞吐 |
 | LLM 单局调用次数过高 | RSI 成本过高、样本量不足 | 跨对局批量推理、工具化、宏观决策、技能编译 |
 | 奖励稀疏、胜负噪声大 | RSI 选错候选 | 配对种子、置信区间、多保真评测、持久性复测 |
@@ -619,16 +625,18 @@ work/spire-advisor/
 
 ---
 
-## 10. 启动前需要确认的事项
+## 10. 待确认事项（2026-12-26 更新）
 
-1. 准备 STS2 v0.114.0 游戏目录并构建公开 `SpireHost`；若另有 `fast_native_runtime`，再确认其路径、版本与 ABI；
-2. `spire.train` 已从公开 v2.2 源码取得，仍待确认训练配置与可用算力；
-3. 六个 SpireNet v2.2 checkpoint 的本地路径，以及是否包含 value/critic 头；
-4. 主实验 LLM 已定为火山网关 `deepseek-v4.1-flash`（xhigh），仍待确认预算与并发上限；
-5. GPU 与显存资源，以及推理服务的并发能力（当前本机无 CUDA）；
-6. 主实验的角色、Ascension、模式集合；
-7. 首批 `meta-train` / `meta-val` / `test` 的种子范围；
-8. 是否在 M3 阶段投入“重训匹配 PPO 基线”的工作量。
+已确认：STS2 v0.114.0 与公开 `SpireHost` 已就绪（含 Calc5/6 补丁）；六个 v2.2 checkpoint 已校验；主实验 LLM 为火山网关 `deepseek-v4.1-flash`（`reasoning_effort=xhigh`）并已烟测；本机无 CUDA，基线走 CPU。
+
+仍需确认：
+
+1. 若要用私有 `fast_native_runtime` 做吞吐对比，其路径、版本与 ABI；不用则保持公开 `SpireHost`；
+2. `spire.train` 已取得，训练配置与可用算力是否投入；
+3. 六个 checkpoint 的 value/critic 头是否直接可用于 F 组，以及是否愿意额外重训匹配 PPO 基线；
+4. LLM 预算、并发上限与超时策略；
+5. 主实验的角色、Ascension、模式集合；
+6. 首批 `meta-train` / `meta-val` / `test` 的种子范围。
 
 ---
 
@@ -675,4 +683,4 @@ RSI 的外环可以保持任务无关，但实验评测器必须适配 STS2。Sp
 3. 然后做最小 RSI 闭环；
 4. 最后加入 PPO 辅助和泛化实验。
 
-如果 M0 的运行时长期缺失，仍可用慢速游戏环境验证 RSI 方法，但评测成本会显著上升，研究规模需要相应收缩。
+M0 的真实运行时已跑通（v0.114.0 游戏 + Calc5/6 SpireHost + v2.2 权重，六角色 seed 11 / A10 全部终局 WIN）；剩余重点是 LLM 公开帧单局闭环、吞吐/成本测量，以及按三份划分开展 RSI 对照。评测成本仍决定样本规模。

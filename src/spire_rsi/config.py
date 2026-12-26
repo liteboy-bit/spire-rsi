@@ -28,6 +28,16 @@ def _env_path(name: str) -> Path | None:
     return _path_from(value) if value else None
 
 
+def _existing(path: Path) -> Path | None:
+    return path if path.exists() else None
+
+
+def _newest_host_dist() -> Path | None:
+    dist_root = REPO_ROOT / "vendor" / "spirenet" / "host" / "dist"
+    dists = [exe.parent for exe in dist_root.glob("*/SpireHost.exe")]
+    return max(dists, key=lambda path: path.name) if dists else None
+
+
 @dataclass(frozen=True)
 class RuntimeConfig:
     library: Path | None = None
@@ -45,6 +55,8 @@ class SpireConfig:
     train_dir: Path | None = None
     checkpoint: Path | None = None
     models_dir: Path | None = None
+    host_dist: Path | None = None
+    game_dir: Path | None = None
 
 
 @dataclass(frozen=True)
@@ -109,7 +121,9 @@ def load_config(path: str | Path | None = None) -> AppConfig:
 
     runtime = RuntimeConfig(
         library=_env_path("SPIRE_FAST_RUNTIME") or _path_from(runtime_raw.get("library")),
-        vocab_dir=_env_path("SPIRE_VOCAB_DIR") or _path_from(runtime_raw.get("vocab_dir")),
+        vocab_dir=_env_path("SPIRE_VOCAB_DIR")
+        or _path_from(runtime_raw.get("vocab_dir"))
+        or _existing(REPO_ROOT / "runtime" / "vocab" / "spirenet-v2.2"),
         threads=int(runtime_raw.get("threads", 4)),
         reset_flags=int(runtime_raw.get("reset_flags", 134216475)),
         max_decisions=int(runtime_raw.get("max_decisions", 30000)),
@@ -118,10 +132,21 @@ def load_config(path: str | Path | None = None) -> AppConfig:
 
     spire = SpireConfig(
         advisor_server=_env_path("SPIRE_ADVISOR_SERVER")
-        or _path_from(spire_raw.get("advisor_server")),
-        train_dir=_env_path("SPIRE_TRAIN_DIR") or _path_from(spire_raw.get("train_dir")),
+        or _path_from(spire_raw.get("advisor_server"))
+        or _existing(REPO_ROOT / "vendor" / "spire-advisor-server"),
+        train_dir=_env_path("SPIRE_TRAIN_DIR")
+        or _path_from(spire_raw.get("train_dir"))
+        or _existing(REPO_ROOT / "vendor" / "spirenet"),
         checkpoint=_env_path("SPIRE_CHECKPOINT") or _path_from(spire_raw.get("checkpoint")),
-        models_dir=_env_path("SPIRE_MODELS_DIR") or _path_from(spire_raw.get("models_dir")),
+        models_dir=_env_path("SPIRE_MODELS_DIR")
+        or _path_from(spire_raw.get("models_dir"))
+        or _existing(REPO_ROOT / "runtime" / "models" / "spirenet-v2.2"),
+        host_dist=_env_path("SPIRE_HOST_DIST")
+        or _path_from(spire_raw.get("host_dist"))
+        or _newest_host_dist(),
+        game_dir=_env_path("SPIRE_GAME_DIR")
+        or _path_from(spire_raw.get("game_dir"))
+        or _existing(REPO_ROOT / "vendor" / "spirenet" / "host" / "game"),
     )
 
     llm = LLMConfig(

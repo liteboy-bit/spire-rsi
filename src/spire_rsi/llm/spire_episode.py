@@ -1,0 +1,325 @@
+"""Frozen-LLM public-observation episode loop for headless SpireHost."""
+
+from __future__ import annotations
+
+import json
+import os
+import sys
+import time
+from dataclasses import asdict, dataclass
+from pathlib import Path
+from typing import Any, Callable
+
+from ..baselines.spirenet import SpireNetRuntimePaths, _host_env
+from ..config import REPO_ROOT, AppConfig, LLMConfig
+from ..llm.client import LLMRequestError, LLMUsage, OpenAIChatClient
+from .spire_obs import PublicFrameRenderer, parse_action_response
+
+SYSTEM_PROMPT = """You are playing Slay the Spire 2 (solo, Ascension 10) through a text interface. Choose the legal action that gives the highest chance to win the run. Use only the public state and ACTIONS list supplied in each turn.
+
+Reply with exactly one line and nothing else:
+ACTION <index>
+
+The index is the zero-based bracketed number in ACTIONS. Never invent an action, never explain, and never ask a question."""
+
+REPAIR_PROMPT = (
+    "That reply did not contain a valid action index. Reply with only "
+    "ACTION <index>, using one of the shown brackets 0 through {last}."
+)
+
+RESULT_NAMES = {0: "IN_PROGRESS", 1: "WIN", 2: "LOSS", 3: "ABORTED"}
+
+
+@dataclass
+class EpisodeUsage:
+    requests: int = 0
+    prompt_tokens: int = 0
+    completion_tokens: int = 0
+    reasoning_tokens: int = 0
+    total_tokens: int = 0
+    llm_seconds: float = 0.0
+
+    def add(self, usage: LLMUsage, seconds: float) -> None:
+        self.requests += 1
+        self.prompt_tokens += usage.prompt_tokens
+        self.completion_tokens += usage.completion_tokens
+        self.reasoning_tokens += usage.reasoning_tokens
+        self.total_tokens += usage.total_tokens
+        self.llm_seconds += seconds
+
+    def as_dict(self) -> dict[str, Any]:
+        data = asdict(self)
+        data["llm_seconds"] = round(self.llm_seconds, 3)
+        return data
+
+
+def _chat(
+    client: OpenAIChatClient,
+    messages: list[dict[str, str]],
+    *,
+    max_tokens: int | None = None,
+    reasoning_effort: str | None | object = ...,
+) -> Any:
+    """Call choices while keeping the client API easy to fake in tests."""
+
+    kwargs: dict[str, Any] = {"max_tokens": max_tokens}
+    if reasoning_effort is not ...:
+        kwargs["reasoning_effort"] = reasoning_effort
+    return client.chat(messages, **kwargs)
+
+
+def run_llm_episode(
+    app: AppConfig,
+    paths: SpireNetRuntimePaths,
+    *,
+    character: str = "IRONCLAD",
+    seed: int = 11,
+    ascension: int = 10,
+    max_decisions: int | None = None,
+    llm_config: LLMConfig | None = None,
+    client: OpenAIChatClient | None = None,
+    output_log: Path | None = None,
+    progress: Callable[[str], None] | None = None,
+    max_bad_replies: int = 1,
+) -> dict[str, Any]:
+    """Run one LLM-controlled episode and return a JSON-serializable record.
+
+    The policy sees only the frame's public tables, legal-action rows, and the
+    renderer's labels. Invalid replies are repaired once, then fall back to
+    END_TURN (or the first legal action) and are counted.
+    """
+
+    config = llm_config or app.llm
+    renderer = PublicFrameRenderer(paths)
+    character_id = int(renderer.vocab.id("character", character.upper()))
+    if str(paths.server_dir) not in sys.path:
+        sys.path.insert(0, str(paths.server_dir))
+    from spire.host import HostConfig, HostProcess  # type: ignore
+    from spire.schema import G  # type: ignore
+
+    if output_log is not None:
+        output_log.parent.mkdir(parents=True, exist_ok=True)
+        output_log.write_text("", encoding="utf-8")
+
+    log_path = REPO_ROOT / "artifacts" / "llm-eval" / f"SpireHost-{character.lower()}-{seed}-{os.getpid()}.stderr.log"
+    log_path.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        log_path.unlink()
+    except FileNotFoundError:
+        pass
+    host_config = HostConfig(
+        command=(str(paths.host_dist / "SpireHost.exe"), "--serve"),
+        cwd=str(REPO_ROOT / "vendor" / "spirenet"),
+        env=_host_env(paths.game_dir),
+        start_timeout=180.0,
+        reset_timeout=180.0,
+        step_timeout=30.0,
+        verify_hashes=True,
+        expected_hashes=(renderer.vocab.hash, renderer.catalog.hash),
+        name=f"llm-{character.lower()}-{seed}",
+        transport="stdio",
+        log_path=str(log_path),
+    )
+
+    limit = int(app.runtime.max_decisions if max_decisions is None else max_decisions)
+    client = client or OpenAIChatClient(config)
+    usage = EpisodeUsage()
+    started = time.perf_counter()
+    reset_started = time.perf_counter()
+    decision_time = 0.0
+    host_step_time = 0.0
+    decisions = 0
+    invalid_replies = 0
+    repair_requests = 0
+    fallbacks = 0
+    first_action: int | None = None
+    model_seen: str | None = None
+    error: str | None = None
+    summary: dict[str, Any] = {
+        "schema": "llm-episode-v1",
+        "policy": {
+            "kind": "llm",
+            "model_requested": config.model,
+            "reasoning_effort": config.reasoning_effort,
+            "temperature": config.temperature,
+            "max_tokens": config.max_tokens,
+        },
+        "character": character.upper(),
+        "character_id": character_id,
+        "seed": seed,
+        "ascension": ascension,
+        "max_decisions": limit,
+        "reset_flags": int(app.runtime.reset_flags),
+        "host_dist": str(paths.host_dist),
+        "game_dir": str(paths.game_dir),
+        "decision_log": str(output_log) if output_log else None,
+        "host_log": str(log_path),
+        "decisions": 0,
+        "first_action": None,
+        "terminal": False,
+        "completed": False,
+        "truncated": False,
+        "result": None,
+        "result_name": "INCOMPLETE",
+        "terminal_reason": None,
+        "policy_decisions": None,
+        "invalid_replies": 0,
+        "repair_requests": 0,
+        "fallbacks": 0,
+        "error": None,
+        "model_seen": None,
+    }
+
+    frame: Any = None
+    try:
+        with HostProcess(host_config) as host:
+            frame = host.reset(
+                seed,
+                [character_id],
+                ascension=ascension,
+                flags=int(app.runtime.reset_flags),
+            )
+            reset_time = time.perf_counter() - reset_started
+            while not frame.is_terminal and decisions < limit:
+                kind = int(frame.gvals[G.KIND])
+                step_id = int(frame.step_id)
+                decision_started = time.perf_counter()
+                render_started = time.perf_counter()
+                observation, action_labels = renderer.render(frame)
+                action_count = len(action_labels)
+                if action_count == 0:
+                    raise RuntimeError("host returned no legal actions")
+                render_time = time.perf_counter() - render_started
+                request_started = time.perf_counter()
+                messages = [
+                    {"role": "system", "content": SYSTEM_PROMPT},
+                    {"role": "user", "content": observation},
+                ]
+                response = _chat(client, messages, max_tokens=config.max_tokens)
+                usage.add(response.usage, time.perf_counter() - request_started)
+                if response.model:
+                    model_seen = response.model
+                action = parse_action_response(response.text, action_count)
+                first_text = response.text
+                first_finish = response.finish_reason
+                invalid_texts: list[dict[str, Any]] = []
+                if action is None:
+                    invalid_texts.append(
+                        {"text": response.text, "finish_reason": response.finish_reason}
+                    )
+                reply_text = response.text
+                attempt = 0
+                bad_for_this_decision = 0
+                while action is None and attempt < max_bad_replies:
+                    attempt += 1
+                    invalid_replies += 1
+                    bad_for_this_decision += 1
+                    repair_requests += 1
+                    messages = messages + [
+                        {"role": "assistant", "content": reply_text},
+                        {
+                            "role": "user",
+                            "content": REPAIR_PROMPT.format(last=action_count - 1),
+                        },
+                    ]
+                    request_started = time.perf_counter()
+                    response = _chat(client, messages, max_tokens=config.max_tokens)
+                    usage.add(response.usage, time.perf_counter() - request_started)
+                    if response.model:
+                        model_seen = response.model
+                    reply_text = response.text
+                    action = parse_action_response(reply_text, action_count)
+                    if action is None:
+                        invalid_texts.append(
+                            {"text": reply_text, "finish_reason": response.finish_reason}
+                        )
+                fallback = False
+                if action is None:
+                    invalid_replies += 1
+                    bad_for_this_decision += 1
+                    fallback = True
+                    fallbacks += 1
+                    action = 0
+                    for idx, label in enumerate(action_labels):
+                        if label == "END_TURN":
+                            action = idx
+                            break
+                if first_action is None:
+                    first_action = int(action)
+                label = action_labels[action]
+                step_started = time.perf_counter()
+                frame = host.step(int(action))
+                host_step_time += time.perf_counter() - step_started
+                decision_time += time.perf_counter() - decision_started
+                decisions += 1
+                if output_log is not None:
+                    record = {
+                        "step": decisions,
+                        "step_id": step_id,
+                        "kind": kind,
+                        "action": int(action),
+                        "label": label,
+                        "response": reply_text,
+                        "invalid_attempts": bad_for_this_decision,
+                        "invalid_texts": invalid_texts,
+                        "first_finish_reason": first_finish,
+                        "fallback": fallback,
+                        "ledger": {
+                            "prompt_tokens": response.usage.prompt_tokens,
+                            "completion_tokens": response.usage.completion_tokens,
+                            "reasoning_tokens": response.usage.reasoning_tokens,
+                            "total_tokens": response.usage.total_tokens,
+                            "latency_seconds": round(response.latency_seconds, 3),
+                        },
+                        "render_seconds": round(render_time, 4),
+                    }
+                    with output_log.open("a", encoding="utf-8") as log_file:
+                        log_file.write(json.dumps(record, ensure_ascii=False) + "\n")
+                if progress is not None and (decisions % 10 == 0 or decisions == 1):
+                    progress(
+                        f"step {decisions} kind={kind} action={action} {label[:80]} "
+                        f"avg_llm={usage.llm_seconds / usage.requests:.2f}s "
+                        f"tokens={usage.total_tokens}"
+                    )
+        summary["decisions"] = decisions
+        summary["first_action"] = first_action
+        summary["terminal"] = bool(frame is not None and frame.is_terminal)
+        summary["completed"] = summary["terminal"]
+        summary["truncated"] = not summary["terminal"]
+        if frame is not None and frame.is_terminal:
+            result = int(frame.result)
+            summary["result"] = result
+            summary["result_name"] = RESULT_NAMES.get(result, str(result))
+            summary["terminal_reason"] = int(frame.gvals[G.TERMINAL_REASON])
+            summary["policy_decisions"] = int(frame.gvals[G.POLICY_DECISIONS])
+        summary["invalid_replies"] = invalid_replies
+        summary["repair_requests"] = repair_requests
+        summary["fallbacks"] = fallbacks
+        summary["model_seen"] = model_seen
+    except (LLMRequestError, Exception) as exc:  # noqa: BLE001 - retain partial accounting
+        error = f"{type(exc).__name__}: {exc}"
+        summary["error"] = error
+        summary["decisions"] = decisions
+        summary["first_action"] = first_action
+        summary["invalid_replies"] = invalid_replies
+        summary["repair_requests"] = repair_requests
+        summary["fallbacks"] = fallbacks
+        summary["model_seen"] = model_seen
+        summary["host_log_tail"] = (
+            log_path.read_text(encoding="utf-8", errors="replace").splitlines()[-20:]
+            if log_path.is_file()
+            else []
+        )
+
+    wall = time.perf_counter() - started
+    summary["usage"] = usage.as_dict()
+    summary["timing"] = {
+        "wall_seconds": round(wall, 3),
+        "reset_seconds": round(reset_time if "reset_time" in locals() else 0.0, 3),
+        "host_step_seconds": round(host_step_time, 3),
+        "decision_loop_seconds": round(decision_time, 3),
+        "avg_llm_seconds": round(usage.llm_seconds / usage.requests, 3)
+        if usage.requests
+        else 0.0,
+    }
+    return summary
