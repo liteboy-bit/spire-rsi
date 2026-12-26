@@ -12,6 +12,7 @@ from spire_rsi.protocol import (
     validate_episode_summary,
 )
 from spire_rsi.llm.spire_obs import parse_action_response
+from spire_rsi.llm.spire_episode import JSON_REPAIR_PROMPT, REPAIR_PROMPT
 
 
 def _action(index: int) -> str:
@@ -126,3 +127,13 @@ def test_decision_and_summary_schemas_validate_fixed_fields() -> None:
     bad_summary["terminal"] = False
     with pytest.raises(ValueError, match="non-terminal"):
         validate_episode_summary(bad_summary)
+
+
+def test_repair_prompts_format_without_breaking_json_example() -> None:
+    rendered = JSON_REPAIR_PROMPT.format(last=7)
+    assert (
+        '{"schema_version":"spire-action-v1","action_index":<index>}'
+        in rendered
+    )
+    assert "0 through 7" in rendered
+    assert "ACTION <index>" in REPAIR_PROMPT.format(last=7)

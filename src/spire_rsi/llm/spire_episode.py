@@ -44,7 +44,7 @@ REPAIR_PROMPT = (
 )
 JSON_REPAIR_PROMPT = (
     "That reply did not match the JSON action schema. Reply with only one JSON object: "
-    f'{{"schema_version":"{ACTION_SCHEMA_VERSION}","action_index":<index>}}. '
+    f'{{{{"schema_version":"{ACTION_SCHEMA_VERSION}","action_index":<index>}}}}. '
     "Use an integer index from 0 through {last} and no extra fields."
 )
 

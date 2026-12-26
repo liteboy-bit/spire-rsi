@@ -134,3 +134,10 @@
 - 基于合作者提交 `d2a0053` 更新 [研究方案](SpireAdvisor-Explanation-Research-Plan.md) 和 [任务表](TASKS.md#ex)，新增 [六份工单](ex/README.md)、共享接口、开发题及总指令。EX-S 提前检查两组回答。EX-04 分开核验离线推理和 Host，EX-07 先验帧，EX-11/12 单独验证续打。
 - 核对公开观测、推理入口和 M0-05 记录。文档检查覆盖任务归属、相对链接、表格列数、共享文件边界及 `git diff --cached --check`。本次只改文档。所有实施项均待办，未运行实验。
 - 下一步由 Dot 按工单第一批并行启动，先交 T4 的中文核对和 EX-S 的请求、回答对照。真实帧、模型与 Host 的验证结果分开记录。M0-06 与 M0-07 沿用原安排。
+
+### 16:44 | 修复 JSON 修复提示并重启 M1-03
+- 现象：首轮 `meta-val` 批次（job `pwsh-d167d823ab55442d`）在模型首次输出非法 JSON 后报 `KeyError: '"schema_version"'`，导致 seed 2000/2001/2004 直接以 `INCOMPLETE` 结束；合法 JSON 对局仍在继续，因此立即停止该批次。
+- 根因：`JSON_REPAIR_PROMPT` 在 f-string 中只写了一层花括号，随后 `repair_prompt.format(last=...)` 把 JSON 示例中的 `"schema_version"` 当成格式字段。修复为 `.format` 后保留字面 JSON，并新增 `test_repair_prompts_format_without_breaking_json_example` 回归测试。
+- 验证：`$env:PYTHONPATH='src'; python -m pytest -q`，46 passed；`JSON_REPAIR_PROMPT.format(last=7)` 输出合法示例和 `0 through 7`。
+- 重启：16:44 启动 job `pwsh-93198f08f13b4576`（4 worker，复用 `artifacts/llm-eval/m1-03-meta-val-json/`；成功的种子会跳过，错误/缺失种子重跑）；运行器会重建 `aggregate.json`。
+- 下一步：等待 30 局完成并记录汇总指标；随后自动开始 M1-04。

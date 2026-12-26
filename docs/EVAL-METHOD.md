@@ -33,4 +33,4 @@ cd C:\Users\zouwei\Documents\deepseek-harness\default-workspace
 
 ## 正式运行
 
-2026-12-26 16:41 +08:00 启动完整 30 个 `meta-val` 种子、4 个并发 worker 的后台任务；job `pwsh-d167d823ab55442d`。日志与产物写入上述目录。完成后把 `aggregate.json` 的胜率、置信区间、invalid rate、token/延迟和失败种子写入 `docs/PROGRESS.md`，并作为 M1-04 的对照基线。
+2026-12-26 16:44 +08:00 重启完整 30 个 `meta-val` 种子、4 个并发 worker 的后台任务；job `pwsh-93198f08f13b4576`。首轮 job `pwsh-d167d823ab55442d` 在非法回复修复路径触发 `KeyError: '"schema_version"'`，修复提示格式并增加回归测试后已停止并重启。日志与产物写入上述目录。完成后把 `aggregate.json` 的胜率、置信区间、invalid rate、token/延迟和失败种子写入 `docs/PROGRESS.md`，并作为 M1-04 的对照基线。
