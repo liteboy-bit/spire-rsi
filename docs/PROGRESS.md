@@ -141,3 +141,10 @@
 - 验证：`$env:PYTHONPATH='src'; python -m pytest -q`，46 passed；`JSON_REPAIR_PROMPT.format(last=7)` 输出合法示例和 `0 through 7`。
 - 重启：16:44 启动 job `pwsh-93198f08f13b4576`（4 worker，复用 `artifacts/llm-eval/m1-03-meta-val-json/`；成功的种子会跳过，错误/缺失种子重跑）；运行器会重建 `aggregate.json`。
 - 下一步：等待 30 局完成并记录汇总指标；随后自动开始 M1-04。
+
+### 16:55 | 定时检查：M1-03 批次运行中
+- GitHub：`scripts/sync_github.ps1 -Merge` 输出 `worktree_clean=True`、`incoming_commits=0`、`MERGE=already_up_to_date`、`head=d11de87`；直连 fetch 失败后本地代理重试成功。
+- 批次：job `pwsh-93198f08f13b4576` 仍在运行，4 个 worker 分别推进 seed 2000–2003；日志显示它们已到 60–70 决策，修复后未再出现 `KeyError` 或 `done ... error`。尚未产生新的完整局摘要，`aggregate.json` 仍待批次结束生成。
+- 说明：目录中的 seed 2000/2001/2004 摘要仍是 16:42 首轮失败留存，当前正在重跑；重跑成功后会覆盖。没有重复启动批次。
+- 证据：`artifacts/llm-eval/m1-03-meta-val-json.log`（16:55 末尾）、`job_list` 中 `pwsh-93198f08f13b4576` 为 running。
+- 下一步：继续等待并按时检查；批次完成后读取 `aggregate.json`，更新 M1-03 状态后自动进入 M1-04。

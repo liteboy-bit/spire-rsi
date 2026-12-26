@@ -1,6 +1,6 @@
 # Spire RSI 任务清单
 
-最后更新：2026-12-26 16:44 +08:00
+最后更新：2026-12-26 16:55 +08:00
 
 ## 维护规则
 
@@ -61,7 +61,7 @@
   - 验证：`$env:PYTHONPATH='src'; python -m pytest -q`，43 passed；`tests/test_protocol.py` 14 项覆盖动作解析、旧文本兼容和 schema 校验。
   - 证据：`src/spire_rsi/protocol.py`、`src/spire_rsi/llm/spire_episode.py`、`src/spire_rsi/cli.py`、`tests/test_protocol.py`、`docs/LLM-PROTOCOL.md`。
 - [ ] **M1-03 零样本基线 B**：在 `meta-val` 上跑一批对局，记录胜率、invalid rate、token、延迟和置信区间。
-  - 状态：进行中（2026-12-26 16:44 +08:00 重启完整 30 种子、4 worker）
+  - 状态：进行中（2026-12-26 16:44 +08:00 重启；16:55 检查仍正常运行，前四个种子已到 60–70 决策）
   - 实施：新增 `src/spire_rsi/eval_stats.py`（Wilson 95% CI 与失败局隔离汇总）和 `scripts/eval_llm_val.py`（按 `meta-val` 种子可恢复批量运行、逐局原子摘要、`aggregate.json`）；`docs/EVAL-METHOD.md` 固定指标定义与命令。
   - 运行：后台 job `pwsh-93198f08f13b4576`，输出 `artifacts/llm-eval/m1-03-meta-val-json/`，日志 `artifacts/llm-eval/m1-03-meta-val-json.log`。5 决策 smoke 已通过（seed 2000，5 requests、8,274 tokens、invalid 0、fallback 0，exit 0）。
   - 修复：首轮正式批次（job `pwsh-d167d823ab55442d`）触发 `KeyError: '"schema_version"'`；根因是 `JSON_REPAIR_PROMPT` 的 JSON 花括号未按 `.format` 转义，非法回复进入修复时失败。已修复并新增回归测试，`python -m pytest -q` 为 46 passed；首轮任务已停止并重启。
