@@ -341,3 +341,13 @@
 - `sync_github.ps1 -Merge`：`incoming_commits=1`、`MERGE=fast_forward`，从 `f831169` 快进到 `383b3dd`，退出码 0。新提交由 `tipical1` 于 22:30 提交：EX 40 轮真实模型对照终审、`v0.114.0` 只读 pre-step 帧导出器（`host_exporter.py`、`export_ex_frames.py`、对应测试）及 EX 任务状态更新；不修改主臂、M1-04 产物或 B/C 渲染器。
 - 合并后验证新增导出器：`$env:PYTHONPATH='src'; python -m pytest --disable-warnings tests/explain/w3/test_host_exporter.py` → `3 passed`，退出码 0；目标文件 `ruff check --no-cache` 通过。合作者记录全仓 561 passed；本次未重复跑全量。
 - M1-04 job `pwsh-73d8fecda0ef4d07` 仍在运行；训练 1000–1007 已完成且均为 `LOSS`，最高楼层依次为 9、15、15、8、9、7、15、17；seed 1007 完成于 floor 17（129 decisions、391,523 tokens）。`notes.json` 已 8 次更新、文本 3,754 字符；seed 1008 已训练到 step 30；`eval/` 仍无逐种子目录，30 局冻结 notes 评测尚未开始，无新增错误。
+
+### 2026-12-26 22:58 +08:00 | 本机 v0.115.0 实盘帧采集、导入与最新权重 CPU 对拍闭环就绪
+- **上游版本核验**：经代理核对 GitHub 最新 Release，本机已安装的 STS2 `v0.115.0`、`SpireAdvisor v1.9.0` 与 `SpireNet v2.2` 六职业 EMA 权重均为当前最新版，11 项文件 SHA-256 指纹全部校验通过。
+- **实盘采集端（`LLMAdvisor`）**：在 `LLMAdvisor` 新增非阻塞异步落盘模块 `src/relay/frame_recorder.py` 并接入实盘中继（默认开启，不改游戏原 Mod，不阻塞 TCP 管道）。玩家正常执行 `Start-Play.ps1` 打 Standard 模式实盘时，自动将所有非战斗宏观决策屏（`CARD_REWARD` / `EVENT` / `REST` / `SHOP` / `MAP`，全六职业）经 `_sanitize_verified` 清洗后的 32 表公开 `.frame` 与配对原版 `SpireAdvisor v1.9.0` 回复（含未四舍五入 raw logits、`pwin`、护栏状态）落盘至 `LLMAdvisor/data/live_frames/run_<id>/`。
+- **研究导入与验证端（`spire-rsi`）**：新增纯标准库导入/对拍/反事实模块 `src/spire_rsi/explain/live_v0115_import.py`、`scripts/import_live_v0115.py` 及单测 `tests/explain/w3/test_live_v0115_import.py`（并修正 `host_exporter.py` 地图边配对格式）。使用已安装的 `.spireadvisor\venv` 直接加载 `SpireAdvisor v1.9.0` 与最新六职业 v2.2 EMA 权重在 CPU float32 重推，支持：
+  1. 导出通过 `capture.read_bundle(..., verify_frame=...)` 零漂移校验的 `live_capture_v0115` 帧包（`capabilities == "replayable"`）；
+  2. 输出实盘原版回复 vs 独立 CPU float32 策略对拍审计（`parity-report.json`，定位房间历史/GPU 精度/护栏导致的首选差异）；
+  3. 可选 `--run-probes` 一键对采集到的实盘帧跑单因素反事实归因并验证重复前向误差为 `0.0`。
+- **验证**：`spire-rsi` 全仓 `pytest` **564 passed / 0 failed**；`LLMAdvisor` 单测及中继集成测试 **375 passed / 0 failed**；以真实 `SpireAdvisor v1.9.0` + `IRONCLAD-s49r4-h18-v97070-ema.pt` 跑通两屏（`CARD_REWARD` + `SHOP`）端到端闭环，2/2 `replayable`、`max_abs_logit_diff=0.0`、`repeat_max_abs_error=0.0`。
+- **下一步**：玩家用 `LLMAdvisor` 的 `Start-Play.ps1` 正常实盘开局后，在 `spire-rsi` 一键运行 `scripts/import_live_v0115.py --run-probes` 即可获得首批真机 `v0.115.0` 可重放帧包与实盘权重归因报告。

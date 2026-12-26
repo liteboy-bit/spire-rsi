@@ -264,14 +264,22 @@ def frame_to_snapshot(
                     ),
                 }
             )
-        edges: list[dict[str, str]] = []
+        edges: list[list[str]] = []
+        seen_edges: set[tuple[str, str]] = set()
         edge_table_id = getattr(T, "MAP_EDGES", None)
         if edge_table_id is not None and int(edge_table_id) < len(tables):
             for erow in tables[int(edge_table_id)]:
                 if len(erow) >= 2:
                     src_i, dst_i = int(erow[0]), int(erow[1])
-                    if 0 <= src_i < len(nodes) and 0 <= dst_i < len(nodes):
-                        edges.append({"from": f"n{src_i}", "to": f"n{dst_i}"})
+                    if (
+                        0 <= src_i < len(nodes)
+                        and 0 <= dst_i < len(nodes)
+                        and nodes[dst_i]["row"] > nodes[src_i]["row"]
+                    ):
+                        pair = (f"n{src_i}", f"n{dst_i}")
+                        if pair not in seen_edges:
+                            seen_edges.add(pair)
+                            edges.append([pair[0], pair[1]])
         map_data = {
             "status": "partial",
             "reason": "edges_decoded" if edges else "map_edges_not_in_frame",
