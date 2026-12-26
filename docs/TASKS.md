@@ -1,6 +1,6 @@
 # Spire RSI 任务清单
 
-最后更新：2026-12-26 23:57 +08:00
+最后更新：2026-12-27 00:28 +08:00
 
 ## 维护规则
 
@@ -72,7 +72,7 @@
   - 修复：首轮正式批次遇到 `JSON_REPAIR_PROMPT.format` 花括号未转义导致 `KeyError`；已修复并增加回归测试。恢复守卫只跳过终态 `WIN`/`LOSS` 且无错误的摘要。
   - 证据：`artifacts/llm-eval/m1-03-meta-val-json/`（`aggregate.json`、30 份 `seed-*.json/.jsonl`）、`artifacts/llm-eval/m1-03-meta-val-json.log`、`artifacts/llm-eval/m1-03-floor-backfill.log`、`docs/EVAL-METHOD.md`。
 - [ ] **M1-04 bounded notes 基线 C**：实现经验记忆并评测。
-  - 状态：进行中（2026-12-26 23:57 +08:00；后台 job `pwsh-73d8fecda0ef4d07` 仍在运行；训练 10/10 已完成，均为 `LOSS`，floor 依次为 9、15、15、8、9、7、15、17、11、17；`notes.json` 已 10 次更新、文本 3,300 字符、压缩 1 次；冻结 notes 评测已启动，seed 2000 完成（`LOSS`、floor 7），其余进行中，尚无 30 局汇总）
+  - 状态：进行中（2026-12-27 00:28 +08:00；后台 job `pwsh-73d8fecda0ef4d07` 仍在运行；训练 10/10 已完成，均为 `LOSS`，floor 依次为 9、15、15、8、9、7、15、17、11、17；`notes.json` 已 10 次更新、文本 3,300 字符、压缩 1 次；冻结 notes 评测已完成 5/30，均为 `LOSS`，floor 依次为 7、17、17、7、7，0 error，尚无 30 局汇总）
   - 实施：新增 `src/spire_rsi/llm/notes.py`（有界笔记状态、反思追加、超预算压缩/确定性回退、摘要与成本记录）；`run_llm_episode` 支持可选 `notes`，仅把有界 Hints 追加到系统提示，不改动作协议、工具、控制流或逐决策上下文，并在摘要写入 `policy.kind=llm_bounded_notes` 和笔记字符数/SHA-256。
   - 执行：新增 `scripts/eval_llm_notes.py`（`--phase train|eval|all`，默认在 `meta-train` 顺序训练 10 局，`meta-val` 30 局并行评测；笔记状态 `notes.json`、逐局摘要/日志、按笔记哈希跳过已完成评测；反射调用成本单独记入笔记历史与 `aggregate.json`）。
   - 验证：`python -m ruff check --no-cache scripts/eval_llm_notes.py src/spire_rsi/llm/notes.py src/spire_rsi/llm/spire_episode.py tests/test_llm_notes.py` 通过；`python -m pytest --disable-warnings` → `506 passed`，退出码 0；`eval_llm_notes.py --help` 正常。若反思调用失败或返回空文，训练运行器保留已完成对局摘要，下次只重试反思而不重跑对局；训练未完成时跳过评测。
@@ -226,8 +226,8 @@
 ### EX 第四轮 · 合作者真实帧包接入与自然局反事实
 
 - [x] **R4-01（W3 源端导出器）：** 实现只读 pre-step `v0.114.0` 导出器 `src/spire_rsi/explain/host_exporter.py` 与一键脚本 `scripts/export_ex_frames.py`（自动拒收封存 `test` 及主臂种子，输出直通 `capture.read_bundle()`），离线闭环回归测试通过；已更新 [合作者帧包需求单](ex/COLLAB-FRAME-REQUEST.md)。
-- [ ] **R4-02（合作者导帧与 EX-05/07 自然局反事实）：** 请合作者在 `v0.114.0` 机器运行 `scripts/export_ex_frames.py` 导出 1 帧首包对拍，随后导出 10–20 局铁甲开发包（`seeds 4000..4019`），开启大规模自然局 CPU 权重反事实与 EX-08/EX-10 真实迭代。
-- [ ] **R4-03（W5/W6 防错规则与中/高思考流式验证）：** 将人工终审确立的两条药水防错规则（整场 Buff 药早交、一次性功能药不作抓牌前提）与 Boss 宏观简报纳入 EX-08 知识库，评测中高思考 + 流式精简正文在无低思考退化下的真实响应速度。
+- [ ] **R4-02（合作者导帧与 EX-05/07 自然局反事实；Track A 已推进）：** `3799bc8` 完成 v0.115.0 实盘导入器加固，并记录铁甲 A10 标准 Floor 49 通关局 118/118 可重放帧、实盘与 CPU 一致 113/118、1,176 个单因素变体与 43 条 Top-1 翻转；旧采集器缺 `Zone.PREVIEW` 的 5 屏已隔离。距 10–20 局/多局独立复现目标仍需 Run 3+。
+- [ ] **R4-03（W5/W6 防错规则与中/高思考流式验证；Track B 预检完成）：** `1cce239` 冻结 64 个盲测/快评预制请求体并实现条件知识、盲预测与配对流式预检，阶段一实际调用 0；待 `real --approved-digest ...` 与评分，验证中/高思考流式正文不出现低思考退化。见 [Track B 报告](ex/ROUND4-TRACKB-REPORT-2026-12-27.md)。
 
 ## 定时节奏
 

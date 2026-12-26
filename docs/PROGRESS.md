@@ -382,3 +382,10 @@
   - 在 118 屏上完成 **1,176 个**单因素真实权重反事实变体（CPU 2 线程耗时 `113.7s`），获得 **43 条实盘一致屏 Top-1 翻转**（36 条纯偏好翻转 + 7 条商店金币预算回退翻转）与 **17 屏自然低分差竞争屏（`m < 1.0`）**，首次在自然对局中验证了易伤联动（`战栗` ↔ `巨像`/`欺凌` 与单张饱和）、消耗联动（`黑暗之拥` ↔ `破灭`/`烙印`、`重振精神` ↔ `黑暗之拥`、`灰烬打击` ↔ `添柴`）、慢热防线联动（`岩石铠甲` ↔ `恶魔形态`）、遗物改变营火/药水阈值（`石炉加湿器`、`燃烧之血`）及血线/卡组驱动选路翻转（精英 vs 小怪/营火）。详见 [LIVE-V0115-FIRST-ATLAS-2026-12-26.md](ex/LIVE-V0115-FIRST-ATLAS-2026-12-26.md)（仅限单局内验证，需多局复现后才可晋级发布）。
 - **验证**：独立无 Torch CI 匹配环境 `ruff check --no-cache .` 全通过，`pytest -q` 全仓通过（新增 4 项 W3 校验与门控单测）。
 - **下一步**：Track B 交由 6.3 Astra 并行推进盲预测（`EX-06`）、去题号化通用条件知识库（`EX-08`）与去混淆 2×2 流式对照；Track A 待玩家重启 `Start-Play.ps1` 采集新局（Run 3+）验证 `Zone.PREVIEW` 修复能否消除最后 5 屏分歧，并扩展多局独立样本。
+
+### 2026-12-27 00:28 +08:00 | 合并 EX Track A/B，M1-04 冻结评测完成 5/30
+- `sync_github.ps1 -Merge`：`incoming_commits=2`、`MERGE=fast_forward`，从 `11d13c1` 快进到 `1cce239`，退出码 0。两笔均由 `tipical1` 提交：`3799bc8` 与 `1cce239`。
+  - Track A：加固 `v0.115.0` 实盘帧校验/导出器，记录一张铁甲 A10 标准通关局的 118/118 可重放帧、实盘/CPU Top-1 一致 113/118、1,176 个真实权重变体和 43 条 Top-1 翻转；5 屏旧采集器缺 `Zone.PREVIEW` 的分歧已隔离。独立 EX 证据，不改主臂。
+  - Track B：提交盲测、条件知识、去混淆流式评测代码与报告；64 个预检请求体（24+16+24）冻结，阶段一实际调用 0，待后续实跑与评分。合作者报告全仓 598 项测试通过。
+- 合并后验证：`$env:PYTHONPATH='src'; python -m pytest --disable-warnings tests/explain/w2/test_blind_benchmark.py tests/explain/w3/test_host_exporter.py tests/explain/w3/test_live_v0115_import.py tests/explain/w5/test_general_knowledge.py tests/explain/w6/test_streaming_eval.py` → `40 passed`，退出码 0；目标文件 `ruff check --no-cache` 通过。
+- M1-04 job `pwsh-73d8fecda0ef4d07` 仍在运行：训练 10/10 完成（全 `LOSS`，floor 均值 12.30，10 次 notes 更新、压缩 1 次至 3,300 字符）。冻结 notes 评测已完成 5/30：seed 2000/2002/2003/2004/2005 均 `LOSS`、0 error，最高楼层依次为 7、17、17、7、7；累计 1,430,904 tokens。seed 2001 等仍在运行，`aggregate.json` 未生成，M1-04 尚未完成；未启动 B2 或第二个长任务。
