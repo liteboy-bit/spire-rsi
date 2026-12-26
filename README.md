@@ -9,6 +9,8 @@ The repository tracks the research plan, environment setup, experiment protocol,
 - Canonical plan: [docs/LLM-RSI-Research-Plan.md](docs/LLM-RSI-Research-Plan.md)
 - Environment notes: [docs/ENVIRONMENT.md](docs/ENVIRONMENT.md)
 - Artifact handoff: [docs/PROVIDE_ARTIFACTS.md](docs/PROVIDE_ARTIFACTS.md)
+- Task checklist: [docs/TASKS.md](docs/TASKS.md)
+- Implementation and progress log: [docs/PROGRESS.md](docs/PROGRESS.md)
 - GitHub: <https://github.com/liteboy-bit/spire-rsi>
 
 ## Current status

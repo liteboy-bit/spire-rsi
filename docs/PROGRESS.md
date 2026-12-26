@@ -1,0 +1,53 @@
+# Spire RSI 实施与进展记录
+
+本文件为追加式记录，不覆盖历史条目。时间使用 Asia/Shanghai（UTC+8）。
+
+## 2026-12-26（初始化补录）
+
+### M0-01 运行环境与 SpireNet 基线
+- 状态：已完成
+- 实施：准备 STS2 v0.114.0、SpireAdvisor v1.7.4 推理代码、本地 Calc5/Calc6 SpireHost、v2.2 vocab 与六个角色 checkpoint。
+- 验证：`spirenet-eval` 六个角色 seed 11 / A10 全部 `WIN`，`inference_errors=0`；六进程并行单局 232.45–271.42 秒，平均 820.3 决策；单进程 IRONCLAD 718 决策、87.09 秒。
+- 证据：`artifacts/baseline/seed11-asc10-all.json`、`artifacts/probe-full.json`、`docs/ENVIRONMENT.md`。
+- 下一步：实现冻结 LLM 的公开帧控制链路。
+
+### M0-02 网关与 LLM 烟测
+- 状态：已完成
+- 实施：接入 DSH Volcano 网关 `deepseek-v4.1-flash`，设置 `reasoning_effort=xhigh`；包装脚本只在进程内映射凭据。
+- 验证：`llm-smoke` 返回模型 `deepseek-v4-1-flash-261214`，finish `stop`，延迟约 0.926 秒。
+- 证据：`configs/dsh-volcano-gateway.yaml`、`scripts/with_dsh_gateway.ps1`。
+- 下一步：公开帧文本化和合法动作解析。
+
+### M0-03 公开帧渲染与动作解析
+- 状态：已完成
+- 实施：实现 `PublicFrameRenderer`、动作标签、`ACTION <index>` 解析、非法回复修复；补齐卡牌、敌人、遗物、选项等公开表字段渲染；修正 `IfUpgraded` 分支和枚举引用。
+- 验证：`pytest` 观测单测 4 项通过；短程烟测 0 fallback。
+- 证据：`src/spire_rsi/llm/spire_obs.py`、`tests/test_llm_obs.py`、`artifacts/llm-eval/pytest-llm-obs.log`。
+- 下一步：接入单局循环和 CLI。
+
+### M0-04 `llm-eval` 单局循环
+- 状态：已完成
+- 实施：实现 `run_llm_episode` 与 `llm-eval` 子命令；每决策记录 prompt/completion/reasoning token、延迟、回复文本、重试与 fallback；`max_tokens` 提升到 8192 以容纳 `xhigh` reasoning。
+- 验证：10 决策烟测实际耗时 87.046 秒、11 次请求（1 次截断重试）、15,859 tokens、0 fallback；完整仓库测试 22 passed。
+- 证据：`src/spire_rsi/llm/spire_episode.py`、`src/spire_rsi/cli.py`、`artifacts/llm-eval/smoke-10.json`、`artifacts/llm-eval/pytest-all.log`。
+- 下一步：启动完整 IRONCLAD seed 11 / A10 对局并统计真实成本。
+
+### M0-05 完整 LLM 单局（进行中）
+- 状态：进行中
+- 实施：2026-12-26 15:35:19 启动 IRONCLAD seed 11 / A10 的完整冻结 LLM 对局，后台运行，逐决策写入 JSONL。
+- 进展：2026-12-26 15:53 检查已记录 140 个决策，仍在运行；当时最后一步延迟 5.351 秒、无 fallback。完整结果尚未落盘。
+- 证据：`artifacts/llm-eval/ironclad-seed11-full.jsonl`；完成后输出 `ironclad-seed11-full.json`。
+- 下一步：任务结束后记录胜负、决策数、总耗时、token 用量和失败率；再实现批量 reset/step 吞吐基准。
+
+### GitHub 同步与协作准备
+- 状态：已完成
+- 实施：提交 M0 环境、SpireNet 基线、LLM 公开帧循环、脚本、测试和文档；推送到 `main`。
+- 验证：提交 `d1c2dca`，推送成功，工作区与 `origin/main` 同步。
+- 证据：`git log -1 --oneline`；`git status -sb`。
+- 下一步：新增任务清单、进度记录和定时检查机制，便于合作者持续共同开发。
+
+### 进度跟踪机制初始化
+- 状态：已完成
+- 实施：建立 [TASKS.md](TASKS.md) 任务清单和本文件；设定每 30 分钟检查、每日 23:30 汇总。
+- 证据：`docs/TASKS.md`、`docs/PROGRESS.md`。
+- 下一步：按定时任务持续追加实施记录，并在每次状态变化后更新任务清单。
