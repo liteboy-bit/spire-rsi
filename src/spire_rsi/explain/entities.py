@@ -82,8 +82,11 @@ def action(raw, resources, locale):
     label = name(identity["source"], resources, locale) if identity["source"] else (
         {"zh": "跳过", "en": "Skip"}.get(locale, "SKIP") if verb == "SKIP" else verb
     )
-    return {**identity, "action_key": "ak_" + digest(identity)[:32], "legal": legal,
-            "label": label, "restriction": code(raw.get("restriction"), "action.restriction")}
+    out = {**identity, "action_key": "ak_" + digest(identity)[:32], "legal": legal,
+           "label": label, "restriction": code(raw.get("restriction"), "action.restriction")}
+    if "cost" in raw:
+        out["cost"] = number(raw["cost"], "action.cost", optional=False)
+    return out
 
 
 def expand(roots, resources, locale):

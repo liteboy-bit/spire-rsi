@@ -32,7 +32,7 @@ def public_signature(case):
     # import must pass the blind projection before it can influence a split.
     case, _ = make_question(case, "internal-signature-only")
     top = ("game_build", "scene", "role", "act", "floor", "ascension", "player", "deck",
-           "map", "inventory", "selection", "actions")
+           "map", "inventory", "selection", "actions", "scene_context")
     strip = {"label", "labels", "names", "effect", "reason", "fact_id", "source_digest",
              "action_key", "row_index", "session_id", "timestamp", "title", "description"}
     unordered = {"actions", "cards", "counts", "nodes", "edges", "relics", "potions",

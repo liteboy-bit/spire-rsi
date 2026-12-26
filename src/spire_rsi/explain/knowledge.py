@@ -65,8 +65,8 @@ def manual_entries() -> list[dict[str, Any]]:
         _manual(
             "manual-opening-tradeoffs",
             [
-                "NEOWS_TORMENT", "涅奥的苦痛", "NEOWS_FURY", "涅奥之怒",
-                "DOWSING_ROD", "寻龙尺", "POMANDER", "橙型香盒",
+                "relic:NEOWS_TORMENT", "涅奥的苦痛", "card:NEOWS_FURY", "涅奥之怒",
+                "relic:DOWSING_ROD", "寻龙尺", "relic:POMANDER", "橙型香盒",
             ],
             "限同版可核实的手牌、费用、升级差值和地图。",
             "若回收牌1费10伤，3费可打击→回收→重打；升级按差值，任务按相连路径。",
@@ -76,7 +76,7 @@ def manual_entries() -> list[dict[str, Any]]:
         ),
         _manual(
             "manual-exhaust-power",
-            ["DARK_EMBRACE", "黑暗之拥", "KINDLING", "添柴"],
+            ["card:DARK_EMBRACE", "黑暗之拥"],
             "核对本版能力费用、消耗来源和触发频率。",
             "能力需支付启动费用；收益依赖后续消耗与抽牌能否利用。",
             "单张配合不保证首轮兑现；等张替换与无关删牌需区分。",
@@ -84,8 +84,17 @@ def manual_entries() -> list[dict[str, Any]]:
             "硬战前来不及启动时，不以未来配合替代本轮战力。",
         ),
         _manual(
+            "manual-hand-exchange-offer",
+            ["card:STOKE", "添柴"],
+            "核对本版文字与当回合能先使用的手牌。",
+            "若添柴消耗当前手牌并随机补牌，先打出的牌不会一起换走。",
+            "新抽到的随机牌不能作为确定格挡；抓到手段不等于已拥有它。",
+            "比较留存关键牌和消耗换牌的机会成本。",
+            "如果必须保留手中某张牌，先算付费后是否还能使用。",
+        ),
+        _manual(
             "manual-block-vulnerable",
-            ["SHRUG_IT_OFF", "耸肩无视", "COLOSSUS", "巨像"],
+            ["card:SHRUG_IT_OFF", "耸肩无视", "card:COLOSSUS", "巨像"],
             "核对本版格挡、回收、易伤触发条件和费用。",
             "分别比较稳定格挡、依赖敌人状态的收益和回收时剩余费用。",
             "共同收益不能解释两牌排序；只有对跳过上升不构成两牌相对改善。",
@@ -108,7 +117,13 @@ def _candidate_tags(case: Mapping[str, Any]) -> set[str]:
     for action in case.get("actions") or []:
         if not isinstance(action, Mapping) or action.get("legal") is not True:
             continue
-        for field in ("action_key", "source", "label", "verb", "target"):
+        # If a typed source is present its translated display name cannot
+        # override its identity. Label-only legacy fixtures remain supported.
+        source = action.get("source")
+        if isinstance(source, Mapping):
+            source = source.get("canonical_id") or source.get("id")
+        legacy_label = () if isinstance(source, str) and ":" in source else ("label",)
+        for field in ("action_key", "source", *legacy_label, "verb", "target"):
             value = action.get(field)
             if isinstance(value, Mapping):
                 result.update(

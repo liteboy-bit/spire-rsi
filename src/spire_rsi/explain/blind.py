@@ -13,11 +13,11 @@ from .splits import digest
 
 _PUBLIC = {
     "scene", "role", "act", "floor", "ascension", "player", "deck", "map",
-    "inventory", "links", "selection", "facts", "missing", "game_build",
+    "inventory", "links", "selection", "facts", "missing", "game_build", "scene_context",
 }
 _ACTION = {
     "verb", "source", "target", "instance", "target_instance", "upgrade",
-    "slot", "position", "legal", "label", "restriction",
+    "slot", "position", "legal", "label", "restriction", "cost",
 }
 _SAFE = set("""
 status source reason data value values available kind canonical_id instance target_instance
@@ -39,6 +39,8 @@ fights_on_paths_without_camp count_source completed reachable witness earliest_r
 questions elites campfires fights game_build incoming_damage copies_known node_type edges_known
 floor type_id map_id card_id relic_id
 potion_id enemies entity entity_id visible top known remaining_energy
+scene_context map_edges_status mode room boss second_boss event ancient_event act_floor
+map_position modifier_amounts metric
 """.split()) | _PUBLIC | _ACTION
 # Fail closed for unrecognized fields in projected nested material. This is a
 # structural/provenance guard, not an oracle for maliciously encoded free text.
@@ -77,8 +79,25 @@ def _scan(x):
         raise ValueError("not_json")
 
 
+_SCENE_FIELDS = {
+    "map_edges_status", "mode", "room", "boss", "second_boss", "event", "ancient_event",
+    "act_floor", "map_position",
+}
+
+
+def _validate_modifiers(value):
+    if not isinstance(value, list) or any(
+        not isinstance(v, dict) or set(v) != {"canonical_id", "amount"}
+        or not isinstance(v["canonical_id"], str) or not v["canonical_id"].startswith("modifier:")
+        or type(v["amount"]) is not int for v in value
+    ):
+        raise ValueError("invalid_public_modifier_amounts")
+
+
 def _public_copy(x):
     if isinstance(x, dict):
+        if "modifier_amounts" in x:
+            _validate_modifiers(x["modifier_amounts"])
         if not x.keys() <= _SAFE:
             raise ValueError("unregistered_public_field")
         return {k: _public_copy(v) for k, v in x.items()}
@@ -95,6 +114,8 @@ def make_question(case, nonce):
     question = {}
     for k, v in case.items():
         if k in _PUBLIC:
+            if k == "scene_context" and (not isinstance(v, dict) or not v.keys() <= _SCENE_FIELDS):
+                raise ValueError("unregistered_public_scene_context")
             _scan(v)
             question[k] = _public_copy(v)
         elif k not in {"schema", "case_id", "actions"}:
