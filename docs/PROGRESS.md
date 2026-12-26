@@ -397,3 +397,8 @@
 - Track B 实际结果：48 次 DeepSeek 调用、119,442 tokens；盲测 21/24 因长度限制截断，快评 17/24 完整交付，R4-D 仅 3/6 完成且三秒首段 0/6。合作者结论：暂缓侧栏接入及自动 EX-10，先修动作单选表达与推理预算；这推翻上一周期“阶段一 0 调用”的暂态。
 - 合并后验证：`$env:PYTHONPATH='src'; python -m pytest --disable-warnings tests/explain/w6/test_streaming_eval.py` → `4 passed`，退出码 0；目标 Ruff 通过。
 - M1-04 job `pwsh-73d8fecda0ef4d07` 仍在运行：冻结 notes 评测已完成 12/30，全部 `LOSS`、0 error；seed 2000–2011 最高楼层依次为 7、27、17、17、7、7、11、7、9、12、9、9，均值 11.58，累计 3,671,451 tokens。`aggregate.json` 仍未生成，M1-04 未完成；继续等待，不启动 B2 或第二个长任务。
+
+### 2026-12-27 01:27 +08:00 | M1-04 冻结 notes 评测 14/30
+- `sync_github.ps1 -Merge`：直连抓取失败后自动改用本地代理，`FETCH=ok`、`incoming_commits=0`、`MERGE=already_up_to_date`，head `5d6591f`，退出码 0；无新代码变更。
+- M1-04 job `pwsh-73d8fecda0ef4d07` 仍在运行。评测已完成 14/30：seed 2000/2001/2002/2003/2004/2005/2006/2007/2008/2009/2010/2011/2012/2016，全部 `LOSS`、0 error；最高楼层依次为 7、27、17、17、7、7、11、7、9、12、9、9、17、8，均值 11.71，累计 4,338,485 tokens；seed 2013/2014/2015/2017 等仍在运行。
+- `aggregate.json` 仍未生成，M1-04 尚未完成；继续保持单长任务，不启动 B2 或 DSH 批次。
