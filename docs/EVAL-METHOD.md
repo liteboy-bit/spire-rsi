@@ -13,7 +13,7 @@ cd C:\Users\zouwei\Documents\deepseek-harness\default-workspace
 
 - `seed-<seed>.json`：单局摘要（含 usage、timing、invalid/repair/fallback、host log tail）；每个种子完成后原子写入；
 - `seed-<seed>.jsonl`：逐决策协议日志；
-- `aggregate.json`：从成功种子重建的汇总，含置信区间和错误种子列表；
+- `aggregate.json`：从成功种子重建的汇总，含置信区间、错误种子列表和楼层统计；
 - `artifacts/llm-eval/m1-03-meta-val-json.log`：后台运行日志。
 
 运行器只调用 `load_data_splits().seeds("meta-val")`（默认 RSI 访问级别），封存 `test` 会被 `SealedSplitError` 拒绝。批次可恢复：已有成功摘要的种子会跳过，错误/缺失种子会重跑；加 `--force` 可全部重跑，`--limit N` 用于试运行。
@@ -24,6 +24,7 @@ cd C:\Users\zouwei\Documents\deepseek-harness\default-workspace
 - `win_rate_ci95`：Wilson score 95% 置信区间；
 - `invalid_reply_rate = invalid_replies / requests`；`fallback_rate = fallbacks / decisions`；
 - `llm_calls_per_game = requests / n_completed`，`tokens_per_game = total_tokens / n_completed`；
+- `mean_furthest_floor`：成功种子 `furthest_floor` 的均值；`max_furthest_floor`：观测到的最高层；`furthest_floor_by_seed` 保留逐种子值。`furthest_floor` 取整局 `G.TOTAL_FLOOR` 最大值，即累计进入的地图层数（重置时为 1）；
 - 同时记录 prompt/completion/reasoning token、平均 LLM 延迟、单局 wall time 和整批 wall time；
 - 汇总 schema 为 `spire-eval-aggregate-v1`，指标实现见 `src/spire_rsi/eval_stats.py`。
 

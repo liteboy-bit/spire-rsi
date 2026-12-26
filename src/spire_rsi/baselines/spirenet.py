@@ -18,6 +18,7 @@ from pathlib import Path
 from typing import Any
 
 from ..config import REPO_ROOT, AppConfig
+from ..floor_progress import FloorProgress
 
 DEFAULT_CHARACTERS = ("IRONCLAD", "SILENT", "DEFECT", "REGENT", "NECROBINDER", "FOOL")
 RESULT_NAMES = {0: "IN_PROGRESS", 1: "WIN", 2: "LOSS", 3: "ABORTED"}
@@ -201,6 +202,7 @@ class SpireNetBaseline:
         )
 
         started = time.perf_counter()
+        floor_progress = FloorProgress()
         summary: dict[str, Any] = {
             "ok": False,
             "character": self.character,
@@ -227,6 +229,7 @@ class SpireNetBaseline:
             "inference_errors": 0,
             "error": None,
             "log": str(log_path),
+            **floor_progress.as_summary_fields(),
         }
 
         decisions = 0
@@ -239,6 +242,8 @@ class SpireNetBaseline:
                 self.model,
                 ux_guard=self.ux_guard,
             )
+            from spire.schema import G  # type: ignore
+
             with self._host_process_cls(host_config) as host:
                 frame = host.reset(
                     seed,
@@ -246,6 +251,7 @@ class SpireNetBaseline:
                     ascension=ascension,
                     flags=int(self.model.reset_flags),
                 )
+                floor_progress.observe(int(frame.gvals[G.TOTAL_FLOOR]))
                 while not frame.is_terminal and decisions < max_decisions:
                     req_id += 1
                     response = engine.infer(
@@ -270,6 +276,7 @@ class SpireNetBaseline:
                     if first_action is None:
                         first_action = action
                     frame = host.step(action)
+                    floor_progress.observe(int(frame.gvals[G.TOTAL_FLOOR]))
                     prev_action = action
                     decisions += 1
 
@@ -297,6 +304,7 @@ class SpireNetBaseline:
                     encoding="utf-8", errors="replace"
                 ).splitlines()[-20:]
 
+        summary.update(floor_progress.as_summary_fields())
         summary["wall_seconds"] = round(time.perf_counter() - started, 3)
         return summary
 
@@ -307,6 +315,11 @@ def _aggregate(episodes: list[dict[str, Any]]) -> dict[str, Any]:
     losses = sum(1 for episode in completed if episode.get("result") == 2)
     errors = sum(1 for episode in episodes if episode.get("error"))
     truncated = sum(1 for episode in episodes if episode.get("truncated"))
+    floor_rows = [
+        int(episode["furthest_floor"])
+        for episode in episodes
+        if not episode.get("error") and episode.get("furthest_floor") is not None
+    ]
     return {
         "episodes": len(episodes),
         "completed": len(completed),
@@ -321,6 +334,10 @@ def _aggregate(episodes: list[dict[str, Any]]) -> dict[str, Any]:
             if completed
             else 0.0
         ),
+        "mean_furthest_floor": (
+            sum(floor_rows) / len(floor_rows) if floor_rows else 0.0
+        ),
+        "max_furthest_floor": max(floor_rows) if floor_rows else 0,
     }
 
 

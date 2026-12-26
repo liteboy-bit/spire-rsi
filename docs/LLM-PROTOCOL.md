@@ -30,6 +30,9 @@ JSON Schema 常量可从 `spire_rsi.protocol.ACTION_JSON_SCHEMA` 读取。
   "step": 1,
   "step_id": 1,
   "kind": 2,
+  "act": 1,
+  "act_floor": 1,
+  "total_floor": 1,
   "action": 0,
   "label": "END_TURN",
   "response": "{\"schema_version\":\"spire-action-v1\",\"action_index\":0}",
@@ -53,9 +56,17 @@ JSON Schema 常量可从 `spire_rsi.protocol.ACTION_JSON_SCHEMA` 读取。
 - `schema_version: "spire-episode-log-v1"`；
 - `action_protocol`: `json` 或 `legacy_text`；
 - `policy.action_schema_version`: JSON 协议为 `spire-action-v1`，旧文本协议为 `legacy-text`；
+- 楼层字段：决策日志记录该决策执行前的 `act`（1 基幕号）、`act_floor`（幕内层数）和 `total_floor`（整局累计层数）；摘要记录 `furthest_floor`（整局观察到的最大 `total_floor`）和 `final_floor`（最后一次观察值）。`G.TOTAL_FLOOR` 是整局累计进入的地图点数，重置时为 1，因此“爬到第几层”取 `furthest_floor`，不是幕内的 `act_floor`；
 - 既有计数字段：`decisions`、`invalid_replies`、`repair_requests`、`fallbacks`、`usage`、`timing`、`model_seen`、`error` 等。
 
-写入前分别调用 `validate_decision_record()` / `validate_episode_summary()`，缺少必填字段、版本不符、协议名不符或 `terminal` 与 `result` 不一致会显式报错。
+写入前分别调用 `validate_decision_record()` / `validate_episode_summary()`，缺少必填字段、版本不符、协议名不符、楼层字段类型不对、`furthest_floor < final_floor` 或 `terminal` 与 `result` 不一致会显式报错。
+
+旧产物缺少楼层字段时，可用 `scripts/annotate_floors.py` 对已记录动作做确定性重放并回填，不新增 LLM 调用：
+
+```powershell
+$env:PYTHONPATH = "src"
+python scripts\annotate_floors.py --output-dir artifacts\llm-eval\m1-03-meta-val-json
+```
 
 ## 命令与验证
 

@@ -28,6 +28,9 @@ def _decision() -> dict:
         "step": 1,
         "step_id": 1,
         "kind": 2,
+        "act": 1,
+        "act_floor": 3,
+        "total_floor": 3,
         "action": 0,
         "label": "END_TURN",
         "response": _action(0),
@@ -76,6 +79,8 @@ def _summary() -> dict:
         "fallbacks": 0,
         "error": None,
         "model_seen": "test-model",
+        "furthest_floor": 3,
+        "final_floor": 3,
         "usage": {},
         "timing": {},
     }
@@ -127,6 +132,16 @@ def test_decision_and_summary_schemas_validate_fixed_fields() -> None:
     bad_summary["terminal"] = False
     with pytest.raises(ValueError, match="non-terminal"):
         validate_episode_summary(bad_summary)
+
+    bad_floor_summary = dict(summary)
+    bad_floor_summary["furthest_floor"] = 2
+    with pytest.raises(ValueError, match="furthest_floor"):
+        validate_episode_summary(bad_floor_summary)
+
+    bad_decision_floor = dict(decision)
+    del bad_decision_floor["total_floor"]
+    with pytest.raises(ValueError, match="missing fields"):
+        validate_decision_record(bad_decision_floor)
 
 
 def test_repair_prompts_format_without_breaking_json_example() -> None:

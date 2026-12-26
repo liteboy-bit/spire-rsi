@@ -42,6 +42,9 @@ DECISION_LOG_REQUIRED = frozenset(
         "step",
         "step_id",
         "kind",
+        "act",
+        "act_floor",
+        "total_floor",
         "action",
         "label",
         "response",
@@ -92,6 +95,8 @@ EPISODE_LOG_REQUIRED = frozenset(
         "fallbacks",
         "error",
         "model_seen",
+        "furthest_floor",
+        "final_floor",
         "usage",
         "timing",
     }
@@ -146,6 +151,10 @@ def validate_decision_record(record: Mapping[str, Any]) -> None:
         raise ValueError("unknown action_protocol")
     if not isinstance(record["step"], int) or record["step"] < 1:
         raise ValueError("decision step must be a positive integer")
+    for field in ("act", "act_floor", "total_floor"):
+        value = record[field]
+        if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+            raise ValueError(f"decision {field} must be a non-negative integer")
     if not isinstance(record["action"], int) or record["action"] < 0:
         raise ValueError("decision action must be a non-negative integer")
     if not isinstance(record["invalid_texts"], list):
@@ -168,6 +177,12 @@ def validate_episode_summary(summary: Mapping[str, Any]) -> None:
         raise ValueError("episode summary schema_version mismatch")
     if summary["action_protocol"] not in {"json", "legacy_text"}:
         raise ValueError("unknown action_protocol")
+    for field in ("furthest_floor", "final_floor"):
+        value = summary[field]
+        if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+            raise ValueError(f"episode {field} must be a non-negative integer")
+    if summary["furthest_floor"] < summary["final_floor"]:
+        raise ValueError("furthest_floor must be >= final_floor")
     if not summary["terminal"] and summary["result"] is not None:
         raise ValueError("non-terminal summary must not carry a result")
     if summary["terminal"] and summary["result"] is None:

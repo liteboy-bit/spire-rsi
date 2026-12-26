@@ -25,6 +25,7 @@ VENDOR_ROOT = REPO_ROOT / "vendor" / "spirenet"
 sys.path.insert(0, str(VENDOR_ROOT / "py"))
 
 from spire.host import HostConfig, HostProcess  # noqa: E402
+from spire.schema import G  # noqa: E402
 from spire.vocab import Catalog, Vocab  # noqa: E402
 
 G_TERMINAL_REASON = 49
@@ -105,12 +106,18 @@ def main() -> int:
     result = None
     terminal_reason = None
     policy_decisions = None
+    furthest_floor = 0
+    final_floor = 0
     try:
         with HostProcess(cfg) as host:
             char_id = vocab.id("character", args.character)
             frame = host.reset(args.seed, [char_id], ascension=args.ascension)
+            final_floor = int(frame.gvals[G.TOTAL_FLOOR])
+            furthest_floor = max(furthest_floor, final_floor)
             while not frame.is_terminal and decisions < args.max_steps:
                 frame = host.step(rng.randrange(frame.n_actions))
+                final_floor = int(frame.gvals[G.TOTAL_FLOOR])
+                furthest_floor = max(furthest_floor, final_floor)
                 decisions += 1
             result = {0: "IN_PROGRESS", 1: "WIN", 2: "LOSS", 3: "ABORTED"}.get(
                 int(frame.result), str(frame.result)
@@ -136,6 +143,8 @@ def main() -> int:
         "ascension": args.ascension,
         "seed": args.seed,
         "decisions": decisions,
+        "furthest_floor": furthest_floor,
+        "final_floor": final_floor,
         "terminal": frame.is_terminal,
         "result": result,
         "terminal_reason": terminal_reason,

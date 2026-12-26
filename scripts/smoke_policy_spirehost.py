@@ -22,6 +22,7 @@ sys.path.insert(0, str(SERVER_ROOT))
 
 import infer  # noqa: E402
 from spire.host import HostConfig, HostProcess  # noqa: E402
+from spire.schema import G  # noqa: E402
 from spire.vocab import Catalog, Vocab  # noqa: E402
 
 G_TERMINAL_REASON = 49
@@ -131,6 +132,8 @@ def main() -> int:
     terminal_reason: int | None = None
     policy_decisions: int | None = None
     first_action: int | None = None
+    furthest_floor = 0
+    final_floor = 0
     inference_errors = 0
     t0 = time.perf_counter()
     try:
@@ -141,6 +144,8 @@ def main() -> int:
                 ascension=args.ascension,
                 flags=int(model.reset_flags),
             )
+            final_floor = int(frame.gvals[G.TOTAL_FLOOR])
+            furthest_floor = max(furthest_floor, final_floor)
             while not frame.is_terminal and decisions < args.max_steps:
                 req_id += 1
                 resp = engine.infer(
@@ -162,6 +167,8 @@ def main() -> int:
                 if first_action is None:
                     first_action = action
                 frame = host.step(action)
+                final_floor = int(frame.gvals[G.TOTAL_FLOOR])
+                furthest_floor = max(furthest_floor, final_floor)
                 prev_action = action
                 decisions += 1
             if frame.is_terminal:
@@ -189,6 +196,8 @@ def main() -> int:
         "seed": args.seed,
         "decisions": decisions,
         "first_action": first_action,
+        "furthest_floor": furthest_floor,
+        "final_floor": final_floor,
         "terminal": frame.is_terminal,
         "result": result,
         "result_name": {0: "IN_PROGRESS", 1: "WIN", 2: "LOSS", 3: "ABORTED"}.get(

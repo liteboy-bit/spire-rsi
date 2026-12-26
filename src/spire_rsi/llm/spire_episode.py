@@ -13,6 +13,7 @@ from typing import Any
 
 from ..baselines.spirenet import SpireNetRuntimePaths, _host_env
 from ..config import REPO_ROOT, AppConfig, LLMConfig
+from ..floor_progress import FloorProgress
 from ..llm.client import LLMRequestError, LLMUsage, OpenAIChatClient
 from ..protocol import (
     ACTION_SCHEMA_VERSION,
@@ -184,6 +185,7 @@ def run_llm_episode(
     first_action: int | None = None
     model_seen: str | None = None
     error: str | None = None
+    floor_progress = FloorProgress()
     summary: dict[str, Any] = {
         "schema": "llm-episode-v1",
         "schema_version": EPISODE_LOG_SCHEMA_VERSION,
@@ -222,6 +224,7 @@ def run_llm_episode(
         "fallbacks": 0,
         "error": None,
         "model_seen": None,
+        **floor_progress.as_summary_fields(),
     }
 
     frame: Any = None
@@ -234,9 +237,13 @@ def run_llm_episode(
                 flags=int(app.runtime.reset_flags),
             )
             reset_time = time.perf_counter() - reset_started
+            floor_progress.observe(int(frame.gvals[G.TOTAL_FLOOR]))
             while not frame.is_terminal and decisions < limit:
                 kind = int(frame.gvals[G.KIND])
                 step_id = int(frame.step_id)
+                act = int(frame.gvals[G.ACT_INDEX]) + 1
+                act_floor = int(frame.gvals[G.ACT_FLOOR])
+                total_floor = int(frame.gvals[G.TOTAL_FLOOR])
                 decision_started = time.perf_counter()
                 render_started = time.perf_counter()
                 observation, action_labels = renderer.render(frame)
@@ -307,6 +314,7 @@ def run_llm_episode(
                 label = action_labels[action]
                 step_started = time.perf_counter()
                 frame = host.step(int(action))
+                floor_progress.observe(int(frame.gvals[G.TOTAL_FLOOR]))
                 host_step_time += time.perf_counter() - step_started
                 decision_time += time.perf_counter() - decision_started
                 decisions += 1
@@ -317,6 +325,9 @@ def run_llm_episode(
                         "step": decisions,
                         "step_id": step_id,
                         "kind": kind,
+                        "act": act,
+                        "act_floor": act_floor,
+                        "total_floor": total_floor,
                         "action": int(action),
                         "label": label,
                         "response": reply_text,
@@ -372,6 +383,7 @@ def run_llm_episode(
             else []
         )
 
+    summary.update(floor_progress.as_summary_fields())
     wall = time.perf_counter() - started
     summary["usage"] = usage.as_dict()
     summary["timing"] = {

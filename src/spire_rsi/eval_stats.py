@@ -50,6 +50,12 @@ def aggregate_summaries(
     invalid_replies = total_field("invalid_replies")
     fallbacks = total_field("fallbacks")
     wall_seconds = sum(float((row.get("timing") or {}).get("wall_seconds", 0.0)) for row in rows)
+    floor_rows = [
+        int(row["furthest_floor"])
+        for row in rows
+        if isinstance(row.get("furthest_floor"), int)
+        and not isinstance(row.get("furthest_floor"), bool)
+    ]
 
     aggregate: dict[str, Any] = {
         "schema_version": "spire-eval-aggregate-v1",
@@ -66,6 +72,16 @@ def aggregate_summaries(
         "fallbacks": fallbacks,
         "fallback_rate": fallbacks / decisions if decisions else None,
         "repair_requests": total_field("repair_requests"),
+        "mean_furthest_floor": (
+            sum(floor_rows) / len(floor_rows) if floor_rows else None
+        ),
+        "max_furthest_floor": max(floor_rows) if floor_rows else None,
+        "furthest_floor_by_seed": {
+            str(row.get("seed")): row["furthest_floor"]
+            for row in rows
+            if isinstance(row.get("furthest_floor"), int)
+            and not isinstance(row.get("furthest_floor"), bool)
+        },
         "decisions": decisions,
         "requests": requests,
         "llm_calls_per_game": requests / n if n else None,

@@ -209,3 +209,10 @@
 - 进行中与旧摘要：seed 2001、2004 正在重跑；目录中它们的摘要仍是 16:42 首轮失败的 `KeyError` 旧结果，不能计入有效局，重跑成功后会覆盖。seed 2006、2007 已开始。`aggregate.json` 尚未生成。
 - 动作：未启动新的长任务，避免与当前批次并行；M1-03 保持进行中。
 - 下一步：等待 30 个种子完成（或至少等待当前批次结束），再读取 `aggregate.json` 写入正式胜率、Wilson CI、invalid rate、token、延迟和失败种子；完成后进入 M1-04。
+
+### 2026-12-26 17:47 +08:00 | 所有对局记录爬到第几层
+- 实现：新增 `src/spire_rsi/floor_progress.py`，跟踪公开 `G.TOTAL_FLOOR` 的最大值与最终值；`run_llm_episode` 和 `SpireNetBaseline.run_episode` 的摘要写入 `furthest_floor`/`final_floor`，逐决策日志写入执行前 `act`/`act_floor`/`total_floor`。`G.TOTAL_FLOOR` 是整局累计进入的地图点数（重置时 1），因此“爬到第几层”取 `furthest_floor`。
+- 统计：`eval_stats.aggregate_summaries` 增加 `mean_furthest_floor`、`max_furthest_floor`、`furthest_floor_by_seed`；协议校验必填、类型及 `furthest_floor >= final_floor`。旧批次缺字段时可由 `scripts/annotate_floors.py` 确定性重放回填，不增加 LLM 调用。
+- 验证：`python -m pytest --disable-warnings` → `377 passed`，退出码 0；假 LLM 客户端 3 决策 smoke 得到 `furthest_floor=2` 且首条决策 `act=1/act_floor=1/total_floor=1`，日志校验通过；SpireNetBaseline 2 决策 smoke 得到 `furthest_floor=2`。`scripts/smoke_spirehost.py` 与 `scripts/smoke_policy_spirehost.py` 的输出摘要也补充 `furthest_floor`/`final_floor`。证据：`src/spire_rsi/floor_progress.py`、`scripts/annotate_floors.py`、`tests/test_floor_progress.py`、`tests/test_protocol.py`、`tests/test_eval_stats.py`、`docs/LLM-PROTOCOL.md`。
+- 进行中：M1-03 批次 `pwsh-93198f08f13b4576` 仍用旧代码运行；待其结束后回填各已完成局的楼层并重建 `aggregate.json`，再记录正式胜率/CI 与楼层统计。
+- 下一步：等待当前批次结束后运行 `annotate_floors.py` 和 `eval_llm_val.py` 重建汇总，随后自动进入 M1-04。

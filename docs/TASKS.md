@@ -63,10 +63,12 @@
 - [ ] **M1-03 零样本基线 B**：在 `meta-val` 上跑一批对局，记录胜率、invalid rate、token、延迟和置信区间。
   - 状态：进行中（2026-12-26 17:25 +08:00 重启批次检查：4 个有效完整局均为 LOSS；seed 2001/2004 正在重跑，seed 2006/2007 已开始）
   - 实施：新增 `src/spire_rsi/eval_stats.py`（Wilson 95% CI 与失败局隔离汇总）和 `scripts/eval_llm_val.py`（按 `meta-val` 种子可恢复批量运行、逐局原子摘要、`aggregate.json`）；`docs/EVAL-METHOD.md` 固定指标定义与命令。
+  - 楼层记录：新增 `src/spire_rsi/floor_progress.py`；LLM 与 SpireNet 对局摘要记录 `furthest_floor`/`final_floor`，逐决策日志记录执行前 `act`/`act_floor`/`total_floor`。`eval_stats.aggregate_summaries` 增加 `mean_furthest_floor`、`max_furthest_floor` 和逐种子楼层。`scripts/annotate_floors.py` 可对已结束但缺字段的旧动作日志做确定性重放回填。定义见 `docs/LLM-PROTOCOL.md`。
   - 运行：后台 job `pwsh-93198f08f13b4576`，输出 `artifacts/llm-eval/m1-03-meta-val-json/`，日志 `artifacts/llm-eval/m1-03-meta-val-json.log`。5 决策 smoke 已通过（seed 2000，5 requests、8,274 tokens、invalid 0、fallback 0，exit 0）。
   - 修复：首轮正式批次（job `pwsh-d167d823ab55442d`）触发 `KeyError: '"schema_version"'`；根因是 `JSON_REPAIR_PROMPT` 的 JSON 花括号未按 `.format` 转义，非法回复进入修复时失败。已修复并新增回归测试，`python -m pytest -q` 为 46 passed；首轮任务已停止并重启。
-  - 待办：等待 30 局完成，读取 `aggregate.json` 写入胜率/CI/invalid rate/token/延迟/失败种子；完成后自动进入 M1-04。
-  - 证据（进行中）：`src/spire_rsi/eval_stats.py`、`scripts/eval_llm_val.py`、`tests/test_eval_stats.py`、`docs/EVAL-METHOD.md`、`artifacts/llm-eval/m1-03-smoke/`、`tests/test_protocol.py`。
+  - 楼层验证：`tests/test_floor_progress.py`、`tests/test_protocol.py`、`tests/test_eval_stats.py` 通过；当前全量测试 `377 passed`。用假 LLM 客户端做 3 决策 smoke，摘要 `furthest_floor=2`、首条决策 `act=1/act_floor=1/total_floor=1`；SpireNetBaseline 2 决策 smoke 输出 `furthest_floor=2`。旧批次完成后再用重放脚本回填并重建 `aggregate.json`。
+  - 待办：等待 30 局完成，回填楼层、读取 `aggregate.json` 写入胜率/CI/invalid rate/token/延迟/失败种子；完成后自动进入 M1-04。
+  - 证据（进行中）：`src/spire_rsi/eval_stats.py`、`scripts/eval_llm_val.py`、`src/spire_rsi/floor_progress.py`、`scripts/annotate_floors.py`、`tests/test_floor_progress.py`、`tests/test_eval_stats.py`、`docs/EVAL-METHOD.md`、`artifacts/llm-eval/m1-03-smoke/`、`tests/test_protocol.py`。
 - [ ] **M1-04 bounded notes 基线 C**：实现经验记忆并评测。
   - 状态：待办
 - [ ] **M1-05 成本估算**：给出 RSI 每轮及总成本的估算方法。

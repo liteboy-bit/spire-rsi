@@ -12,6 +12,8 @@ def _summary(seed: int, result: str, *, error: str | None = None) -> dict:
         "invalid_replies": 1,
         "repair_requests": 1,
         "fallbacks": 0,
+        "furthest_floor": 12,
+        "final_floor": 12,
         "model_seen": "model-x",
         "usage": {
             "requests": 2,
@@ -54,5 +56,8 @@ def test_aggregate_keeps_errors_out_of_completed_metrics() -> None:
     assert result["llm_calls_per_game"] == 2
     assert result["tokens_per_game"] == 15
     assert result["seeds_completed"] == [2000, 2001]
+    assert result["mean_furthest_floor"] == 12.0
+    assert result["max_furthest_floor"] == 12
+    assert result["furthest_floor_by_seed"] == {"2000": 12, "2001": 12}
     assert result["error_seeds"] == [{"seed": 2002, "error": "LLMRequestError: timeout"}]
     assert result["win_rate_ci95"] is not None
