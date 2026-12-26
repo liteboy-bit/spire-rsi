@@ -457,3 +457,10 @@
 - 运行状态：`job_output` 状态 running；日志确认 seed 2008/2013/2014/2015 已启动但未终态；`aggregate.json` 仍不存在。当前只是部分结果，不能与完整 B 对照或判定是否晋级。
 - Issue：`scripts/sync_github_issues.ps1 -UpdateIssues` 退出码 0；Open 4、Closed 1；M1 `5/8`、M2 `0/6`、M3 `0/3`、M4 `0/2`，M1-08 未完成。
 - 决策与下一步：保持单一 B2 job，不启动第二个模型批次；等 30/30 终态后核验聚合、配对楼层差与失败切片。
+
+### 2026-12-27 04:55 +08:00 | 定时同步：B2 已完成 15/30，全部 LOSS
+- 同步：`scripts/sync_github.ps1 -Merge` → `worktree_clean=True`、`FETCH=ok`、`incoming_commits=0`、`MERGE=already_up_to_date`、head `79dbf88`，退出码 0。
+- 产物核验（读取 `artifacts/llm-eval/m1-08-b2-meta-val-json/seed-*.json`）：终态摘要 15 份（新增 2008/2013/2016）；15 局均 `LOSS`、15 completed、0 error；`furthest_floor` 合计 198，均值 13.20、最大 25；1,775 decisions、97 invalid replies、8 fallbacks；`usage.total_tokens` 合计 4,501,342；15 份摘要的 `policy.observation_mode` 均为 `full_public_cards`。
+- 运行状态：`job_output` 状态 running；日志确认 seed 2014/2015/2017/2018 仍未终态；`aggregate.json` 仍不存在。当前只是部分结果，不能与完整 B 对照或判定是否晋级。
+- Issue：`scripts/sync_github_issues.ps1 -UpdateIssues` 退出码 0；Open 4、Closed 1；M1 `5/8`、M2 `0/6`、M3 `0/3`、M4 `0/2`，M1-08 未完成。
+- 决策与下一步：保持单一 B2 job，不启动第二个模型批次；等 30/30 终态后核验聚合、配对楼层差与失败切片。
