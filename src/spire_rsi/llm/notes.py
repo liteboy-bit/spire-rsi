@@ -248,6 +248,7 @@ class NotesUpdate:
     compressed: bool
     usage: list[dict[str, Any]]
     models: list[str]
+    error: str | None = None
 
 
 def _usage_dict(usage: LLMUsage) -> dict[str, int]:
@@ -282,6 +283,7 @@ def reflect_notes(
     additions = ""
     usage: list[dict[str, Any]] = []
     models: list[str] = []
+    error: str | None = None
     try:
         response = _request(
             client,
@@ -299,15 +301,43 @@ def reflect_notes(
             ],
             max_tokens=max_tokens,
         )
-    except Exception:  # noqa: BLE001 - reflection failure must not hide the episode
+    except Exception as exc:  # noqa: BLE001 - reflection failure must not hide the episode
         response = None
+        error = f"{type(exc).__name__}: {exc}"
     if response is not None:
         usage.append(_usage_dict(response.usage))
         if response.model:
             models.append(response.model)
         candidate = _clean_notes(response.text)
-        if candidate and candidate != "NO_NEW_NOTES":
+        if not candidate:
+            error = "empty reflection reply"
+        elif candidate != "NO_NEW_NOTES":
             additions = candidate
+
+    if error is not None:
+        # Do not mark the seed as reflected: a later resume can reuse the
+        # already-written episode summary and retry only the reflection call.
+        state.history.append(
+            {
+                "seed": int(seed),
+                "added_chars": 0,
+                "compressed": False,
+                "chars_before": len(state.text),
+                "chars_after": len(state.text),
+                "usage": usage,
+                "models": models,
+                "error": error,
+            }
+        )
+        state.history = state.history[-200:]
+        return NotesUpdate(
+            state=state,
+            added_chars=0,
+            compressed=False,
+            usage=usage,
+            models=models,
+            error=error,
+        )
 
     before = state.text.strip()
     combined = before
@@ -358,6 +388,7 @@ def reflect_notes(
             "chars_after": len(combined),
             "usage": usage,
             "models": models,
+            "error": error,
         }
     )
     state.history = state.history[-200:]
@@ -368,4 +399,5 @@ def reflect_notes(
         compressed=compressed,
         usage=usage,
         models=models,
+        error=error,
     )

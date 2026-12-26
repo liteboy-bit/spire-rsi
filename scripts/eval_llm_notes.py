@@ -160,41 +160,44 @@ def _run_train(
     for seed in seeds:
         summary_path = train_dir / f"seed-{seed}.json"
         existing = _load_summary(summary_path)
-        if (
-            not args.force
-            and existing is not None
-            and not existing.get("error")
-            and seed in state.train_seeds
-        ):
-            print(f"[train {seed}] skip completed", flush=True)
-            continue
-        print(f"[train {seed}] start", flush=True)
-        try:
-            result = run_llm_episode(
-                config,
-                paths,
-                character=args.character,
-                seed=seed,
-                ascension=splits.ascension if args.ascension is None else args.ascension,
-                max_decisions=args.max_decisions,
-                output_log=train_dir / f"seed-{seed}.jsonl",
-                action_protocol="json",
-                notes=state.text,
-                progress=lambda message, seed=seed: print(
-                    f"[train {seed}] {message}", flush=True
-                ),
-            )
-        except Exception as exc:  # noqa: BLE001 - keep training resumable
-            result = {
-                "seed": seed,
-                "error": f"{type(exc).__name__}: {exc}",
-                "result_name": "ERROR",
-            }
-        _write_json(summary_path, result)
-        if result.get("error"):
-            failures += 1
-            print(f"[train {seed}] failed: {result['error']}", flush=True)
-            continue
+        if not args.force and existing is not None and not existing.get("error"):
+            if seed in state.train_seeds:
+                print(f"[train {seed}] skip completed", flush=True)
+                continue
+            # Episode cost is already paid; only the reflection call failed or
+            # the previous run stopped between the summary and notes saves.
+            result = existing
+            reused = True
+        else:
+            reused = False
+        if not reused:
+            print(f"[train {seed}] start", flush=True)
+            try:
+                result = run_llm_episode(
+                    config,
+                    paths,
+                    character=args.character,
+                    seed=seed,
+                    ascension=splits.ascension if args.ascension is None else args.ascension,
+                    max_decisions=args.max_decisions,
+                    output_log=train_dir / f"seed-{seed}.jsonl",
+                    action_protocol="json",
+                    notes=state.text,
+                    progress=lambda message, seed=seed: print(
+                        f"[train {seed}] {message}", flush=True
+                    ),
+                )
+            except Exception as exc:  # noqa: BLE001 - keep training resumable
+                result = {
+                    "seed": seed,
+                    "error": f"{type(exc).__name__}: {exc}",
+                    "result_name": "ERROR",
+                }
+            _write_json(summary_path, result)
+            if result.get("error"):
+                failures += 1
+                print(f"[train {seed}] failed: {result['error']}", flush=True)
+                continue
         digest = build_episode_digest(result, train_dir / f"seed-{seed}.jsonl")
         update = reflect_notes(
             client,
@@ -204,6 +207,10 @@ def _run_train(
             seed=seed,
         )
         save_notes_state(notes_path, state)
+        if update.error:
+            failures += 1
+            print(f"[train {seed}] reflection failed: {update.error}", flush=True)
+            continue
         print(
             f"[train {seed}] done result={result.get('result_name')} "
             f"floor={result.get('furthest_floor')} notes_chars={len(update.state.text)} "
@@ -352,7 +359,7 @@ def main(argv: list[str] | None = None) -> int:
 
     failures = 0
     if args.phase in {"train", "all"}:
-        failures += _run_train(
+        train_failures = _run_train(
             args,
             config=config,
             paths=paths,
@@ -361,6 +368,14 @@ def main(argv: list[str] | None = None) -> int:
             notes_path=notes_path,
             output_dir=output_dir,
         )
+        failures += train_failures
+        if train_failures:
+            print(
+                f"training incomplete ({train_failures} failed); "
+                "evaluation skipped",
+                flush=True,
+            )
+            return 1
     if args.phase in {"eval", "all"}:
         failures += _run_eval(
             args,

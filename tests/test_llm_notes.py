@@ -135,3 +135,19 @@ def test_reflect_notes_deterministic_fallback_when_compression_is_too_long() -> 
     )
     assert update.compressed is True
     assert len(state.text) <= 12
+
+
+def test_reflect_notes_empty_reply_is_retryable() -> None:
+    client = _FakeClient([""])
+    state = NotesState(text="existing", max_chars=100)
+    update = reflect_notes(
+        client,
+        state,
+        {"result_name": "LOSS", "seed": 10},
+        "episode digest",
+        seed=10,
+    )
+    assert update.error == "empty reflection reply"
+    assert state.text == "existing"
+    assert 10 not in state.train_seeds
+    assert state.history[-1]["error"] == "empty reflection reply"
