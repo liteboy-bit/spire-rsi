@@ -1,0 +1,22 @@
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.env
+*.log
+
+# Local runtime/model/data artifacts (large, version-specific, not portable)
+runtime/
+models/
+data/
+logs/
+runs/
+artifacts/
+*.dll
+*.so
+*.dylib
+
+# Local overrides
+configs/*.local.yaml

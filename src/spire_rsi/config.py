@@ -1,0 +1,150 @@
+"""Configuration loading for the spire-rsi research scaffold.
+
+The defaults are intentionally small. Runtime/model paths are supplied through
+environment variables or local YAML overrides so that large and version-specific
+artifacts stay out of git.
+"""
+
+from __future__ import annotations
+
+import os
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+import yaml
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+
+
+def _path_from(value: Any) -> Path | None:
+    if value in (None, ""):
+        return None
+    return Path(str(value)).expanduser()
+
+
+def _env_path(name: str) -> Path | None:
+    value = os.environ.get(name)
+    return _path_from(value) if value else None
+
+
+@dataclass(frozen=True)
+class RuntimeConfig:
+    library: Path | None = None
+    vocab_dir: Path | None = None
+    threads: int = 4
+    reset_flags: int = 268434203
+    max_decisions: int = 30000
+    expected_abi_version: int = 2
+
+
+@dataclass(frozen=True)
+class SpireConfig:
+    advisor_server: Path | None = None
+    train_dir: Path | None = None
+    checkpoint: Path | None = None
+
+
+@dataclass(frozen=True)
+class LLMConfig:
+    provider: str = "openai-compatible"
+    base_url: str | None = None
+    model: str | None = None
+    temperature: float = 0.0
+    max_tokens: int = 512
+    timeout_seconds: int = 60
+
+
+@dataclass(frozen=True)
+class EvalConfig:
+    characters: list[str] = field(default_factory=list)
+    ascension: int = 0
+    seeds: list[int] = field(default_factory=list)
+    metrics: list[str] = field(default_factory=list)
+
+
+@dataclass(frozen=True)
+class RSIConfig:
+    enabled: bool = True
+    max_rounds: int = 5
+    candidates_per_round: int = 4
+    validation_seeds: list[int] = field(default_factory=list)
+    test_seeds: list[int] = field(default_factory=list)
+    gate: str = "paired_bootstrap"
+
+
+@dataclass(frozen=True)
+class AppConfig:
+    project: dict[str, Any]
+    runtime: RuntimeConfig
+    spire: SpireConfig
+    llm: LLMConfig
+    eval: EvalConfig
+    rsi: RSIConfig
+
+
+def default_config_path() -> Path:
+    return REPO_ROOT / "configs" / "default.yaml"
+
+
+def load_config(path: str | Path | None = None) -> AppConfig:
+    """Load YAML defaults, then apply environment overrides."""
+
+    config_path = Path(path) if path else default_config_path()
+    raw: dict[str, Any] = {}
+    if config_path.is_file():
+        loaded = yaml.safe_load(config_path.read_text(encoding="utf-8"))
+        if isinstance(loaded, dict):
+            raw = loaded
+
+    runtime_raw = raw.get("runtime") or {}
+    spire_raw = raw.get("spire") or {}
+    llm_raw = raw.get("llm") or {}
+    eval_raw = raw.get("eval") or {}
+    rsi_raw = raw.get("rsi") or {}
+
+    runtime = RuntimeConfig(
+        library=_env_path("SPIRE_FAST_RUNTIME") or _path_from(runtime_raw.get("library")),
+        vocab_dir=_env_path("SPIRE_VOCAB_DIR") or _path_from(runtime_raw.get("vocab_dir")),
+        threads=int(runtime_raw.get("threads", 4)),
+        reset_flags=int(runtime_raw.get("reset_flags", 268434203)),
+        max_decisions=int(runtime_raw.get("max_decisions", 30000)),
+        expected_abi_version=int(runtime_raw.get("expected_abi_version", 2)),
+    )
+
+    spire = SpireConfig(
+        advisor_server=_env_path("SPIRE_ADVISOR_SERVER")
+        or _path_from(spire_raw.get("advisor_server")),
+        train_dir=_env_path("SPIRE_TRAIN_DIR") or _path_from(spire_raw.get("train_dir")),
+        checkpoint=_env_path("SPIRE_CHECKPOINT") or _path_from(spire_raw.get("checkpoint")),
+    )
+
+    llm = LLMConfig(
+        provider=str(llm_raw.get("provider", "openai-compatible")),
+        base_url=os.environ.get("SPIRE_LLM_BASE_URL") or llm_raw.get("base_url"),
+        model=os.environ.get("SPIRE_LLM_MODEL") or llm_raw.get("model"),
+        temperature=float(llm_raw.get("temperature", 0.0)),
+        max_tokens=int(llm_raw.get("max_tokens", 512)),
+        timeout_seconds=int(llm_raw.get("timeout_seconds", 60)),
+    )
+
+    return AppConfig(
+        project=raw.get("project") or {"name": "spire-rsi", "stage": "M0"},
+        runtime=runtime,
+        spire=spire,
+        llm=llm,
+        eval=EvalConfig(
+            characters=list(eval_raw.get("characters") or []),
+            ascension=int(eval_raw.get("ascension", 0)),
+            seeds=[int(seed) for seed in (eval_raw.get("seeds") or [])],
+            metrics=list(eval_raw.get("metrics") or []),
+        ),
+        rsi=RSIConfig(
+            enabled=bool(rsi_raw.get("enabled", True)),
+            max_rounds=int(rsi_raw.get("max_rounds", 5)),
+            candidates_per_round=int(rsi_raw.get("candidates_per_round", 4)),
+            validation_seeds=[int(seed) for seed in (rsi_raw.get("validation_seeds") or [])],
+            test_seeds=[int(seed) for seed in (rsi_raw.get("test_seeds") or [])],
+            gate=str(rsi_raw.get("gate", "paired_bootstrap")),
+        ),
+    )

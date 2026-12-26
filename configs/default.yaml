@@ -1,0 +1,49 @@
+# Default configuration for the spire-rsi research scaffold.
+# Local paths and credentials belong in environment variables or configs/*.local.yaml.
+
+project:
+  name: spire-rsi
+  stage: M0
+  plan_version: "0.1"
+
+runtime:
+  # Use SPIRE_FAST_RUNTIME or a local override. Keep binaries outside git.
+  library: null
+  vocab_dir: null
+  threads: 4
+  reset_flags: 268434203
+  max_decisions: 30000
+  expected_abi_version: 2
+
+spire:
+  advisor_server: null   # SPIRE_ADVISOR_SERVER
+  train_dir: null        # SPIRE_TRAIN_DIR
+  checkpoint: null       # SPIRE_CHECKPOINT
+
+llm:
+  provider: openai-compatible
+  base_url: null         # SPIRE_LLM_BASE_URL
+  model: null            # SPIRE_LLM_MODEL
+  temperature: 0.0
+  max_tokens: 512
+  timeout_seconds: 60
+
+eval:
+  characters: []
+  ascension: 0
+  seeds: []
+  metrics:
+    - win_rate
+    - average_floor
+    - boss_win_rate
+    - invalid_action_rate
+    - llm_calls_per_game
+    - tokens_per_game
+
+rsi:
+  enabled: true
+  max_rounds: 5
+  candidates_per_round: 4
+  validation_seeds: []
+  test_seeds: []
+  gate: "paired_bootstrap"
