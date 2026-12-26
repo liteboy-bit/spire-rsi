@@ -336,3 +336,8 @@
 - **R4-01 合作者 `v0.114.0` 只读 pre-step 导出器**：新增 `src/spire_rsi/explain/host_exporter.py`、`scripts/export_ex_frames.py` 与 `tests/explain/w3/test_host_exporter.py`，在 `engine.infer(..., peek=False)` 之后、`host.step(action)` 之前只读截取，不修改原版动作或主臂，自动拒收封存 `test` 及主臂种子，输出经 `capture.read_bundle()` 校验通过；同步更新 [COLLAB-FRAME-REQUEST.md](ex/COLLAB-FRAME-REQUEST.md) 为一键导出命令。
 - **验证**：全仓 `pytest` **561 passed / 0 failed**，全仓 `ruff check --no-cache .` 通过，`git diff --cached --check` 通过。
 - **下一步**：合作者可在 `v0.114.0` 机器运行 `scripts/export_ex_frames.py --seeds 4000 --first-card-reward-only --include-frames` 交付首包单帧，对拍通过后批量导出 20 局铁甲开发帧包（`seeds 4000..4019`），推进 EX-05/07 自然局反事实与 EX-10 真实 RSI。
+
+### 2026-12-26 22:56 +08:00 | 合并 EX 帧包提交，M1-04 完成 8 局训练
+- `sync_github.ps1 -Merge`：`incoming_commits=1`、`MERGE=fast_forward`，从 `f831169` 快进到 `383b3dd`，退出码 0。新提交由 `tipical1` 于 22:30 提交：EX 40 轮真实模型对照终审、`v0.114.0` 只读 pre-step 帧导出器（`host_exporter.py`、`export_ex_frames.py`、对应测试）及 EX 任务状态更新；不修改主臂、M1-04 产物或 B/C 渲染器。
+- 合并后验证新增导出器：`$env:PYTHONPATH='src'; python -m pytest --disable-warnings tests/explain/w3/test_host_exporter.py` → `3 passed`，退出码 0；目标文件 `ruff check --no-cache` 通过。合作者记录全仓 561 passed；本次未重复跑全量。
+- M1-04 job `pwsh-73d8fecda0ef4d07` 仍在运行；训练 1000–1007 已完成且均为 `LOSS`，最高楼层依次为 9、15、15、8、9、7、15、17；seed 1007 完成于 floor 17（129 decisions、391,523 tokens）。`notes.json` 已 8 次更新、文本 3,754 字符；seed 1008 已训练到 step 30；`eval/` 仍无逐种子目录，30 局冻结 notes 评测尚未开始，无新增错误。
