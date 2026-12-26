@@ -99,7 +99,12 @@ def main(argv: list[str] | None = None) -> int:
     def run_seed(seed: int) -> dict[str, Any]:
         summary_path = output_dir / f"seed-{seed}.json"
         existing = _load_summary(summary_path) if summary_path.is_file() else None
-        if existing is not None and not args.force and not existing.get("error"):
+        if (
+            existing is not None
+            and not args.force
+            and not existing.get("error")
+            and existing.get("result_name") in {"WIN", "LOSS"}
+        ):
             print(
                 f"[seed {seed}] skip completed ({existing.get('result_name')}, "
                 f"decisions={existing.get('decisions')})",

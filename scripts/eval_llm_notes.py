@@ -160,7 +160,12 @@ def _run_train(
     for seed in seeds:
         summary_path = train_dir / f"seed-{seed}.json"
         existing = _load_summary(summary_path)
-        if not args.force and existing is not None and not existing.get("error"):
+        if (
+            not args.force
+            and existing is not None
+            and not existing.get("error")
+            and existing.get("result_name") in {"WIN", "LOSS"}
+        ):
             if seed in state.train_seeds:
                 print(f"[train {seed}] skip completed", flush=True)
                 continue
@@ -257,6 +262,7 @@ def _run_eval(
             not args.force
             and existing is not None
             and not existing.get("error")
+            and existing.get("result_name") in {"WIN", "LOSS"}
             and _notes_hash(existing) == current_hash
             and "furthest_floor" in existing
         ):
