@@ -58,6 +58,11 @@ def _build_parser() -> argparse.ArgumentParser:
         choices=["json", "legacy-text"],
         default="json",
     )
+    parser.add_argument(
+        "--observation-mode",
+        choices=["default", "full_public_cards"],
+        default="default",
+    )
     parser.add_argument("--output-dir", type=Path, default=None)
     parser.add_argument("--force", action="store_true", help="rerun successful seeds")
     return parser
@@ -87,11 +92,33 @@ def main(argv: list[str] | None = None) -> int:
             f"--ascension {args.ascension} disagrees with split manifest {splits.ascension}"
         )
 
-    output_dir = args.output_dir or (
-        REPO_ROOT / "artifacts" / "llm-eval" / "m1-03-meta-val-json"
-    )
+    if args.observation_mode == "full_public_cards":
+        default_output = REPO_ROOT / "artifacts" / "llm-eval" / "m1-08-b2-meta-val-json"
+    else:
+        default_output = REPO_ROOT / "artifacts" / "llm-eval" / "m1-03-meta-val-json"
+    output_dir = args.output_dir or default_output
     output_dir = output_dir.expanduser().resolve()
     output_dir.mkdir(parents=True, exist_ok=True)
+    for seed in seeds:
+        existing = (
+            _load_summary(output_dir / f"seed-{seed}.json")
+            if (output_dir / f"seed-{seed}.json").is_file()
+            else None
+        )
+        if existing is None:
+            continue
+        existing_policy = existing.get("policy")
+        existing_mode = (
+            existing_policy.get("observation_mode", "default")
+            if isinstance(existing_policy, dict)
+            else "default"
+        )
+        if existing_mode != args.observation_mode:
+            raise SystemExit(
+                f"seed summary {output_dir / f'seed-{seed}.json'} has "
+                f"observation_mode={existing_mode!r}, refusing to overwrite with "
+                f"{args.observation_mode!r}"
+            )
     paths = resolve_runtime_paths(config)
     protocol = "json" if args.action_format == "json" else "legacy_text"
     batch_started = time.perf_counter()
@@ -122,6 +149,7 @@ def main(argv: list[str] | None = None) -> int:
                 max_decisions=args.max_decisions,
                 output_log=output_dir / f"seed-{seed}.jsonl",
                 action_protocol=protocol,
+                observation_mode=args.observation_mode,
                 progress=lambda message: print(f"[seed {seed}] {message}", flush=True),
             )
         except Exception as exc:  # noqa: BLE001 - keep the batch resumable
@@ -154,6 +182,7 @@ def main(argv: list[str] | None = None) -> int:
         aggregate["character"] = args.character.upper()
         aggregate["ascension"] = splits.ascension if args.ascension is None else args.ascension
         aggregate["action_protocol"] = protocol
+        aggregate["observation_mode"] = args.observation_mode
         aggregate["batch_elapsed_seconds"] = round(time.perf_counter() - batch_started, 3)
         aggregate["output_dir"] = str(output_dir)
         _write_json(output_dir / "aggregate.json", aggregate)

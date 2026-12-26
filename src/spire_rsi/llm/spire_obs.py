@@ -34,6 +34,18 @@ KIND_NAMES = {
     12: "CRYSTAL",
 }
 
+OBSERVATION_MODES = frozenset({"default", "full_public_cards"})
+
+
+def validate_observation_mode(mode: str) -> str:
+    value = str(mode)
+    if value not in OBSERVATION_MODES:
+        raise ValueError(
+            f"observation_mode must be one of {sorted(OBSERVATION_MODES)}, got {value!r}"
+        )
+    return value
+
+
 VERB_NAMES = {
     1: "END_TURN",
     2: "UNDO_END_TURN",
@@ -64,7 +76,10 @@ def _pretty(name: str) -> str:
 class PublicFrameRenderer:
     """A deterministic, model-agnostic view of the protocol's public frame."""
 
-    def __init__(self, paths: SpireNetRuntimePaths) -> None:
+    def __init__(
+        self, paths: SpireNetRuntimePaths, *, observation_mode: str = "default"
+    ) -> None:
+        self.observation_mode = validate_observation_mode(observation_mode)
         if str(paths.server_dir) not in sys.path:
             sys.path.insert(0, str(paths.server_dir))
         from spire import schema as S  # type: ignore
@@ -285,6 +300,75 @@ class PublicFrameRenderer:
             return f"{name} (details unavailable)"
         return name
 
+    def _full_public_card_zone_lines(
+        self, cards: Iterable[Iterable[int]]
+    ) -> list[str]:
+        """Render public card-zone multisets without positions or draw order."""
+
+        S = self.S
+        C = S.CardCol
+        tracked_zones = (
+            S.Zone.DECK,
+            S.Zone.DRAW,
+            S.Zone.DISCARD,
+            S.Zone.EXHAUST,
+            S.Zone.HAND,
+            S.Zone.PLAY,
+        )
+        rows_by_zone: dict[int, list[list[int]]] = {
+            int(zone): [] for zone in tracked_zones
+        }
+        for card_row in cards:
+            row = list(card_row)
+            zone = int(row[C.ZONE])
+            if zone in rows_by_zone:
+                rows_by_zone[zone].append(row)
+
+        # Outside combat the master deck is in Zone.DECK. During combat the
+        # host splits its physical cards across the piles, hand, and play; the
+        # exact public union is the current deck, never a draw-order guess.
+        deck_zone_ids = [int(S.Zone.DECK)]
+        if not rows_by_zone[int(S.Zone.DECK)]:
+            deck_zone_ids = [
+                int(S.Zone.HAND),
+                int(S.Zone.DRAW),
+                int(S.Zone.DISCARD),
+                int(S.Zone.EXHAUST),
+                int(S.Zone.PLAY),
+            ]
+
+        def aggregate(zone_ids: Iterable[int]) -> dict[tuple[int, int], list[Any]]:
+            groups: dict[tuple[int, int], list[Any]] = {}
+            for zone in zone_ids:
+                for row in rows_by_zone[int(zone)]:
+                    key = (int(row[C.CARD_ID]), int(row[C.UPGRADE_LEVEL]))
+                    aggregated = groups.get(key)
+                    if aggregated is None:
+                        groups[key] = [max(1, int(row[C.COUNT])), row]
+                    else:
+                        aggregated[0] += max(1, int(row[C.COUNT]))
+            return groups
+
+        def format_line(label: str, groups: dict[tuple[int, int], list[Any]]) -> str:
+            total = sum(int(item[0]) for item in groups.values())
+            entries = [
+                f"{int(groups[key][0])}x "
+                f"{self.card_label(groups[key][1], include_upgrade_text=False)}"
+                for key in sorted(groups)
+            ]
+            noun = "card" if total == 1 else "cards"
+            return (
+                f"{label} ({total} {noun}; unordered): "
+                f"{' | '.join(entries) or '(none)'}"
+            )
+
+        return [
+            format_line("DECK", aggregate(deck_zone_ids)),
+            format_line("DRAW PILE", aggregate([S.Zone.DRAW])),
+            format_line("DISCARD PILE", aggregate([S.Zone.DISCARD])),
+            format_line("EXHAUST PILE", aggregate([S.Zone.EXHAUST])),
+        ]
+
     # ------------------------------------------------------------------ frame
     def render(self, frame: Any, *, max_actions: int = 80) -> tuple[str, list[str]]:
         S = self.S
@@ -367,6 +451,9 @@ class PublicFrameRenderer:
                 )
         else:
             powers_by_owner = {}
+
+        if self.observation_mode == "full_public_cards":
+            lines.extend(self._full_public_card_zone_lines(data["cards"]))
 
         # The hand is the zone whose cards are actually being acted on.
         hand = [

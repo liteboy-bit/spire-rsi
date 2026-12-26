@@ -25,7 +25,7 @@ from ..protocol import (
     validate_episode_summary,
 )
 from .notes import compose_system_prompt, notes_metadata
-from .spire_obs import PublicFrameRenderer, parse_action_response
+from .spire_obs import PublicFrameRenderer, parse_action_response, validate_observation_mode
 
 SYSTEM_PROMPT = (
     "You are playing Slay the Spire 2 (solo, Ascension 10) through a text interface. "
@@ -124,6 +124,7 @@ def run_llm_episode(
     max_bad_replies: int = 1,
     action_protocol: str = "json",
     notes: str | None = None,
+    observation_mode: str = "default",
 ) -> dict[str, Any]:
     """Run one LLM-controlled episode and return a JSON-serializable record.
 
@@ -136,12 +137,15 @@ def run_llm_episode(
         raise ValueError("action_protocol must be 'json' or 'legacy_text'")
     base_system_prompt = JSON_SYSTEM_PROMPT if action_protocol == "json" else SYSTEM_PROMPT
     notes_text = (notes or "").strip()
+    validate_observation_mode(observation_mode)
+    if observation_mode == "full_public_cards" and notes_text:
+        raise ValueError("full_public_cards cannot be combined with notes")
     system_prompt = compose_system_prompt(base_system_prompt, notes_text)
     repair_prompt = (
         JSON_REPAIR_PROMPT if action_protocol == "json" else REPAIR_PROMPT
     )
     config = llm_config or app.llm
-    renderer = PublicFrameRenderer(paths)
+    renderer = PublicFrameRenderer(paths, observation_mode=observation_mode)
     character_id = int(renderer.vocab.id("character", character.upper()))
     if str(paths.server_dir) not in sys.path:
         sys.path.insert(0, str(paths.server_dir))
@@ -196,6 +200,7 @@ def run_llm_episode(
         "action_protocol": action_protocol,
         "policy": {
             "kind": "llm_bounded_notes" if notes_text else "llm",
+            "observation_mode": observation_mode,
             "model_requested": config.model,
             "reasoning_effort": config.reasoning_effort,
             "temperature": config.temperature,
