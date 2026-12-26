@@ -407,3 +407,8 @@
 - `sync_github.ps1 -Merge`：`FETCH=ok`、`incoming_commits=0`、`MERGE=already_up_to_date`，head `854731f`，退出码 0；无新代码变更。
 - M1-04 job `pwsh-73d8fecda0ef4d07` 仍在运行。评测已完成 18/30：seed 2000–2017 全部终态 `LOSS`、0 error，最高楼层依次为 7、27、17、17、7、7、11、7、9、12、9、9、17、29、17、17、8、8，均值 13.06，累计 6,654,225 tokens；seed 2018/2019/2021 等仍在运行。
 - `aggregate.json` 仍未生成，M1-04 尚未完成；继续保持单长任务，不启动 B2 或 DSH 批次。
+
+### 2026-12-27 02:27 +08:00 | M1-04 冻结 notes 评测 23/30
+- `sync_github.ps1 -Merge`：`FETCH=ok`、`incoming_commits=0`、`MERGE=already_up_to_date`，head `9af9930`，退出码 0；无新代码变更。
+- M1-04 job `pwsh-73d8fecda0ef4d07` 仍在运行。评测已完成 23/30：seed 2000–2021 及 2023 均为终态 `LOSS`、0 error，最高楼层依次为 7、27、17、17、7、7、11、7、9、12、9、9、17、29、17、17、8、8、13、17、9、8、7，均值 12.57，累计 8,286,759 tokens；seed 2022/2024/2025/2026 仍在运行。
+- `aggregate.json` 仍未生成，M1-04 尚未完成；继续保持单长任务，不启动 B2 或 DSH 批次。
