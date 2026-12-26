@@ -1,6 +1,6 @@
 # Spire RSI 任务清单
 
-最后更新：2026-12-27 06:25 +08:00
+最后更新：2026-12-27 06:30 +08:00
 
 ## 维护规则
 
@@ -51,7 +51,7 @@
 
 ## M1：LLM 协议与基线
 
-> 当前执行顺序（覆盖条目编号）：M1-08（B2 观测诊断）→ M1-06 → M1-07。M1-08 是 2026-12-26 按 [ADAPT-001](ADAPTATION-LOG.md) 批准的优先诊断臂。
+> 当前执行顺序（覆盖条目编号）：M1-06 → M1-07。M1-08 已完成并判定不晋级（负结果见报告）。
 
 - [x] **M1-01 数据划分**：确定并落盘 `meta-train` / `meta-val` / `test` 种子范围，封存 `test`。
   - 状态：已完成（2026-12-26 16:37 +08:00）
@@ -89,25 +89,29 @@
   - 验证：`python -m pytest --disable-warnings` → `511 passed`，退出码 0；目标 Ruff 通过；`scripts/estimate_rsi_cost.py --help` 正常。
   - 证据：`src/spire_rsi/cost_estimate.py`、`scripts/estimate_rsi_cost.py`、`tests/test_cost_estimate.py`、`docs/COST-ESTIMATION.md`。
 - [ ] **M1-06 P 组现成 Agent harness 适配器与可行性**：为 DSH、Codex、MiniMax 提供只暴露 SpireHost 公开观测、合法动作和 `step` 的受限适配器；固定产品版本、模型和工具集，先做单局烟测与泄漏检查。
-  - 状态：进行中（2026-12-26 19:52 +08:00；DSH 受限 MCP 适配器、事件核算与 P 组汇总已实现并通过测试，待 M1-04 结束后跑单局烟测）
+  - 状态：单局烟测运行中（2026-12-27 06:30 +08:00 启动，job `pwsh-82adec6912514c90`；DSH `0.2.2-alpha.2`；输出 `artifacts/p-group/m1-06/seed-2000`）
   - 实施：新增 `src/spire_rsi/p_group/mcp_server.py`（无第三方依赖的 stdio JSON-RPC MCP 服务，只暴露 `observe`/`step`，资源与提示为空）、`src/spire_rsi/p_group/spire_session.py`（SpireHost 公共帧会话、逐步落盘、楼层/工具错误统计、延迟启动避免 DSH probe 重复开局）和 `scripts/p_group_mcp_server.py`；`configs/dsh-spire-p.patch.yml` 关闭 shell/文件/网络/子代理等工具并接入 `mcp-spire`；`scripts/run_p_group_dsh.ps1` 提供可复现启动入口。
   - 验证：`python -m ruff check src\spire_rsi\p_group scripts\p_group_mcp_server.py scripts\summarize_p_group.py scripts\run_p_group_batch.py tests\test_p_group_mcp.py tests\test_p_group_aggregate.py tests\test_dsh_events.py` 通过；`python -m pytest --disable-warnings` → 521 passed，退出码 0；`dsh --profile headless --patch configs/dsh-spire-p.patch.yml --dump-config` 退出码 0；`with_dsh_gateway.ps1` 已补充导出 `VOLC_GATEWAY_API_KEY`。
   - 汇总链路：新增 `src/spire_rsi/p_group/dsh_events.py`（解析 DSH `--json` 事件并累计 usage、工具调用/错误、非法 JSON 行和终态）、`src/spire_rsi/p_group/aggregate.py` + `scripts/summarize_p_group.py`（胜率/Wilson CI、楼层、非法动作、工具调用、token、版本、可选基线配对比较），以及 `scripts/run_p_group_batch.py`（可恢复批量与失败归档）。
   - 可用性：本机仅发现 DSH CLI；`codex`、`minimax`、`codex-cli` 未安装，待单局烟测后记录为阻塞产品。
-  - 待办：运行一局 DSH IRONCLAD/Standard/A10，检查 `summary.json`、`decisions.jsonl`、`tool_calls.jsonl` 与 DSH 事件日志，确认无禁用工具/隐藏字段访问。
+  - 待办：单局烟测已启动（`scripts/run_p_group_dsh.ps1 -Seed 2000 -Character IRONCLAD -Ascension 10 -OutputDir artifacts\p-group\m1-06\seed-2000`）；完成后检查 `summary.json`、`decisions.jsonl`、`tool_calls.jsonl` 与 DSH 事件日志，确认无禁用工具/隐藏字段访问。
   - 证据（进行中）：`src/spire_rsi/p_group/`、`scripts/p_group_mcp_server.py`、`scripts/run_p_group_dsh.ps1`、`configs/dsh-spire-p.patch.yml`、`tests/test_p_group_mcp.py`、`docs/P-GROUP-COMPARISON.md`。
 - [ ] **M1-07 P 组现成 harness 产品对照**：在 `meta-val` 配对种子上运行 DSH、Codex、MiniMax（各自默认模型；支持时附加同一 `deepseek-v4.1-flash` 子臂），与 B/C 分表比较。
   - 状态：待办（依赖 M1-06）
   - 验收：每个可用产品报告 30 个种子的胜率、Wilson 95% CI、非法动作、工具调用/失败、token/费用、延迟和产品版本；P 组不并入 A–G 主表，不作为 RSI 训练/验证材料；阻塞产品单列。
   - 证据：有待补充。
-- [ ] **M1-08 B2 完整公开观测诊断臂**：在不加 notes、技能或派生摘要的前提下，补全模型可见的牌组与牌堆内容，隔离测量观测完整性。
-  - 状态：30 局评测运行中（2026-12-27 06:25 检查：已完成 29/30，均终态 `LOSS`、0 error，最高楼层均值 12.03、最大 25；seed 2021 仍在运行，`aggregate.json` 尚未生成）
+- [x] **M1-08 B2 完整公开观测诊断臂**：在不加 notes、技能或派生摘要的前提下，补全模型可见的牌组与牌堆内容，隔离测量观测完整性。
+  - 状态：已完成（2026-12-27 06:30 +08:00，后台 job `pwsh-dd158afa08714ff8` 退出码 0）；**负结果，不晋级**。
+  - 结果：30/30 completed、0 error、30 `LOSS`；win rate 0.0，Wilson 95% CI [0.0, 0.1135]；最高楼层均值 12.73、最大 33（seed 2021）；3,523 decisions、3,708 requests、invalid 200（5.39%）、repairs 185、fallbacks 15；总 token 9,158,811；平均单次 12.86 s、平均单局墙钟 1,591.29 s。
+  - 对照 B：楼层均值 12.67 → 12.73（配对均值差 +0.07，中位数 0，10 升/11 降/9 平；事后 bootstrap 95% 区间 [-1.97, +2.13]，区间跨 0）；胜率均 0；总 token +26.03%，invalid 149 → 200。按 B 基线分层：≤10 层 13 局配对均值 +1.54，11–17 层 13 局 +0.54，≥18 层 4 局 -6.25；失败切片为探索性。
+  - 结论：诊断指标近乎持平且不确定性覆盖 0，协议错误与成本同时回退，高基线楼层段回归；保留为独立负结果，不并入 B/C、不改默认渲染器。
+  - 报告与证据：`docs/M1-08-B2-REPORT.md`；B2 聚合与 30 份逐局摘要位于 `artifacts/llm-eval/m1-08-b2-meta-val-json/`，批次日志 `artifacts/llm-eval/m1-08-b2-meta-val-json.log`。
   - 实施：`PublicFrameRenderer(observation_mode="full_public_cards")` 输出 `DECK`、`DRAW PILE`、`DISCARD PILE`、`EXHAUST PILE` 多重集合（卡名、升级、费用；按 `(card_id, upgrade_level)` 稳定排序，只计 `COUNT`）。战斗内主机将牌组拆到抽/弃/消耗/手牌/出牌区时，当前牌组取这些公开区域的多重集合，不做抽牌顺序或隐藏状态推断；非战斗使用 `Zone.DECK`。不读取 `HDRAW`、`POS`、RNG 或 SpireNet 输出，不加入 notes/技能/派生伤害摘要。
   - 入口与记录：`run_llm_episode(..., observation_mode=...)` 将模式写入每局 `policy.observation_mode`；`eval_llm_val.py --observation-mode full_public_cards` 使用独立默认输出目录 `artifacts/llm-eval/m1-08-b2-meta-val-json`、写入 `aggregate.json.observation_mode`，并拒绝覆盖不同模式摘要；`full_public_cards` 与 notes 不可同时启用。
   - 验证（实现阶段）：`ruff check` 通过；`pytest --disable-warnings tests/test_llm_obs.py` → `7 passed`；全量 `pytest --disable-warnings` → `602 passed`；`eval_llm_val.py --help` 正常。真实主机 reset 后走到战斗帧（step=3）检查：B2 `DECK` 10（抽牌堆 5+手牌 5）、`DRAW PILE` 5 与抽牌堆 seat 计数一致；B 默认渲染无 `DRAW PILE` 行；无隐藏/位置字段。
   - 设计：状态渲染器增加当前牌组、抽牌堆、弃牌堆和消耗牌堆中的卡牌多重集合，按稳定键排序，不显示抽牌顺序；只使用公开状态，不读取 SpireNet 输出、RNG 或隐藏信息。
   - 控制：与 B 相同模型/服务版本、采样参数、动作协议、步数上限及 30 个 `meta-val` 配对种子；先只改观测内容，伤害/击杀线等派生摘要留作单独 ADAPT 条目。
-  - 验收：B2 30 局有逐局与聚合记录、楼层、协议错误和 token/延迟；报告与 B 的配对楼层/胜率差值和失败切片；结论写入 ADAPT-001 与 PROGRESS。证据待补。
+  - 验收：已完成。B2 30 局逐局与聚合记录、楼层、协议错误和 token/延迟齐全；与 B 的配对差值和失败切片见报告；ADAPT-001 与 PROGRESS 已记录结论。
   - 记录：`docs/ADAPTATION-LOG.md` 的 `ADAPT-001`。
 
 ## M2：最小 RSI 闭环

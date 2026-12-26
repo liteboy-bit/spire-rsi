@@ -486,3 +486,12 @@
 - 运行状态：日志显示 seed 2021 仍在推进（约 step 310，已用 >870k tokens），其余 29 局已终态；`aggregate.json` 仍不存在。当前只是部分结果，不能与完整 B 对照或判定是否晋级。
 - Issue：`scripts/sync_github_issues.ps1 -UpdateIssues` 退出码 0；Open 4、Closed 1；M1 `5/8`、M2 `0/6`、M3 `0/3`、M4 `0/2`，M1-08 未完成。
 - 决策与下一步：不启动第二个模型批次；等 seed 2021 终态且聚合生成后，统一核验 30/30 与 B 的配对楼层差、失败切片及晋级条件。
+
+### 2026-12-27 06:30 +08:00 | M1-08 B2 完成（负结果）；启动 M1-06 DSH 单局烟测
+- M1-08 终态：`job_output` 显示后台 job `pwsh-dd158afa08714ff8` completed、退出码 0；批次墙钟 12,636.202 秒。`artifacts/llm-eval/m1-08-b2-meta-val-json/` 生成 30 份逐局摘要与 `aggregate.json`；30/30 completed、0 error、30 `LOSS`、0 `WIN`，win rate 0.0、Wilson 95% CI [0.0, 0.1135]。30 份摘要 `policy.observation_mode` 均为 `full_public_cards`。
+- B2 指标：楼层合计 382，均值 12.73、最大 33（seed 2021）；3,523 decisions、3,708 requests、invalid 200（5.39%）、repairs 185、fallbacks 15；prompt 2,691,745 / completion 6,467,066 / reasoning 6,410,922 / total 9,158,811；平均单次 12.86 秒，平均单局墙钟 1,591.29 秒。
+- 对照 B（`artifacts/llm-eval/m1-03-meta-val-json/aggregate.json`）：楼层均值 12.67 → 12.73，配对均值差 +0.07（合计 +2，中位数 0，标准差 5.79，最小 -11、最大 +16；10 升/11 降/9 平）；事后配对 bootstrap 95% 区间 [-1.97, +2.13]，跨 0。总 token +26.03%（7,266,938 → 9,158,811），invalid 149 → 200，repairs 134 → 185，fallbacks 15 → 15，胜率均 0。
+- 失败切片（按 B 基线楼层带，探索性）：≤10 层 13 局，B 均值 7.85 → B2 9.38，配对 +1.54（5 升/3 降/5 平）；11–17 层 13 局，13.62 → 14.15，+0.54（4/5/4）；≥18 层 4 局，25.25 → 19.00，-6.25（1/3/0）。B2 仍无胜局；最大楼层 33 来自单局 seed 2021，同时 seed 2013/2019/2024 分别回归 -11/-10/-10。
+- 结论：B2 不晋级，保留为负结果隔离臂，不并入 B/C、不改默认渲染器。详见 `docs/M1-08-B2-REPORT.md`；`docs/TASKS.md` 与 `docs/ADAPTATION-LOG.md` 已同步。
+- Issue：`scripts/sync_github_issues.ps1 -UpdateIssues` 退出码 0；M1 状态更新为 `进行中 6/8`、`close=False`；当前 Open 4、Closed 1。
+- 下一步已启动：M1-06 DSH 单局烟测，命令 `scripts/run_p_group_dsh.ps1 -Seed 2000 -Character IRONCLAD -Ascension 10 -OutputDir artifacts\p-group\m1-06\seed-2000`；DSH `0.2.2-alpha.2`；后台 job `pwsh-82adec6912514c90`。启动后检查输出目录已有 interim `summary.json`（`IN_PROGRESS`、1 次 `observe`、0 decisions、无 error）及空事件日志，job 仍 running；后续需等终态再按验收项核验，不能把 interim 摘要当作完成。
