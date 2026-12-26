@@ -1,0 +1,124 @@
+# P-DSH: headless DSH with only the restricted Spire MCP tool surface.
+# Launch: dsh --profile headless --patch <this file> --json "<task>"
+- id: llm-pi-ai
+  name: '@deepseek-ai/dsh-llm-pi-ai'
+  config:
+    providers:
+      volc-gateway:
+        displayName: Volcano AI Gateway
+        apiKeyEnv: VOLC_GATEWAY_API_KEY
+        api: openai-completions
+        baseURL: https://st8tp3ajl0df3n8b8l8qu.apigateway-cn-beijing.volceapi.com/v1
+        defaultContextWindow: 131072
+        defaultMaxTokens: 16384
+        reasoning: medium
+        compat:
+          thinkingFormat: openai
+          supportsReasoningEffort: true
+        models:
+          - id: deepseek-v4.1-flash
+            name: DeepSeek V4.1 Flash
+            contextWindow: 131072
+            maxTokens: 16384
+            reasoningEfforts:
+              off: none
+              low: low
+              medium: medium
+              high: high
+              xhigh: xhigh
+
+- id: agent-default-model
+  name: '@deepseek-ai/dsh-agent-default-model'
+  config:
+    provider: volc-gateway
+    model: deepseek-v4.1-flash
+    reasoningEffort: medium
+
+- id: system-prompt
+  config:
+    personaPrefix: >-
+      You are playing Slay the Spire 2 (solo, Ascension 10) through a restricted
+      text interface. Use only the public state and legal actions returned by the
+      spire MCP tools. Choose the legal action that gives the highest chance to win.
+
+- id: tool-plugin-manager
+  disabled: true
+- id: tool-working-directory
+  disabled: true
+- id: tool-bash
+  disabled: true
+- id: tool-pwsh
+  disabled: true
+- id: tool-jobs
+  disabled: true
+- id: tool-fs
+  disabled: true
+- id: tool-fs-search
+  disabled: true
+- id: tool-skill
+  disabled: true
+- id: tool-subagent-control
+  disabled: true
+- id: tool-subagent
+  disabled: true
+- id: tool-subagent-fork
+  disabled: true
+- id: tool-workflow
+  disabled: true
+- id: tool-todo
+  disabled: true
+- id: tool-goal
+  disabled: true
+- id: tool-web
+  disabled: true
+- id: user-questions
+  disabled: true
+- id: skill
+  disabled: true
+- id: skill-filesystem
+  disabled: true
+- id: commands
+  disabled: true
+- id: plan-mode
+  disabled: true
+- id: goal
+  disabled: true
+- id: goal-round-driver
+  disabled: true
+- id: command-goal
+  disabled: true
+- id: web
+  disabled: true
+- id: subagent
+  disabled: true
+- id: mcp-resources
+  disabled: true
+- id: agent-instructions
+  disabled: true
+
+- insert:
+    - id: mcp-spire
+      name: '@deepseek-ai/dsh-mcp-client'
+      config:
+        serverName: spire
+        transport: stdio
+        command: !!js process.env.SPIRE_P_PYTHON ?? 'python'
+        args:
+          - !!js process.env.SPIRE_P_ROOT + '/scripts/p_group_mcp_server.py'
+          - --config
+          - !!js process.env.SPIRE_P_ROOT + '/configs/dsh-volcano-gateway.yaml'
+          - --seed
+          - !!js process.env.SPIRE_P_SEED ?? '2000'
+          - --character
+          - !!js process.env.SPIRE_P_CHARACTER ?? 'IRONCLAD'
+          - --ascension
+          - !!js process.env.SPIRE_P_ASCENSION ?? '10'
+          - --max-decisions
+          - !!js process.env.SPIRE_P_MAX_DECISIONS ?? '2000'
+          - --output-dir
+          - !!js process.env.SPIRE_P_OUTPUT_DIR ?? (process.cwd() + '/artifacts/p-group/dsh-smoke')
+        cwd: !!js process.env.SPIRE_P_ROOT ?? process.cwd()
+        env:
+          PYTHONIOENCODING: utf-8
+        toolCallTimeoutMs: 120000
+        failOnStartupError: true

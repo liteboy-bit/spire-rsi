@@ -240,3 +240,11 @@
 - 验证：目标 Ruff 通过；全量 `python -m pytest --disable-warnings` → `506 passed`，退出码 0；`eval_llm_notes.py --help` 正常。证据：`src/spire_rsi/llm/notes.py`、`scripts/eval_llm_notes.py`、`src/spire_rsi/llm/spire_episode.py`、`tests/test_llm_notes.py`。
 - 恢复性：反思调用失败或返回空文时不把种子标记为已反思；训练运行器保留已完成对局摘要，下次只重试反思调用，训练未完成时跳过评测，避免用半成品笔记生成正式结果。
 - 进行中：M1-03 批次 `pwsh-93198f08f13b4576` 继续运行（当前已完成 10 局，均为 LOSS，另有 4 局进行中）；待其结束后回填楼层、重建汇总并记录 M1-03 正式结果，随后启动 M1-04 正式训练/评测。
+
+### 2026-12-26 18:18 +08:00 | M1-06 DSH 受限 MCP 适配器实现
+- 实现：新增 `src/spire_rsi/p_group/mcp_server.py`（无第三方依赖的 stdio JSON-RPC MCP 服务，只暴露 `observe`/`step`，资源与提示为空）；`src/spire_rsi/p_group/spire_session.py` 使用 SpireHost 公共帧，逐步写 `decisions.jsonl`、`tool_calls.jsonl` 和原子 `summary.json`，记录 `furthest_floor`/`final_floor`、工具调用与非法动作；会话延迟到首次工具调用才启动，避免 DSH MCP probe 重复开局。
+- 入口：`scripts/p_group_mcp_server.py` 接收种子/角色/难度/输出目录；`configs/dsh-spire-p.patch.yml` 关闭 shell、文件、网络、子代理、计划与技能等工具，只保留 `mcp-spire`；`scripts/run_p_group_dsh.ps1` 提供可复现启动命令；`scripts/with_dsh_gateway.ps1` 现在同时导出 `SPIRE_LLM_API_KEY` 和 `VOLC_GATEWAY_API_KEY`。
+- 验证：`python -m ruff check src\spire_rsi\p_group scripts\p_group_mcp_server.py tests\test_p_group_mcp.py` 通过；`python -m pytest tests\test_p_group_mcp.py --disable-warnings` → 5 passed；全量 `python -m pytest --disable-warnings` → 516 passed，退出码 0；`dsh --profile headless --patch configs/dsh-spire-p.patch.yml --dump-config` 退出码 0；包装脚本测试确认 `VOLC_GATEWAY_API_KEY` 已在子进程环境中设置。
+- 可用性：本机仅发现 DSH CLI；`codex`、`minimax`、`codex-cli` 未安装，待烟测后单列为阻塞产品。
+- 待办：M1-03 批次结束后运行一局 DSH IRONCLAD/Standard/A10，检查 DSH 事件日志与 MCP 产物，确认没有禁用工具调用或隐藏字段访问；烟测通过后进入 M1-07。
+- 证据（进行中）：`src/spire_rsi/p_group/`、`scripts/p_group_mcp_server.py`、`scripts/run_p_group_dsh.ps1`、`configs/dsh-spire-p.patch.yml`、`tests/test_p_group_mcp.py`。

@@ -29,6 +29,7 @@ if ([string]::IsNullOrWhiteSpace($key)) {
 }
 
 $env:SPIRE_LLM_API_KEY = $key
+$env:VOLC_GATEWAY_API_KEY = $key
 if (-not $env:SPIRE_LLM_BASE_URL) {
     $env:SPIRE_LLM_BASE_URL = "https://st8tp3ajl0df3n8b8l8qu.apigateway-cn-beijing.volceapi.com/v1"
 }

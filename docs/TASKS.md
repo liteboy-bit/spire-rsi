@@ -1,6 +1,6 @@
 # Spire RSI 任务清单
 
-最后更新：2026-12-26 17:42 +08:00
+最后更新：2026-12-26 18:08 +08:00
 
 ## 维护规则
 
@@ -81,9 +81,12 @@
   - 验证：`python -m pytest --disable-warnings` → `511 passed`，退出码 0；目标 Ruff 通过；`scripts/estimate_rsi_cost.py --help` 正常。
   - 证据：`src/spire_rsi/cost_estimate.py`、`scripts/estimate_rsi_cost.py`、`tests/test_cost_estimate.py`、`docs/COST-ESTIMATION.md`。
 - [ ] **M1-06 P 组现成 Agent harness 适配器与可行性**：为 DSH、Codex、MiniMax 提供只暴露 SpireHost 公开观测、合法动作和 `step` 的受限适配器；固定产品版本、模型和工具集，先做单局烟测与泄漏检查。
-  - 状态：待办（外部依赖：产品安装/API 可用性与可配置模型；不可用产品记录阻塞原因）
-  - 验收：至少一个可用产品在 IRONCLAD/Standard/A10 上跑通一局；日志证明无 shell、文件读取、网络、评测种子编号、`meta-train`/`meta-val`/`test` 标签、SpireNet 概率或 value 访问；其余产品给出可用性结论。
-  - 证据：有待补充。
+  - 状态：进行中（2026-12-26 18:08 +08:00；DSH 受限 MCP 适配器已实现并通过协议测试，等待 M1-03 批次结束后跑单局烟测）
+  - 实施：新增 `src/spire_rsi/p_group/mcp_server.py`（无第三方依赖的 stdio JSON-RPC MCP 服务，只暴露 `observe`/`step`，资源与提示为空）、`src/spire_rsi/p_group/spire_session.py`（SpireHost 公共帧会话、逐步落盘、楼层/工具错误统计、延迟启动避免 DSH probe 重复开局）和 `scripts/p_group_mcp_server.py`；`configs/dsh-spire-p.patch.yml` 关闭 shell/文件/网络/子代理等工具并接入 `mcp-spire`；`scripts/run_p_group_dsh.ps1` 提供可复现启动入口。
+  - 验证：`python -m ruff check src\spire_rsi\p_group scripts\p_group_mcp_server.py tests\test_p_group_mcp.py` 通过；`python -m pytest tests\test_p_group_mcp.py --disable-warnings` → 5 passed；全量 `python -m pytest --disable-warnings` → 516 passed，退出码 0；`dsh --profile headless --patch configs/dsh-spire-p.patch.yml --dump-config` 退出码 0；`with_dsh_gateway.ps1` 已补充导出 `VOLC_GATEWAY_API_KEY`。
+  - 可用性：本机仅发现 DSH CLI；`codex`、`minimax`、`codex-cli` 未安装，待单局烟测后记录为阻塞产品。
+  - 待办：运行一局 DSH IRONCLAD/Standard/A10，检查 `summary.json`、`decisions.jsonl`、`tool_calls.jsonl` 与 DSH 事件日志，确认无禁用工具/隐藏字段访问。
+  - 证据（进行中）：`src/spire_rsi/p_group/`、`scripts/p_group_mcp_server.py`、`scripts/run_p_group_dsh.ps1`、`configs/dsh-spire-p.patch.yml`、`tests/test_p_group_mcp.py`。
 - [ ] **M1-07 P 组现成 harness 产品对照**：在 `meta-val` 配对种子上运行 DSH、Codex、MiniMax（各自默认模型；支持时附加同一 `deepseek-v4.1-flash` 子臂），与 B/C 分表比较。
   - 状态：待办（依赖 M1-06）
   - 验收：每个可用产品报告 30 个种子的胜率、Wilson 95% CI、非法动作、工具调用/失败、token/费用、延迟和产品版本；P 组不并入 A–G 主表，不作为 RSI 训练/验证材料；阻塞产品单列。
