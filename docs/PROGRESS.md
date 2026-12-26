@@ -518,3 +518,10 @@
 - 关键局限：同 seed 2000 在 M1-06 烟测为 43 层/470 decisions，在 M1-07 批次为 11 层/125 decisions（同产品版本与推理档位），说明 P-DSH 轨迹非确定性；已写入 `docs/P-GROUP-COMPARISON.md` 和 `docs/TASKS.md`，后续不把单种子当作确定性配对估计。
 - Issue：`scripts/sync_github_issues.ps1 -UpdateIssues` 退出码 0；状态无变化，Open 4、Closed 1，M1 7/8 进行中。
 - 下一步：继续等待同一批次 job 终态后核对 30/30 验收；期间不启动新的长时间模型任务。Codex/MiniMax 仍为不可用阻塞产品。
+
+### 2026-12-27 07:56 +08:00 | 定时检查：M1-07 DSH 批次 21/30 完成，仍全部 LOSS
+- 同步：`scripts/sync_github.ps1 -Merge` → `worktree_clean=True`、`FETCH=ok`、`incoming_commits=0`、`MERGE=already_up_to_date`、退出码 0；head `c2aca8e`。
+- 运行状态：`job_output` 显示 job `pwsh-4125ec614ebc4216` 仍 running；目录 25 个，21 个完成（seed 2000–2019 与 2022）、4 个进行中（seed 2020、2021、2023、2024）；无失败归档。
+- 完成局：21/21 `LOSS`、0 tool error、0 invalid actions；interim 楼层合计 391、均值 18.62、最高 40（seed 2005；seed 2013/2016 为 33）；此结果仍不能替代 30 局终态聚合。
+- Issue：`scripts/sync_github_issues.ps1 -UpdateIssues` 退出码 0；状态无变化，Open 4、Closed 1，M1 7/8 进行中。
+- 下一步：继续等待同一批次 job 终态后核对 30/30 验收；P-DSH 随机性限制保持记录，未重复启动其他长时间任务。
