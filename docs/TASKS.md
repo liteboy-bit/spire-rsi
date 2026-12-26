@@ -1,6 +1,6 @@
 # Spire RSI 任务清单
 
-最后更新：2026-12-26 22:56 +08:00
+最后更新：2026-12-26 23:27 +08:00
 
 ## 维护规则
 
@@ -72,7 +72,7 @@
   - 修复：首轮正式批次遇到 `JSON_REPAIR_PROMPT.format` 花括号未转义导致 `KeyError`；已修复并增加回归测试。恢复守卫只跳过终态 `WIN`/`LOSS` 且无错误的摘要。
   - 证据：`artifacts/llm-eval/m1-03-meta-val-json/`（`aggregate.json`、30 份 `seed-*.json/.jsonl`）、`artifacts/llm-eval/m1-03-meta-val-json.log`、`artifacts/llm-eval/m1-03-floor-backfill.log`、`docs/EVAL-METHOD.md`。
 - [ ] **M1-04 bounded notes 基线 C**：实现经验记忆并评测。
-  - 状态：进行中（2026-12-26 22:56 +08:00；后台 job `pwsh-73d8fecda0ef4d07` 仍在运行；训练 1000–1007 已完成，均为 `LOSS`，floor 依次为 9、15、15、8、9、7、15、17；seed 1008 训练到 step 30；`notes.json` 已 8 次更新、3,754 字符；30 局冻结 notes 评测尚未开始）
+  - 状态：进行中（2026-12-26 23:27 +08:00；后台 job `pwsh-73d8fecda0ef4d07` 仍在运行；训练 1000–1008 已完成，均为 `LOSS`，floor 依次为 9、15、15、8、9、7、15、17、11；最后一个训练 seed 1009 到 step 90；`notes.json` 已 9 次更新、seed 1008 触发压缩，文本 2,898 字符；30 局冻结 notes 评测尚未开始）
   - 实施：新增 `src/spire_rsi/llm/notes.py`（有界笔记状态、反思追加、超预算压缩/确定性回退、摘要与成本记录）；`run_llm_episode` 支持可选 `notes`，仅把有界 Hints 追加到系统提示，不改动作协议、工具、控制流或逐决策上下文，并在摘要写入 `policy.kind=llm_bounded_notes` 和笔记字符数/SHA-256。
   - 执行：新增 `scripts/eval_llm_notes.py`（`--phase train|eval|all`，默认在 `meta-train` 顺序训练 10 局，`meta-val` 30 局并行评测；笔记状态 `notes.json`、逐局摘要/日志、按笔记哈希跳过已完成评测；反射调用成本单独记入笔记历史与 `aggregate.json`）。
   - 验证：`python -m ruff check --no-cache scripts/eval_llm_notes.py src/spire_rsi/llm/notes.py src/spire_rsi/llm/spire_episode.py tests/test_llm_notes.py` 通过；`python -m pytest --disable-warnings` → `506 passed`，退出码 0；`eval_llm_notes.py --help` 正常。若反思调用失败或返回空文，训练运行器保留已完成对局摘要，下次只重试反思而不重跑对局；训练未完成时跳过评测。

@@ -351,3 +351,9 @@
   3. 可选 `--run-probes` 一键对采集到的实盘帧跑单因素反事实归因并验证重复前向误差为 `0.0`。
 - **验证**：`spire-rsi` 全仓 `pytest` **564 passed / 0 failed**；`LLMAdvisor` 单测及中继集成测试 **375 passed / 0 failed**；以真实 `SpireAdvisor v1.9.0` + `IRONCLAD-s49r4-h18-v97070-ema.pt` 跑通两屏（`CARD_REWARD` + `SHOP`）端到端闭环，2/2 `replayable`、`max_abs_logit_diff=0.0`、`repeat_max_abs_error=0.0`。
 - **下一步**：玩家用 `LLMAdvisor` 的 `Start-Play.ps1` 正常实盘开局后，在 `spire-rsi` 一键运行 `scripts/import_live_v0115.py --run-probes` 即可获得首批真机 `v0.115.0` 可重放帧包与实盘权重归因报告。
+
+### 2026-12-26 23:27 +08:00 | 合并 v0.115.0 实盘导入器，M1-04 进入最后一个训练种子
+- `sync_github.ps1 -Merge`：`incoming_commits=2`、`MERGE=fast_forward`，从 `4b295c0` 快进到 `766cf4d`，退出码 0。两笔由 `tipical1` 提交：`cbc6f0c` 新增 `v0.115.0` 实盘帧导入、CPU 对拍与探针脚本，并修正导出器地图边配对；`766cf4d` 修复 CPU/CI 下可选 torch 导入。仅涉及独立 EX 解释实验与 `host_exporter`，不改主臂、M1-04 产物或 B/C 渲染器。
+- 合并后验证：`$env:PYTHONPATH='src'; python -m pytest --disable-warnings tests/explain/w3/test_live_v0115_import.py tests/explain/w3/test_host_exporter.py` → `6 passed`，退出码 0；目标文件 `ruff check --no-cache` 通过。合作者记录其全仓 564 passed；本次未重复跑全量。
+- M1-04 job `pwsh-73d8fecda0ef4d07` 仍在运行：训练 1000–1008 共 9 局完成且均为 `LOSS`，最高楼层 9、15、15、8、9、7、15、17、11；seed 1008 完成于 floor 11（71 decisions、185,535 tokens）。最后一个训练 seed 1009 已到 step 90。
+- `notes.json` 已 9 次更新；seed 1008 的 history 标记 `compressed=True`，文本从 3,754 压到 2,898 字符（上限 4,000）。`eval/` 尚无逐种子目录，30 局冻结 notes 评测尚未开始，无新增错误。
