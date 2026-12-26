@@ -472,3 +472,10 @@
 - Issue：`scripts/sync_github_issues.ps1 -UpdateIssues` 退出码 0；Open 4、Closed 1；M1 `5/8`、M2 `0/6`、M3 `0/3`、M4 `0/2`，M1-08 未完成。
 - 阻塞/下一步：GitHub fetch 连续失败（本地代理重试后仍失败），待网络恢复再同步；继续保持单一 B2 job，等 30/30 终态后核验聚合、配对楼层差与失败切片。
 - 本地提交：`3d54076 Record B2 20-of-30 progress and fetch outage`；推送重试后 `PUSH_RETRY_EXIT=128`（`TLS connect error: error:00000000:lib(0)::reason(0)`），本地 `main` 领先 `origin/main` 1 个提交。
+
+### 2026-12-27 05:55 +08:00 | 定时检查：B2 已完成 25/30；GitHub fetch 仍失败
+- 同步：`scripts/sync_github.ps1 -Merge` → `worktree_clean=True`、`direct_fetch=failed; retrying_with_local_proxy`、`FETCH=failed`、退出码 1。本地 `main` 仍 `ahead 2`（head `f9156ff`），无法确认远端新增提交；未覆盖或强推。
+- 产物核验（读取 `artifacts/llm-eval/m1-08-b2-meta-val-json/seed-*.json`）：终态摘要 25 份（新增 2019/2022/2023/2024/2025）；25 局均 `LOSS`、25 completed、0 error；`furthest_floor` 合计 309，均值 12.36、最大 25；2,844 decisions、162 invalid replies、14 fallbacks；`usage.total_tokens` 合计 7,324,688；25 份摘要的 `policy.observation_mode` 均为 `full_public_cards`。
+- 运行状态：`job_output` 状态 running；日志确认 seed 2021/2026/2027/2028 已启动但未终态，2029 尚未启动；`aggregate.json` 仍不存在。当前只是部分结果，不能与完整 B 对照或判定是否晋级。
+- Issue：`scripts/sync_github_issues.ps1 -UpdateIssues` 退出码 0；Open 4、Closed 1；M1 `5/8`、M2 `0/6`、M3 `0/3`、M4 `0/2`，M1-08 未完成。
+- 阻塞/下一步：GitHub fetch 连续失败，待网络恢复再同步与推送；继续保持单一 B2 job，等 30/30 终态后核验聚合、配对楼层差与失败切片。
