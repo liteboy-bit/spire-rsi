@@ -389,3 +389,5 @@
   - Track B：提交盲测、条件知识、去混淆流式评测代码与报告；64 个预检请求体（24+16+24）冻结，阶段一实际调用 0，待后续实跑与评分。合作者报告全仓 598 项测试通过。
 - 合并后验证：`$env:PYTHONPATH='src'; python -m pytest --disable-warnings tests/explain/w2/test_blind_benchmark.py tests/explain/w3/test_host_exporter.py tests/explain/w3/test_live_v0115_import.py tests/explain/w5/test_general_knowledge.py tests/explain/w6/test_streaming_eval.py` → `40 passed`，退出码 0；目标文件 `ruff check --no-cache` 通过。
 - M1-04 job `pwsh-73d8fecda0ef4d07` 仍在运行：训练 10/10 完成（全 `LOSS`，floor 均值 12.30，10 次 notes 更新、压缩 1 次至 3,300 字符）。冻结 notes 评测已完成 5/30：seed 2000/2002/2003/2004/2005 均 `LOSS`、0 error，最高楼层依次为 7、17、17、7、7；累计 1,430,904 tokens。seed 2001 等仍在运行，`aggregate.json` 未生成，M1-04 尚未完成；未启动 B2 或第二个长任务。
+
+- 2026-12-27 · [EX Round 4 Track B](ex/ROUND4-TRACKB-REPORT-2026-12-27.md) 完成两局 64 个请求体预检和 48 次 DeepSeek 实跑，共 119,442 token。盲测 21/24 截断，快评 17/24 交付完整 Markdown，R4-D 仅 3/6 完成且三秒首段 0/6。暂缓侧栏接入及自动 EX-10，先修复动作单选表达与推理预算。

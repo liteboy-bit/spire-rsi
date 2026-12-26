@@ -323,6 +323,21 @@ def timings(rows):
     }
 
 
+def sidebar_timings(rows):
+    """Keep raw timestamps; JSON wrappers are not visible Markdown recommendations."""
+    reviewed = []
+    for row in rows:
+        text = row["text"].lstrip()
+        if text.startswith(("{", "```json")):
+            reviewed.append({**row, "ttft": None, "status": "wrong_format"})
+        else:
+            reviewed.append(row)
+    result = timings(reviewed)
+    complete = [r for r in reviewed if r["status"] == "ok" and r["ttft"] is not None]
+    result["completed_markdown"] = timings(complete)
+    return result
+
+
 def evaluate(pre, real):
     """Separate scorer invocation, after paid dispatch and receipt sealing."""
     manifest = bench.read(pre / "manifest.json")
@@ -352,5 +367,15 @@ def evaluate(pre, real):
         "scores": scores,
         "timing": {a: timings([r for r in rows if r["arm"] == a]) for a in (*scores, *ARMS)},
     }
-    save(real / "metrics.json", data)
-    return data["timing"]
+    path = real / "metrics.json"
+    if not path.exists():
+        save(path, data)
+    elif bench.read(path) != data:
+        raise ValueError("raw_metrics_changed")
+    reviewed = {a: sidebar_timings([r for r in rows if r["arm"] == a]) for a in ARMS}
+    path = real / "reviewed-timing.json"
+    if not path.exists():
+        save(path, reviewed)
+    elif bench.read(path) != reviewed:
+        raise ValueError("review_changed")
+    return {**data["timing"], **reviewed}

@@ -62,3 +62,12 @@ def test_halts():
             s.reserve(body, used, calls)
     with pytest.raises(ValueError, match="wrong_plan"):
         s.validate_plan({}, "tampered")
+
+
+def test_sidebar_json_does_not_count_as_visible():
+    raw = {**stream(), "text": '{"recommendation":"候选"}'}
+    reviewed = s.sidebar_timings([raw, stream("length")])
+    assert raw["ttft"] == 2
+    assert reviewed["visible_n"] == 1 and reviewed["within_3s"] == 0.5
+    assert reviewed["tokens"] == 38 and reviewed["wall"] == 8
+    assert reviewed["completed_markdown"]["attempts"] == 0
