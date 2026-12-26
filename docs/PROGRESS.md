@@ -495,3 +495,10 @@
 - 结论：B2 不晋级，保留为负结果隔离臂，不并入 B/C、不改默认渲染器。详见 `docs/M1-08-B2-REPORT.md`；`docs/TASKS.md` 与 `docs/ADAPTATION-LOG.md` 已同步。
 - Issue：`scripts/sync_github_issues.ps1 -UpdateIssues` 退出码 0；M1 状态更新为 `进行中 6/8`、`close=False`；当前 Open 4、Closed 1。
 - 下一步已启动：M1-06 DSH 单局烟测，命令 `scripts/run_p_group_dsh.ps1 -Seed 2000 -Character IRONCLAD -Ascension 10 -OutputDir artifacts\p-group\m1-06\seed-2000`；DSH `0.2.2-alpha.2`；后台 job `pwsh-82adec6912514c90`。启动后检查输出目录已有 interim `summary.json`（`IN_PROGRESS`、1 次 `observe`、0 decisions、无 error）及空事件日志，job 仍 running；后续需等终态再按验收项核验，不能把 interim 摘要当作完成。
+
+### 2026-12-27 06:55 +08:00 | 定时检查：DSH 烟测推进到 464 decisions；无新协作者提交
+- 同步：`scripts/sync_github.ps1 -Merge` → `worktree_clean=True`、`FETCH=ok`、`incoming_commits=0`、`MERGE=already_up_to_date`、退出码 0；head `8452c76`，远端与本地一致。
+- 运行核验：`job_list` 显示 `pwsh-82adec6912514c90` running；interim `summary.json` 为 `IN_PROGRESS`，464 decisions、465 tool calls（`observe` 1、`step` 464）、`tool_errors_total=0`、`invalid_actions=0`、`furthest_floor=43`、`final_floor=43`、error null；最后工具调用时间 2026-12-27 06:55:06 +08:00。`dsh-events.jsonl` 仍 0 字节，DSH stderr 仅插件未激活警告；`process.json` 尚未生成。
+- 判断：烟测仍在有效推进，不能把 interim 摘要或 43 层结果当作最终验收；DSH 事件流/token 与终态 `completed` 必须等 job 结束后再核对。未重复启动其他模型批次。
+- Issue：`scripts/sync_github_issues.ps1 -UpdateIssues` 退出码 0；Open 4、Closed 1；无状态变化（M1 仍为进行中 6/8）。
+- 下一步：继续等待同一 DSH job 结束并完成 M1-06 验收；此时不启动 M1-07。
