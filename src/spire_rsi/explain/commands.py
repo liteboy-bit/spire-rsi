@@ -102,6 +102,56 @@ def _probe_report(case, record, calibration):
     }
 
 
+def _history_items(root: Path, diagnostic: str | None = None):
+    """Join approved local partitions and produce the development-only question list."""
+    from .history_groups import group_history
+    from .history_knowledge import prepare
+
+    def unique(rows):
+        result = {row["case_id"]: row for row in rows}
+        if len(result) != len(rows):
+            raise ValueError("duplicate case_id")
+        return result
+
+    index = unique(_read(root / "restricted/index.json"))
+    cases = unique(_read(root / "public/cases.json"))
+    teachers = unique(_read(root / "restricted/teachers.json"))
+    refs = _read(root / "public/reference.json")
+    if not cases or not (set(index) == set(cases) == set(teachers) == set(refs)):
+        raise ValueError("history partition case identities do not match")
+    groups = group_history([{**index[cid], "case": case} for cid, case in cases.items()])
+    by_case = {cid: group["group_id"] for group in groups["groups"] for cid in group["members"]}
+    if diagnostic is None:
+        selected = groups["primary_case_ids"]
+    else:
+        selected = [cid for cid, row in index.items()
+                    if row["alias"] == diagnostic and row["purpose"] == "diagnostic"]
+        if len(selected) != 1 or not any(
+            group["provenance_complete"] and selected[0] in group["members"]
+            for group in groups["groups"]
+        ):
+            raise ValueError("not a uniquely linked diagnostic")
+    items, ledgers = [], []
+    for cid in selected:
+        case, teacher, ref = cases[cid], teachers[cid], refs[cid]
+        zero, added = prepare(case, ref, "EX0"), prepare(case, ref, "EX2-manual")
+        eligible = (
+            not zero["entries"] and bool(added["entries"])
+            and added["comparison_status"] == "ready_public_conditions"
+        )
+        ledgers.append({
+            "alias": index[cid]["alias"], "case_id": cid, "group_id": by_case[cid],
+            "eligible": eligible, "EX0": zero, "EX2-manual": added,
+            "missing": index[cid]["missing"], "case_source": index[cid]["state_schema"],
+        })
+        if eligible:
+            items.append({
+                "case": case, "teacher": teacher, "reference": ref,
+                "knowledge": added, "group_id": by_case[cid],
+            })
+    return items, groups, ledgers, index, teachers
+
+
 def _parser():
     parser = argparse.ArgumentParser(prog="spire-rsi explain")
     subs = parser.add_subparsers(dest="command")
@@ -160,6 +210,28 @@ def _parser():
     export = subs.add_parser("export", help="verify package admission only; no deployment")
     export.add_argument("--package", type=Path, required=True)
     export.add_argument("--consumer", type=Path)
+    historical = subs.add_parser("history-import", help="read-only local historical log projection")
+    historical.add_argument("--runs", type=Path, required=True)
+    historical.add_argument("--selections", type=Path, required=True)
+    historical.add_argument("--catalog", type=Path)
+    historical.add_argument("--output-dir", type=Path, required=True)
+    pre = subs.add_parser(
+        "real-preflight", help="freeze exact historical EX-S requests; no network"
+    )
+    pre.add_argument("--history-dir", type=Path, required=True)
+    pre.add_argument("--config", type=Path, required=True)
+    pre.add_argument("--output-dir", type=Path, required=True)
+    pre.add_argument("--diagnostic", help="linked diagnostic alias, never counts as independent")
+    pre.add_argument("--max-output-tokens", type=int)
+    pre.add_argument("--retries", type=int, default=1)
+    pre.add_argument("--input-price", type=float, help="approved price per million input tokens")
+    pre.add_argument("--output-price", type=float, help="approved price per million output tokens")
+    pre.add_argument("--currency", help="currency of approved token prices")
+    live = subs.add_parser("real-run", help="requires explicit new approval; never default")
+    live.add_argument("--plan", type=Path, required=True)
+    live.add_argument("--approval", type=Path, required=True)
+    live.add_argument("--config", type=Path, required=True)
+    live.add_argument("--output-dir", type=Path, required=True)
     return parser
 
 
@@ -299,6 +371,77 @@ def main(argv: list[str] | None = None) -> int:
             result = verify(_read(args.package), _read(args.consumer) if args.consumer else None)
             _print(result)
             return 0 if result["status"] == "pass" else 2
+        if args.command == "history-import":
+            from .history_import import import_history
+
+            result = import_history(
+                args.runs, _read(args.selections), args.output_dir, catalog=args.catalog
+            )
+            _print(result)
+            return 0 if result["status"] == "pass" else 2
+        if args.command == "real-preflight":
+            from ..config import load_config
+            from .history_groups import audit_wire
+            from .real_study import build_plan, save_plan
+
+            if not args.config.is_file():
+                raise ValueError("missing explicit gateway configuration")
+            cfg = load_config(args.config).llm
+            items, groups, ledgers, index, teachers = _history_items(
+                args.history_dir, args.diagnostic
+            )
+            if not items or (args.diagnostic is None and not 3 <= len(items) <= 5):
+                _print({"status": "blocked", "reason": "insufficient eligible development groups",
+                        "eligible_groups": len(items), "real_requests": 0})
+                return 2
+            plan = build_plan(
+                items, model=cfg.model, reasoning_effort=cfg.reasoning_effort,
+                max_output_tokens=(cfg.max_tokens if args.max_output_tokens is None
+                                   else args.max_output_tokens),
+                retries=args.retries, input_per_million=args.input_price,
+                output_per_million=args.output_price, currency=args.currency,
+                temperature=cfg.temperature, timeout_seconds=cfg.timeout_seconds,
+                endpoint=cfg.base_url,
+                scope="linked_diagnostic" if args.diagnostic else "primary",
+            )
+            forbidden = [
+                record.get(key) for record in index.values()
+                for key in ("source_filename", "run_token", "session_token")
+            ] + [teacher.get("source_digest") for teacher in teachers.values()]
+            forbidden.extend(
+                key for teacher in teachers.values() for key in teacher["allowed_keys"]
+            )
+            wire_audits = [
+                {"request_id": row["request_id"], **audit_wire(
+                    row["body"]["messages"], forbidden_values=forbidden
+                )}
+                for row in plan["requests"]
+            ]
+            if any(audit["status"] != "pass" for audit in wire_audits):
+                _print({"status": "blocked", "reason": "wire_privacy_audit_failed",
+                        "audits": wire_audits, "real_requests": 0})
+                return 2
+            summary = save_plan(plan, args.output_dir)
+            _write_new(args.output_dir / "reports" / "grouping.json", groups)
+            _write_new(args.output_dir / "reports" / "retrieval-ledger.json", ledgers)
+            _write_new(args.output_dir / "metrics" / "coordinator-wire-audit.json", wire_audits)
+            pass_gate = all(row["audit"]["status"] == "pass" for row in plan["arm_diffs"])
+            _print({**summary, "status": "pass" if pass_gate else "blocked",
+                    "selected": len(items), "real_requests": 0,
+                    "effect_status": "blocked_unrun"})
+            return 0 if pass_gate else 2
+        if args.command == "real-run":
+            from ..config import load_config
+            from .real_study import execute
+
+            if not args.config.is_file():
+                raise ValueError("missing explicit gateway configuration")
+            result = execute(
+                _read(args.plan), _read(args.approval), load_config(args.config).llm,
+                args.output_dir,
+            )
+            _print(result)
+            return 0 if result["status"] == "complete" else 2
     except (OSError, ValueError) as exc:
         print(str(exc), file=sys.stderr)
         return 2

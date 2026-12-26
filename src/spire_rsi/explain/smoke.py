@@ -192,7 +192,7 @@ def _entry(
         for card in deck.get("cards", []):
             ident = card["canonical_id"]
             entities.setdefault(ident, {"names": {"zh": {
-                "card:KINDLING": "添柴", "card:NEOWS_FURY": "涅奥之怒",
+                "card:STOKE": "添柴", "card:NEOWS_FURY": "涅奥之怒",
             }.get(ident, ident)}})
     snapshot = {
         "case_id": f"dev-{tag}", "game_build": "fixture-1", "role": "IRONCLAD",
@@ -233,7 +233,7 @@ def demo_cases() -> list[dict[str, Any]]:
     """T1 documents the partial stated screen; T2/T3 use explicit invented labels."""
     return [
         _entry("T1", [
-            ("option:NEOW_TORMENT", "涅奥的苦痛"),
+            ("relic:NEOWS_TORMENT", "涅奥的苦痛"),
             ("relic:DOWSING_ROD", "寻龙尺"),
             ("relic:POMANDER", "橙型香盒"),
         ], 0, scene="EVENT", deck={"status": "partial", "total": 11},
@@ -242,7 +242,7 @@ def demo_cases() -> list[dict[str, Any]]:
             ("card:DARK_EMBRACE", "黑暗之拥"), ("card:IRON_WAVE", "铁斩波"),
             ("card:ARMAMENTS", "武装"), ("SKIP", "跳过"),
         ], 0, scene="CARD_REWARD", deck={"status": "partial",
-            "cards": [{"canonical_id": "card:KINDLING", "quantity": 1}]}),
+            "cards": [{"canonical_id": "card:STOKE", "quantity": 1}]}),
         _entry("T3", [
             ("card:SHRUG_IT_OFF", "耸肩无视"), ("card:COLOSSUS", "巨像"),
             ("card:BURNING_PACT", "燃烧契约"), ("SKIP", "跳过"),
@@ -661,7 +661,7 @@ def opening_map_cases() -> list[dict[str, Any]]:
     cases = []
     for kind in "ABCD":
         item = _entry("T1" + kind, [
-            ("option:NEOW_TORMENT", "涅奥的苦痛"), ("relic:DOWSING_ROD", "寻龙尺"),
+            ("relic:NEOWS_TORMENT", "涅奥的苦痛"), ("relic:DOWSING_ROD", "寻龙尺"),
             ("relic:POMANDER", "橙型香盒"),
         ], 0, scene="EVENT", deck={"status": "partial", "total": 11},
             player={"status": "partial", "hp": 64, "max_hp": 80, "gold": 99},

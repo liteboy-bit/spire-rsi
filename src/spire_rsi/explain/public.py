@@ -38,6 +38,14 @@ def _item(raw, resources, locale, prefix):
             item[k] = raw[k]
     if "modifiers" in raw:
         item["modifiers"] = sorted(entity(v, "modifiers", optional=False) for v in raw["modifiers"])
+    if "modifier_amounts" in raw:
+        amounts = raw["modifier_amounts"]
+        if not isinstance(amounts, dict) or set(amounts) - set(item.get("modifiers", [])):
+            error(prefix + ".modifier_amounts", "unknown_modifier")
+        item["modifier_amounts"] = [
+            {"canonical_id": k, "amount": number(v, prefix + ".modifier_amounts", optional=False)}
+            for k, v in sorted(amounts.items())
+        ]
     info = resources.get("entities", {}).get(ident, {})
     if "effect" in info:
         effect = info["effect"].get(locale)
@@ -60,11 +68,14 @@ def _deck(raw, resources, locale):
         n = c.get("quantity", 1)
         if n <= 0:
             error("deck.cards.quantity", "must_be_positive")
-        key = (c["canonical_id"], c.get("upgrade"), tuple(c.get("modifiers", [])))
+        key = (c["canonical_id"], c.get("upgrade"), tuple(c.get("modifiers", [])),
+               tuple((m["canonical_id"], m["amount"]) for m in c.get("modifier_amounts", [])))
         counts[key] = counts.get(key, 0) + n
     g["cards"] = cards
-    g["counts"] = [{"canonical_id": k, "upgrade": u, "modifiers": list(m), "quantity": n}
-                   for (k, u, m), n in counts.items()]
+    g["counts"] = [{"canonical_id": k, "upgrade": u, "modifiers": list(m), "quantity": n,
+                    **({"modifier_amounts": [{"canonical_id": i, "amount": v} for i, v in amounts]}
+                       if amounts else {})}
+                   for (k, u, m, amounts), n in counts.items()]
     observed = sum(counts.values())
     if g["total"] is not None and (observed > g["total"] or
                                    (g["status"] == "complete" and observed != g["total"])):
