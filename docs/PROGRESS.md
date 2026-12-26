@@ -302,3 +302,9 @@
 - 后台 job `pwsh-73d8fecda0ef4d07` 仍在运行；seed 1001 已完成：`LOSS`、`furthest_floor=15`；seed 1002 训练到 step 120。
 - `notes.json`：`updates=2`、`train_seeds=[1000,1001]`、`text_chars=1,107`，说明 seed 1001 的反思已成功写入。
 - 尚无最终评测结果或新的错误；未启动第二个长任务。
+
+### 2026-12-26 21:25 +08:00 | M1-04 训练完成 4 局
+- `sync_github.ps1 -Merge`：`incoming_commits=0`、`MERGE=already_up_to_date`、head `8abf924`，退出码 0。
+- 后台 job `pwsh-73d8fecda0ef4d07` 仍在运行；训练 1000–1003 均已完成且均为 `LOSS`，`furthest_floor` 依次为 9、15、15、8。
+- seed 1004 已开始；`notes.json` 为 `updates=4`、`train_seeds=[1000,1001,1002,1003]`、`text_chars=1,947`。
+- 尚无最终评测结果或新错误；不重复启动同一批次。
