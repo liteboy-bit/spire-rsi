@@ -41,6 +41,20 @@ uv run spire-rsi doctor --json
 uv run pytest -q
 ```
 
+如果本机直连 PyPI 较慢，可给 `uv sync` 追加镜像参数：
+
+```powershell
+uv sync --extra dev --default-index https://pypi.tuna.tsinghua.edu.cn/simple
+```
+
+在 `.venv` 尚未同步时，也可直接用系统 Python 3.12 运行同一套代码：
+
+```powershell
+$env:PYTHONPATH = "src"
+python -m spire_rsi.cli doctor
+python -m pytest -q
+```
+
 `doctor` 的 `core` 检查通过即表示 Python 研究代码可以运行。`artifact` 检查用于提醒运行时、模型和 LLM 配置是否到位。`--strict` 会在任意可选检查未通过时返回非零退出码。
 
 ## 环境变量
