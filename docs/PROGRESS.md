@@ -320,3 +320,8 @@
 - `sync_github.ps1 -Merge`：`incoming_commits=0`、`MERGE=already_up_to_date`、head `9e46829`，退出码 0。
 - M1-04 job `pwsh-73d8fecda0ef4d07` 仍在运行；训练摘要仍为 1000–1004 共 5 份，全部 `LOSS`，`furthest_floor` 为 9、15、15、8、9；seed 1005 日志推进到 step 30（`SELECT_CARD Havoc`）。`notes.json` 仍为 5 次更新、2,312 字符，符合 seed 1005 尚未结束的预期。
 - `eval/` 尚无逐种子目录，没有 30 局评测汇总或新增错误；未启动第二个长时间任务。下一步仍由 M1-04 完成后触发 B2（M1-08），当前不改渲染器。
+
+### 2026-12-26 22:26 +08:00 | M1-04 训练完成 7 局
+- `sync_github.ps1 -Merge`：`incoming_commits=0`、`MERGE=already_up_to_date`、head `1dbafa6`，退出码 0。
+- 后台 job `pwsh-73d8fecda0ef4d07` 仍在运行；训练 1000–1006 已完成且均为 `LOSS`，`furthest_floor` 依次为 9、15、15、8、9、7、15；seed 1005 完成于 floor 7（54 decisions、220,263 tokens），seed 1006 完成于 floor 15（125 decisions、302,593 tokens）。
+- `notes.json` 已更新 7 次、文本 3,249 字符，符合 seed 1006 反思已写入；seed 1007 已开始并到 step 10。`eval/` 仍无逐种子目录，30 局冻结 notes 评测尚未开始，无新增错误。
