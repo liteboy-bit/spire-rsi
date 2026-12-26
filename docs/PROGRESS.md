@@ -391,3 +391,9 @@
 - M1-04 job `pwsh-73d8fecda0ef4d07` 仍在运行：训练 10/10 完成（全 `LOSS`，floor 均值 12.30，10 次 notes 更新、压缩 1 次至 3,300 字符）。冻结 notes 评测已完成 5/30：seed 2000/2002/2003/2004/2005 均 `LOSS`、0 error，最高楼层依次为 7、17、17、7、7；累计 1,430,904 tokens。seed 2001 等仍在运行，`aggregate.json` 未生成，M1-04 尚未完成；未启动 B2 或第二个长任务。
 
 - 2026-12-27 · [EX Round 4 Track B](ex/ROUND4-TRACKB-REPORT-2026-12-27.md) 完成两局 64 个请求体预检和 48 次 DeepSeek 实跑，共 119,442 token。盲测 21/24 截断，快评 17/24 交付完整 Markdown，R4-D 仅 3/6 完成且三秒首段 0/6。暂缓侧栏接入及自动 EX-10，先修复动作单选表达与推理预算。
+
+### 2026-12-27 00:58 +08:00 | EX Track B 48 次实跑报告，M1-04 评测 12/30
+- `sync_github.ps1 -Merge`：`incoming_commits=1`、`MERGE=fast_forward`，从 `e364646` 快进到 `e007c92`，退出码 0。新提交为 `tipical1` 的 `e007c92`，补全 Track B 报告并修正流式计时口径（JSON 与可见侧栏分开）；独立 EX，不影响主臂。
+- Track B 实际结果：48 次 DeepSeek 调用、119,442 tokens；盲测 21/24 因长度限制截断，快评 17/24 完整交付，R4-D 仅 3/6 完成且三秒首段 0/6。合作者结论：暂缓侧栏接入及自动 EX-10，先修动作单选表达与推理预算；这推翻上一周期“阶段一 0 调用”的暂态。
+- 合并后验证：`$env:PYTHONPATH='src'; python -m pytest --disable-warnings tests/explain/w6/test_streaming_eval.py` → `4 passed`，退出码 0；目标 Ruff 通过。
+- M1-04 job `pwsh-73d8fecda0ef4d07` 仍在运行：冻结 notes 评测已完成 12/30，全部 `LOSS`、0 error；seed 2000–2011 最高楼层依次为 7、27、17、17、7、7、11、7、9、12、9、9，均值 11.58，累计 3,671,451 tokens。`aggregate.json` 仍未生成，M1-04 未完成；继续等待，不启动 B2 或第二个长任务。
