@@ -148,3 +148,10 @@
 - 说明：目录中的 seed 2000/2001/2004 摘要仍是 16:42 首轮失败留存，当前正在重跑；重跑成功后会覆盖。没有重复启动批次。
 - 证据：`artifacts/llm-eval/m1-03-meta-val-json.log`（16:55 末尾）、`job_list` 中 `pwsh-93198f08f13b4576` 为 running。
 - 下一步：继续等待并按时检查；批次完成后读取 `aggregate.json`，更新 M1-03 状态后自动进入 M1-04。
+
+### 17:20 | 增加现成 Agent harness 产品对照（P 组）
+- 根据讨论，研究计划新增 P 组外部效度对照：DSH、Codex、MiniMax 的现成 Agent harness 作为独立产品臂，不与 A–G 主表混算。
+- 方法约束：固定产品版本、模型、系统提示、工具 schema 和超时配置；只通过受限适配器暴露 SpireHost 的公开状态、合法动作和 `step`，不提供 shell、文件读取、网络、seed/test 标签、SpireNet 概率或 value；产品默认模型与同模型子臂分开标记。
+- 任务：[TASKS.md](TASKS.md) 新增 M1-06（适配器与可行性）和 M1-07（`meta-val` 配对种子的 P 组对照），状态均为待办；外部依赖包括产品安装、API 可用性和可配置模型，不可用产品记录阻塞原因。
+- 计划：[研究计划](LLM-RSI-Research-Plan.md) 增加 P 组分组和 6.3 节协议；P 组结果与 A（SpireNet）、B–E（自写 harness）分表报告，不作为 RSI 候选的训练/验证材料。
+- 影响：当前 M1-03 批次继续运行，未启动新的长任务；P 组排在现有 M1 主线之后，保持一次一个长任务。

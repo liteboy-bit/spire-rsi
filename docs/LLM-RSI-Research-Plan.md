@@ -391,6 +391,7 @@ Checkpoint 文件名与 SHA-256（来自 v2.2 release notes）：
 | E | 冻结 LLM + 完整 harness RSI + 确定性工具 | 游戏结果 | 主实验增强版 |
 | F | E + PPO value/critic 作为评测信号 | 游戏结果 + `V(s)` | PPO 辅助 RSI，单独报告 |
 | G | 冻结 LLM + PPO 动作蒸馏 | 游戏结果 | 蒸馏上界/诊断，不属于 RSI 主实验 |
+| P | 现成 Agent harness 产品（DSH / Codex / MiniMax） | 游戏结果 + 工具轨迹 | 外部效度对照，单独报告，不并入 A–G 主表 |
 
 ### 6.1 必做对照
 
@@ -398,7 +399,8 @@ Checkpoint 文件名与 SHA-256（来自 v2.2 release notes）：
 - **C bounded notes**：只允许追加/压缩经验笔记，不复复杂技能、工具和控制流；
 - **D/E RSI**：同预算下比较不同 harness 复杂度；
 - **best-of-N**：相同推理预算下多采样，防止“RSI 只是多花了推理”；
-- **A SpireNet**：专用系统上界。
+- **A SpireNet**：专用系统上界；
+- **P 组现成 Agent harness**：DSH、Codex、MiniMax 作为外部效度对照，单独报告。
 
 ### 6.2 推荐消融
 
@@ -409,6 +411,26 @@ Checkpoint 文件名与 SHA-256（来自 v2.2 release notes）：
 - base LLM vs instruct LLM（作为独立模型组，不混在同一主表）；
 - 纯结果评测 vs PPO value 预筛（F 组）；
 - 完整 harness RSI vs 简单 bounded notes。
+
+### 6.3 现成 Agent harness 产品对照（P 组）
+
+主表 A–G 使用仓库内可版本化的 harness；为了让结果能回答“现成 Agent 产品在 STS2 上表现如何”，增加 P 组作为外部效度对照。P 组独立统计，不并入 A–G 主表。
+
+| 子组 | harness（固定版本） | 模型选择 | 对照目的 |
+|---|---|---|---|
+| P-DSH | DSH Desktop Beta | 产品默认模型；支持时追加同一 `deepseek-v4.1-flash` 子臂 | 与开发代理同源的通用 Agent harness |
+| P-Codex | Codex Agent/CLI | 产品默认模型；支持时追加同一模型子臂 | 代码 Agent 产品对照 |
+| P-MiniMax | MiniMax Agent | 产品默认模型；支持时追加同一模型子臂 | 另一家 Agent 产品对照 |
+
+统一协议：
+
+1. 固定产品版本、模型 ID、系统提示、工具 schema、上下文/超时/重试配置，并把快照写入 manifest；升级版本必须新建批次。
+2. 只通过一个受限适配器（MCP/CLI）暴露 SpireHost 的公开状态、合法动作和 `step`；不提供 shell、文件读取、网络、评测种子编号、`meta-train`/`meta-val`/`test` 标签、SpireNet 动作概率或 value。
+3. 使用同一 STS2 版本、SpireHost dist、`reset_flags`、角色和难度；先做单局烟测和泄漏检查，再在 `meta-val` 的配对种子上正式运行。`test` 保持封存。
+4. 每个子组记录胜率、Wilson 95% CI、非法动作、工具调用/失败次数、token 或费用、墙钟延迟和模型/产品版本。产品使用默认模型时标记为“整产品系统”，不能把产品差异归因于 harness；只有同模型子臂才作为较干净的 harness 对照。
+5. P 组结果与 A（SpireNet）、B–E（自写 harness）分表报告；P 组轨迹不作为 RSI 候选的训练或验证材料。
+
+---
 
 ---
 
@@ -536,14 +558,16 @@ work/spire-advisor/
 - 实现 JSON 动作 schema 与合法性校验；
 - 实现日志 schema；
 - 跑零样本和 bounded notes；
-- 测量 invalid rate、token、延迟。
+- 测量 invalid rate、token、延迟；
+- 实现 P 组现成 Agent harness 适配器，至少完成 DSH、Codex、MiniMax 中可用产品的 `meta-val` 对照；不可用产品单列阻塞原因。
 
 验收：
 
 - 连续跑通一批对局；
 - 日志字段完整；
 - 基线结果有置信区间；
-- 能估算 RSI 每轮成本。
+- 能估算 RSI 每轮成本；
+- P 组与 A–G 主表分开报告，明确产品版本、模型、工具轨迹和泄漏边界。
 
 #### M2：最小 RSI 闭环
 
