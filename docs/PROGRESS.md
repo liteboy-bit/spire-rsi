@@ -357,3 +357,10 @@
 - 合并后验证：`$env:PYTHONPATH='src'; python -m pytest --disable-warnings tests/explain/w3/test_live_v0115_import.py tests/explain/w3/test_host_exporter.py` → `6 passed`，退出码 0；目标文件 `ruff check --no-cache` 通过。合作者记录其全仓 564 passed；本次未重复跑全量。
 - M1-04 job `pwsh-73d8fecda0ef4d07` 仍在运行：训练 1000–1008 共 9 局完成且均为 `LOSS`，最高楼层 9、15、15、8、9、7、15、17、11；seed 1008 完成于 floor 11（71 decisions、185,535 tokens）。最后一个训练 seed 1009 已到 step 90。
 - `notes.json` 已 9 次更新；seed 1008 的 history 标记 `compressed=True`，文本从 3,754 压到 2,898 字符（上限 4,000）。`eval/` 尚无逐种子目录，30 局冻结 notes 评测尚未开始，无新增错误。
+
+### 2026-12-26 23:32 +08:00 | 每日汇总
+- **GitHub 同步**：本周期 `incoming_commits=0`、`MERGE=already_up_to_date`，head `4eb2a13`，退出码 0。本日 Git 历史中共有 14 笔 `tipical1` 提交纳入主线，集中于独立 EX 解释实验：EX 批次 A–F、40 轮真实模型对照与人工终审、`v0.114.0` 只读帧导出器、`v0.115.0` 实盘导入/CPU 对拍/探针及可选 torch 修复；不改主臂、封存 `test` 或 M1-04 产物。合并后抽查导出器/导入器测试 `3 passed`、`6 passed`，目标 Ruff 通过；合作者记录其全仓由 561 增至 564 passed，`LLMAdvisor` 375 passed。
+- **今日主线完成与证据**：M0 环境、网关、公开观测、单局闭环、A10 单局、吞吐基准和版本清单完成（A10 单局 `LOSS`，92 decisions、98 requests、216,959 tokens、1,303.053 秒；吞吐基准 16/16 局、24.085 秒）。M1-01 数据划分、M1-02 动作/日志 schema 完成；M1-03 零样本 meta-val 30/30 完成且 0 error；M1-05 成本模型与正式估算完成；M1-04 bounded notes 已实现并运行；M1-06 受限 DSH MCP 适配器、事件核算与批量汇总已实现，单局烟测待跑。新增 ADAPT-001（B2 完整公开观测诊断）与 ADAPT-002（3/5 轮停滞评审反馈机制，策略模块已测、外环接入待做）。
+- **成本与耗时**：M1-03 全量 30 局 `LOSS`，3,534 decisions、3,668 requests、7,266,938 tokens（242,231/局）；`furthest_floor` 均值 12.67、最高 28；invalid 149（4.06%）、repairs 134、fallbacks 15（0.42%）；平均单局墙钟 1,406.47 秒。M1-04 训练已完成 9/10 局，2,430,826 tokens、998 requests、960 decisions、invalid 39/repairs 38/fallbacks 1、累计 LLM 时间 11,394.9 秒；均 `LOSS`、训练种子最高楼层均值 11.78，属不同种子划分的探索性进度，不能直接当作与 M1-03 meta-val 配对结果。正式成本模型估计 1,230 局约 297,944,458 tokens、串行约 20 天、4 并行约 5 天；proposal/reflection 成本未测、单价缺失故金额为 `null`。
+- **未决与风险**：当前已跑正式基线仍为 0 胜，核心假设（更好观测/有界经验能否改善决策）尚无胜率证据；M1-04 最后一个训练 seed 1009 正在跑且 30 局冻结 notes 评测未开始；B2 仅批准设计、尚未改渲染器；`codex`/`minimax` 本机不可用，DSH 单局烟测未做；停滞 tracker 未接入 M2 外环。后台 job `pwsh-73d8fecda0ef4d07` 状态为 running，未另起长任务。
+- **次日下一步**：等待并核验 M1-04 的 10 个训练摘要、30 个冻结 notes 评测与 notes 哈希，汇总 B/C 对照；随后优先实施并配对验证 M1-08（B2）；再做 M1-06 DSH 单局烟测与 M1-07 正式批次，M2 开工时接入 ADAPT-002 tracker 与审计记录。
