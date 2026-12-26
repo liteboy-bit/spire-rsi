@@ -16,9 +16,11 @@ class _FakeClient:
     def __init__(self, replies):
         self.replies = list(replies)
         self.calls = []
+        self.call_kwargs = []
 
     def chat(self, messages, **kwargs):
         self.calls.append(messages)
+        self.call_kwargs.append(kwargs)
         text = self.replies.pop(0)
         return SimpleNamespace(
             text=text,
@@ -101,6 +103,8 @@ def test_reflect_notes_appends_and_compresses_within_budget() -> None:
     assert update.state.text == "short note"
     assert update.compressed is True
     assert len(client.calls) == 2
+    assert client.call_kwargs[0]["max_tokens"] == 8192
+    assert client.call_kwargs[1]["max_tokens"] == 8192
     assert 7 in state.train_seeds
     assert state.updates == 1
     assert len(state.history) == 1

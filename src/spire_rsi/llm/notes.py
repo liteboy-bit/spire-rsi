@@ -276,9 +276,13 @@ def reflect_notes(
     digest: str,
     *,
     seed: int,
-    max_tokens: int = 2048,
+    max_tokens: int = 8192,
 ) -> NotesUpdate:
-    """Append lessons from one training episode, then compress if needed."""
+    """Append lessons from one training episode, then compress if needed.
+
+    The default leaves room for xhigh reasoning tokens; a 2048-token cap can
+    return an empty completion when the reasoning phase consumes the budget.
+    """
 
     additions = ""
     usage: list[dict[str, Any]] = []
