@@ -257,3 +257,12 @@
 - 进行中：M1-03 批次 `pwsh-93198f08f13b4576` 仍运行（已完成 14 局、均无错误，当前完成结果均为 LOSS）；待其结束后继续，避免并行启动第二局长任务。
 - 下一步：M1-03 完成后回填楼层并重建汇总，再启动 DSH 单局烟测；烟测通过后用批量入口运行 M1-07 的 30 个配对种子。
 - 文档：新增 `docs/P-GROUP-COMPARISON.md`，固定受限接口、烟测验收、30 种子命令、指标与成本口径。
+
+### 2026-12-26 18:23 +08:00 | 运行器与反思预算加固（M1-04/M1-06）
+- P 组批量：`scripts/run_p_group_batch.py` 改用本机存在的 `powershell` 作为默认子进程，并新增 `--runner` 覆盖；用假 runner 跑通 2 个种子，输出 `seed 1: complete`、`seed 2: complete`、`batch complete: 2/2 failed=0`，退出码 0，`batch.json` 记录 `n_complete=2`。
+- MCP 证据：`LazySpireSession` 在 SpireHost 延迟启动前缓存 `record_tool_call`，首次 `_ensure()` 时补写；测试确认早期未知工具调用 `("bad", {}, False, "unknown")` 仍进入 `tool_calls.jsonl`。
+- 反思预算：`reflect_notes()` 默认 `max_tokens` 由 2048 提高到 8192，为配置中的 `xhigh` 推理留出空间，避免反思返回空文；测试断言追加与压缩调用都使用 8192。
+- 恢复守卫：`eval_llm_val.py`、`eval_llm_notes.py` 仅在摘要 `result_name` 为 `WIN`/`LOSS` 且无错误时跳过；未终态摘要不再被当成已完成。
+- 验证：`python -m pytest --disable-warnings` → 521 passed，退出码 0；目标 Ruff 通过；提交 `be1e069`、`ca532bc` 已推送 `origin/main`。
+- 进行中：M1-03 批次 `pwsh-93198f08f13b4576` 仍运行；已完成 16/30，16 局均无错误且均为 `LOSS`，2013、2017、2018、2019 四局进行中。该批次加载的是旧代码，结束后仍需回填楼层并重建 `aggregate.json`。
+- 下一步：等待 M1-03 结束；之后依次执行楼层回填、汇总重建、M1-03 证据更新、M1-05 正式估算、M1-04 正式训练/评测，再跑 M1-06 DSH 单局烟测。
