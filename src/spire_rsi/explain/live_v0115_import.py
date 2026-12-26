@@ -18,6 +18,7 @@ import re
 import struct
 import sys
 from collections.abc import Callable, Mapping, Sequence
+from contextlib import nullcontext
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -758,12 +759,16 @@ class LocalV0115Scorer:
     vocab: Any
 
     def score_frames(self, frame_bytes_list: Sequence[bytes]) -> list[dict[str, Any]]:
-        import torch
-
         parsed = [self.parse_frame(b) for b in frame_bytes_list]
         if not parsed:
             return []
-        with torch.inference_mode():
+        try:
+            import torch
+
+            ctx: Any = torch.inference_mode()
+        except ModuleNotFoundError:
+            ctx = nullcontext()
+        with ctx:
             _, logits_list, pwins, _ = self.model.forward_batch_with_trunk(
                 parsed, want_g=False, use_compile=False, use_bf16=False, chunk_size=32
             )
