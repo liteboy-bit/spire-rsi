@@ -88,3 +88,9 @@
 - 更新两条 DSH 定时任务：30 分钟检查与每日 23:30 汇总都先运行 GitHub 同步、审阅其他开发者提交，再把同步结果、实验进展和证据写入 `docs/PROGRESS.md`、更新 `docs/TASKS.md`，最后仅提交跟踪文档。
 - 证据：`scripts/sync_github.ps1`、`git log --oneline`（`b735b51`）、更新后的 `schedule_list` 输出、`docs/TASKS.md` 维护规则。
 - 下一步：每次定时检查先同步再记录；若远端历史分叉或文档冲突，登记阻塞并把远端/本地提交留给人工决定。
+
+### 16:25 | 定时检查（GitHub 同步与 A10 收尾）
+- GitHub：运行 `scripts/sync_github.ps1 -Merge`；直连 fetch 失败后经本地代理重试成功，`incoming_commits=0`、`MERGE=already_up_to_date`、`head=c697126`、`SYNC_EXIT=0`，没有新的合作者提交。
+- 实验：A10 完整单局已在前一轮记录为 `LOSS`（92 决策、约 1303 秒）；后台 `job_list` 中没有仍在运行的 Spire RSI 实验任务，无需中断或重启。
+- 证据：`scripts/sync_github.ps1 -Merge` 输出、`job_list` 输出、`artifacts/llm-eval/ironclad-seed11-a10-full.json`。
+- 下一步：开始 `M0-06` 批量 reset/step/release 吞吐基准；保持 `M0-07` 版本与产物核验待办，并按定时任务继续同步 GitHub。
