@@ -443,3 +443,10 @@
 - 决策：不重复启动评测，不启动第二个模型批次，不标记 M1-08 完成。
 - Issue：`scripts/sync_github_issues.ps1 -UpdateIssues` 退出码 0；Open 4、Closed 1；M1 `5/8`、M2 `0/6`、M3 `0/3`、M4 `0/2`，本次无状态变化。
 - 下一步：继续等待同一 job；下次检查先核验实际逐局摘要。
+
+### 2026-12-27 03:55 +08:00 | 定时同步：B2 已完成 6/30，全部 LOSS
+- 同步：`scripts/sync_github.ps1 -Merge` → `worktree_clean=True`、`FETCH=ok`、`incoming_commits=0`、`MERGE=already_up_to_date`、head `f3dcd89`，退出码 0。
+- 产物核验（读取 `artifacts/llm-eval/m1-08-b2-meta-val-json/seed-*.json`）：终态摘要 6 份，seed 2000/2001/2002/2004/2005/2007；6 `LOSS`、6 completed、0 error；`furthest_floor` 17/25/17/7/7/7，均值 13.33、最大 25；753 decisions、32 invalid replies、2 fallbacks；`usage.total_tokens` 合计 1,802,824。全部摘要 `policy.observation_mode=full_public_cards`。
+- 运行状态：`job_list` 显示 `pwsh-dd158afa08714ff8` running；日志确认 seed 2003/2006/2008/2009 已启动但未终态；`aggregate.json` 仍不存在。当前只是部分结果，不能与完整 B 对照或判定是否晋级。
+- Issue：`scripts/sync_github_issues.ps1 -UpdateIssues` 退出码 0；Open 4、Closed 1；M1 `5/8`、M2 `0/6`、M3 `0/3`、M4 `0/2`，M1-08 未完成。
+- 决策与下一步：保持单一 B2 job，不启动第二个模型批次；等 30/30 终态后核验聚合、配对楼层差与失败切片。
