@@ -201,3 +201,11 @@
 - 计划：[研究计划](LLM-RSI-Research-Plan.md) 增加 P 组分组和 6.3 节协议；P 组结果与 A（SpireNet）、B–E（自写 harness）分表报告，不作为 RSI 候选的训练/验证材料。
 - 合并：远端新增 7 个合作者提交（EX A–F 与 Ruff 修复），手工作 `git merge origin/main` 合并，保留双方 PROGRESS/TASKS 条目，未 rebase/强推。
 - 影响：当前 M1-03 批次继续运行，未启动新的长任务；P 组排在现有 M1 主线之后，保持一次一个长任务。
+
+### 2026-12-26 17:25 +08:00 | 定时检查：M1-03 批次继续运行
+- GitHub 同步：`scripts/sync_github.ps1 -Merge` 返回 `FETCH=ok`、`incoming_commits=0`、`MERGE=already_up_to_date`、`head=2645b10`；工作树干净。
+- 批次：job `pwsh-93198f08f13b4576` 仍为 running。已读取 `artifacts/llm-eval/m1-03-meta-val-json.log` 末尾与 `seed-*.json` 摘要。
+- 有效完整局：seed 2000 LOSS（104 决策、110 请求、221,853 tokens、invalid 6、fallback 0）；seed 2002 LOSS（123 决策、128 请求、243,358 tokens、invalid 5、fallback 0）；seed 2003 LOSS（178 决策、186 请求、358,186 tokens、invalid 8、fallback 0）；seed 2005 LOSS（65 决策、66 请求、128,413 tokens、invalid 1、fallback 0）。合计 4 局、470 决策、490 请求、951,810 tokens、invalid 20、fallback 0，当前有效局胜率 0/4。
+- 进行中与旧摘要：seed 2001、2004 正在重跑；目录中它们的摘要仍是 16:42 首轮失败的 `KeyError` 旧结果，不能计入有效局，重跑成功后会覆盖。seed 2006、2007 已开始。`aggregate.json` 尚未生成。
+- 动作：未启动新的长任务，避免与当前批次并行；M1-03 保持进行中。
+- 下一步：等待 30 个种子完成（或至少等待当前批次结束），再读取 `aggregate.json` 写入正式胜率、Wilson CI、invalid rate、token、延迟和失败种子；完成后进入 M1-04。
