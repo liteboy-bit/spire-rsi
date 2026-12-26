@@ -150,6 +150,13 @@
 - 复现：`$env:PYTHONPATH='src;artifacts/explain/_devtools'; python -m spire_rsi.explain audit`、`python -m spire_rsi.cli explain audit`；`python -m pytest -q -o addopts= -p no:cacheprovider tests/explain/w1/test_public.py tests/explain/w2/test_blind_eval.py tests/explain/w5/test_audit.py tests/explain/integration`。入口仅在 explain 时加载；主线 CLI JSON 默认与 legacy-text 保持，完整回归通过。
 - 完整人工 T4 中文、公开题、独立受限标签映射、封存预测、评分 JSON、全部实际命令与测试输出：`artifacts/explain/20261226-batch-a/`（Git 忽略）。A 离线流程 pass；实际独立预测、教师/实局、EX-S 生成质量未验。继续批次 B 与 C/D/E，不等待缺失真实材料。
 
+### 16:55 | 定时检查：M1-03 批次运行中
+- GitHub：`scripts/sync_github.ps1 -Merge` 输出 `worktree_clean=True`、`incoming_commits=0`、`MERGE=already_up_to_date`、`head=d11de87`；直连 fetch 失败后本地代理重试成功。
+- 批次：job `pwsh-93198f08f13b4576` 仍在运行，4 个 worker 分别推进 seed 2000–2003；日志显示它们已到 60–70 决策，修复后未再出现 `KeyError` 或 `done ... error`。尚未产生新的完整局摘要，`aggregate.json` 仍待批次结束生成。
+- 说明：目录中的 seed 2000/2001/2004 摘要仍是 16:42 首轮失败留存，当前正在重跑；重跑成功后会覆盖。没有重复启动批次。
+- 证据：`artifacts/llm-eval/m1-03-meta-val-json.log`（16:55 末尾）、`job_list` 中 `pwsh-93198f08f13b4576` 为 running。
+- 下一步：继续等待并按时检查；批次完成后读取 `aggregate.json`，更新 M1-03 状态后自动进入 M1-04。
+
 ### 2026-12-26 16:56 +08:00 | EX 批次 B：早期两问对照与条件知识
 
 - W6 EX-S 的实际离线替身为三个开发题 × EX0/EX2-manual × 两问 = 12/12；统一入口 `python -m spire_rsi.cli explain smoke --output-dir artifacts/explain/20261226-batch-b-registered` 已执行。全部六组确定性门 pass，语义核实 unknown；12 模拟请求、模拟 1560 token、真实请求 0、费用 0 元，价格未测。T1 部分截图字段及原排序由 CASES 描述，T2 历史合成帧真实权重首选，T3 人工锚点；非三个独立真实局面。
