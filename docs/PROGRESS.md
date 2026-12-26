@@ -420,13 +420,19 @@
 - 与 M1-03 B 比较：楼层均值 12.67 → 12.40，配对均值差 -0.27（9 升、12 降、9 平）；胜率同为 0；token 增加 46.5%；按当前诊断门槛未晋级。训练 10/10 `LOSS`、floor 均值 12.30，反思 11 requests / 27,822 tokens。
 - 结论与下一步：M1-04 作为实验完成但假设未得到支持；已开始 M1-08（B2 opt-in 完整公开牌组/牌堆内容渲染与单变量评测入口），默认 B/C 渲染保持不变。尚未启动 B2 正式 30 局或 DSH 批次。
 
-### 2026-12-27 03:05 +08:00 | M1-08 B2 公开牌组/牌堆渲染实现与真实帧验证
+### 2026-12-27 02:58 +08:00 | M1-08 B2 公开牌组/牌堆渲染实现与真实帧验证
 - 实现 opt-in `observation_mode="full_public_cards"`，保持 B/C 的 `default` 渲染不变。B2 输出 `DECK`、`DRAW PILE`、`DISCARD PILE`、`EXHAUST PILE` 多重集合；每张卡含卡名、升级和费用，按 `(card_id, upgrade_level)` 稳定排序，不显示 `POS`、抽牌顺序、RNG 或任何 SpireNet 输出。战斗中主机将实体牌分散在公开区域时，`DECK` 是手牌/抽牌/弃牌/消耗/出牌区当前内容的多重集合；非战斗使用 `Zone.DECK`。
 - 接入：`run_llm_episode` 记录 `policy.observation_mode`；`eval_llm_val.py --observation-mode full_public_cards` 使用独立目录 `artifacts/llm-eval/m1-08-b2-meta-val-json`，聚合写入 `observation_mode`，并拒绝覆盖其他模式摘要；B2 禁止与 notes 同用。
 - 验证：`ruff check` 退出码 0；目标测试 `7 passed`；全量 `pytest --disable-warnings` → `602 passed`，退出码 0；CLI help 退出码 0。真实 SpireHost reset 并推进到战斗帧（seed=11、step=3）：B2 输出 `DECK (10 cards)`（抽牌 5 + 手牌 5）、`DRAW PILE (5 cards)` 与 seat 的 draw 计数一致；B 默认无 `DRAW PILE`；B2 输出不含位次字段。
 - 状态：实现和验证完成；未启动 30 局。下一操作是在独立目录运行 `meta-val` 30 个配对种子，然后与 B 做逐种子楼层差和失败切片。
 
-### 2026-12-27 03:08 +08:00 | M1-08 B2 30 局启动
+### 2026-12-27 02:58 +08:00 | M1-08 B2 30 局启动
 - 启动命令：`with_dsh_gateway.ps1 python scripts/eval_llm_val.py --config configs/dsh-volcano-gateway.yaml --split meta-val --character IRONCLAD --observation-mode full_public_cards --workers 4 --output-dir artifacts/llm-eval/m1-08-b2-meta-val-json`，后台 job `pwsh-dd158afa08714ff8`，日志 `artifacts/llm-eval/m1-08-b2-meta-val-json.log`。
 - 启动确认：job output 显示 seed 2000、2001、2002、2003 已 `start`，状态 running；尚无终态。独立输出目录运行前不存在，未覆盖 B/C。
 - 下一步：等待该单一长任务完成，核验 30 份摘要、聚合、错误与 token，并将 B2 与 B 做逐种子配对差及失败切片；完成前不标记 M1-08 通过，也不启动第二个模型批次。
+
+### 2026-12-27 02:59 +08:00 | 定时同步：B2 30 局运行中，无新终态
+- 同步：`scripts/sync_github.ps1 -Merge` → `worktree_clean=True`、`FETCH=ok`、`incoming_commits=0`、`MERGE=already_up_to_date`、head `5b187c1`，退出码 0；无合作者新增提交需要审阅。
+- 后台证据：`job_list` 显示 `pwsh-dd158afa08714ff8` 为 running；`job_output` 无新终态；日志显示 seed 2000–2003 已 `start`；当前时间 02:59 时 B2 摘要文件数为 0，尚无 `aggregate.json`。继续保持单长任务，不启动其他模型批次。
+- Issue：`scripts/sync_github_issues.ps1 -UpdateIssues` 退出码 0；Open 4、Closed 1；M1 `5/8`、M2 `0/6`、M3 `0/3`、M4 `0/2`，本次无完成项需要改状态。
+- 记录修正：B2 实现与启动记录原先写成了计划时间 03:05/03:08，按实际提交时间改为 02:58（实现提交 `1f21555`、启动记录提交 `5b187c1`）；未改动任何实验结论或指标。
