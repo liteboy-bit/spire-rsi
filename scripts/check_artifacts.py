@@ -4,7 +4,9 @@ Usage:
     python scripts/check_artifacts.py
     python scripts/check_artifacts.py --root runtime
 
-Exit code 0 only when every expected file exists and has the expected SHA-256.
+Exit code 0 only when every required file (vocab/catalog and six checkpoints) exists
+and has the expected SHA-256. `fast_native_runtime.dll` is optional and reported
+separately; it does not affect the exit code.
 This script does not download anything and does not read credentials.
 """
 
@@ -70,6 +72,7 @@ class Result:
     path: str
     status: str
     detail: str
+    required: bool = True
 
 
 def sha256(path: Path) -> str:
@@ -111,17 +114,20 @@ def main() -> int:
     if runtime_path.is_file():
         runtime_detail = "present (ABI checked separately by doctor)"
     else:
-        runtime_detail = "file not found"
+        runtime_detail = (
+            "not found (optional private accelerator; C# SpireHost is the default path)"
+        )
     results.append(
         Result(
             "fast_native_runtime.dll",
             str(runtime_path),
             "ok" if runtime_path.is_file() else "missing",
             runtime_detail,
+            required=False,
         )
     )
 
-    all_ok = all(result.status == "ok" for result in results)
+    all_ok = all(result.status == "ok" for result in results if result.required)
     if args.json:
         print(json.dumps({"ok": all_ok, "results": [asdict(r) for r in results]}, indent=2))
     else:
