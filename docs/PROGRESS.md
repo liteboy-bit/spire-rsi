@@ -858,3 +858,11 @@
 - GitHub issue：`scripts/sync_github_issues.ps1 -UpdateIssues` 退出码 0；输出 `OPEN=3 CLOSED=2 ISSUES=5`，#1/#2 closed、#3/#4/#5 open；`docs/GITHUB-ISSUES.md` 已刷新至 01:55。
 - 提交与推送：本轮文档提交已创建；直连 push 退出码 128（Connection was reset），经代理重试退出码 128（TLS connect error），未推送成功。当前本地领先 `origin/main` 2 个提交（上轮 `d1cdad2` 与本轮文档提交），工作区 clean；未强推或 rebase。
 - 下一步：继续只检查同一 v9 job，凑齐 30/30 与完整 aggregate 后运行详细配对门控；本地领先提交继续留待推送重试。
+
+### 2026-12-28 02:25 +08:00 | v9 续跑至 28/30；仅剩 2024/2028
+
+- 同步：`sync_github.ps1 -Merge` 退出码 3；`FETCH=ok`、`incoming_commits=0`、`MERGE=blocked_diverged`。`HEAD...origin/main=2 0`，且 `origin/main` 是本地祖先（merge-base 退出码 0）；实际是上两轮提交尚未推送造成的本地领先，不是远端分叉，未 rebase 或强推。
+- 当前唯一长任务：job `pwsh-83e0a3b1546b471e` 仍为 running。续跑新增完成 2003–2005、2008–2023、2025–2027、2029 共 23 个原失败种子，均为 LOSS；总完成 28/30；2024/2028 仍在跑；日志无 HTTP 403 或非空 error。未启动其他长任务。
+- 结果边界：首轮 `aggregate.json` 仍为 5/30、25 error 的失败快照，修改时间 2026-12-27 17:48:32；续跑尚未结束，未生成完整聚合，未运行门控或 `record-gate`。
+- GitHub issue：`scripts/sync_github_issues.ps1 -UpdateIssues` 退出码 0；输出 `OPEN=3 CLOSED=2 ISSUES=5`，#1/#2 closed、#3/#4/#5 open；`docs/GITHUB-ISSUES.md` 已刷新至 02:25。
+- 下一步：继续只检查同一 v9 job；等最后两个种子和完整 aggregate 后立即运行详细配对门控，并执行真实 `record-gate` 与谱系记录。推送重试继续保留。

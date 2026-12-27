@@ -25,7 +25,7 @@ D 中出现 E 专属区段会被拒绝；未知区段、未知键、禁用泄漏
 - `configs/harness/e-rule-v6.json`（ADAPT-009，`h-accb89b91f9fb793`）：v5 预算加 `lethal-block`、`free-attack` 两条公开规则；30 种子门控已拒绝。
 - `configs/harness/e-rule-v7.json`（ADAPT-011，`h-d20eab620a0c92da`，parent 为 E-seed）：保留 v6 规则树，按决策类别重排预算：COMBAT/CARD_SELECT/EVENT medium/4096/120，CARD_REWARD/SHOP low/2048/60，REST/TREASURE low/1024/45，default none/768/45；30 种子门控已拒绝。
 - `configs/harness/e-rule-v8.json`（ADAPT-012，`h-18dac7a7ec9d5e32`，parent 为 E-seed）：仅保留 v6 规则树，删除 `inference` 覆盖与 `bypass_forced_actions`，用基线预算配对检验规则树本身；30 种子门控已拒绝。
-- `configs/harness/e-rule-v9.json`（ADAPT-013，`h-5e34a718f1a5b34d`，parent 为 E-seed）：保留 v8 两条规则，新增公开动作标签的 `max_damage`/`max_block` 排序选择和 `end-turn-no-playables` 规则；保持基线预算，不启用强制动作旁路；首轮 5/30 后遇 HTTP 403，现以 4 workers 续跑中（00:55 总完成 9/30，01:25 总完成 17/30，01:55 总完成 23/30，无新 403）。
+- `configs/harness/e-rule-v9.json`（ADAPT-013，`h-5e34a718f1a5b34d`，parent 为 E-seed）：保留 v8 两条规则，新增公开动作标签的 `max_damage`/`max_block` 排序选择和 `end-turn-no-playables` 规则；保持基线预算，不启用强制动作旁路；首轮 5/30 后遇 HTTP 403，现以 4 workers 续跑中（00:55 总完成 9/30，01:25 总完成 17/30，01:55 总完成 23/30，02:25 总完成 28/30，无新 403）。
 
 ## 公开输入与预算
 
