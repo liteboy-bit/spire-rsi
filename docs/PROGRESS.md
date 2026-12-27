@@ -815,3 +815,20 @@
 - GitHub issue：`scripts\sync_github_issues.ps1 -UpdateIssues` 退出码 0；输出 `OPEN=3 CLOSED=2 ISSUES=5`，#1/#2 closed、#3/#4/#5 open。
 - 提交与推送：本地提交已创建（v9 选择器、配置、测试与 v8/v9 文档记录）；`git push origin main` 直接连接 github.com:443 超时，经本地 HTTP 代理重试仍为 TLS 连接失败（退出码 1）。当前仅本地提交领先，`origin/main` 未刷新。
 - 下一步：继续只检查同一 v9 job；待 30/30 与 `aggregate.json` 后生成详细配对门控并执行真实 `record-gate`。若 v9 仍不晋级，继续沿规则覆盖率与动作质量方向改进，先补齐 `{HitCount:...}` 动态多段攻击解析，再考虑目标感知的致死攻击/足额格挡判定。GitHub 网络恢复后补做 fetch 与 push。
+
+### 2026-12-27 23:30 +08:00 | 每日汇总（补记于 2026-12-28 00:28）
+
+- GitHub 同步：当日多次 fetch/push 受网络影响；本轮 00:27 `sync_github.ps1 -Merge` 得到 `FETCH=ok`、`incoming_commits=0`、`MERGE=blocked_diverged`。本地 `HEAD...origin/main=1 0`，`origin/main` 是本地祖先（merge-base 退出码 0），无远端新提交；`blocked_diverged` 是脚本对本地 ahead 的标签，实际只需补推本地提交。
+- 今日完成（均为 30/30、0 胜、30 负，完整 aggregate 且 0 error）：E-seed `mean_furthest_floor=14.40`、每局 297,846 tokens / 1,630 秒；v5 `9.53`、97,159 tokens / 376 秒；v6 `9.67`、84,655 tokens / 338 秒；v7 `10.33`、130,483 tokens / 694 秒；v8 `12.33`、238,793 tokens / 1,341 秒。v5/v6/v7/v8 均未通过真实配对门控；v8 配对差 -2.0667、95% CI [-4.5333,0.3667]、Holm p=0.1232，护栏全部通过，但主指标不通过，`rounds_without_progress=1`。
+- 适配与工具：完成 ADAPT-010 护栏方向修复、ADAPT-012 三轮停滞评审（`revise_harness`，停止预算压缩）、ADAPT-013 规则动作排序（`max_damage`/`max_block`、`end-turn-no-playables`）；全量 700 tests、Ruff 通过；v9 注册后 `lineage_events=10`。
+- 未决/阻塞：v9 首轮仅 5/30 完成即遇 25 局 HTTP 403，不能用于门控；00:26 以 4 workers 续跑。D 臂 30 种子与持久性复测未做；Codex P-group MCP 适配/runner 验证、MiniMax 登录修复待办；EX R4-02 复现与 Track B 暂缓。
+- 成本观察：v5/v6/v7 以显著更低 token/墙钟换取更低质量；v8 回到接近基线成本，仍低于 E-seed tokens -19.8%、墙钟 -17.7%。v9 首轮 5 个完成局共 643,674 tokens、5 条 invalid、0 fallback，但受 403 截断，不形成完整成本结论。
+- 次日下一步：完成 v9 续跑/聚合/门控；若仍不晋级，补齐 `{HitCount:...}` 动态多段解析与公开规划质量；再做 D 臂 30 种子与持久性复测。
+
+### 2026-12-28 00:28 +08:00 | v9 首轮 HTTP 403；限额恢复后 4 workers 续跑
+
+- 同步：`git status --short` 为空；`sync_github.ps1 -Merge` 输出 `FETCH=ok`、`incoming_commits=0`、`MERGE=blocked_diverged`；`HEAD...origin/main=1 0`，`origin/main` 为本地祖先（merge-base 退出码 0），属本地领先一个提交，不按真实分叉处理。
+- 首轮失败证据：job `pwsh-d41ecd23239945fd` 完成但退出码 1；`aggregate.json` 显示 `n_attempted=30`、`n_completed=5`、`n_errors=25`，完成种子为 2000/2001/2002/2006/2007，5 局全 LOSS，`mean_furthest_floor=8.8`、最大 13；457 决策、368 请求、总 tokens 643,674、invalid 5（1.36%）、fallback 0、总 episode 墙钟 3,360 秒、batch 847.96 秒。25 局错误均为 `LLMRequestError: LLM request returned HTTP 403: Consumer is forbidden`。因未形成 30/30，未运行详细门控或 `record-gate`，该 aggregate 仅作失败记录。
+- 恢复与续跑：00:26 用同一 v9 artifact `configs/harness/e-rule-v9.json`、同一输出目录、4 workers 启动 job `pwsh-83e0a3b1546b471e`，日志 `artifacts/llm-eval/m2-05-v9-resume.log`；续跑跳过 5 个成功种子，并重跑 25 个 error 种子。00:28 检查：2003/2004/2005/2008 已进入决策流程，其中 2005 到 step 10，未再出现 403；尚无新的终局摘要。当前只保留这一个长任务。
+- GitHub issue：`scripts/sync_github_issues.ps1 -UpdateIssues` 退出码 0；`OPEN=3 CLOSED=2 ISSUES=5`，#1/#2 closed、#3/#4/#5 open；镜像 `docs/GITHUB-ISSUES.md` 已刷新到 2026-12-28 00:28，#3 进度仍为 4/6。
+- 下一步：只检查同一续跑 job 至 30/30 和完整 `aggregate.json`，随后做详细配对门控与真实 `record-gate`；若 v9 仍不晋级，先补齐 `{HitCount:...}` 动态多段解析，再考虑目标感知的致死/格挡规则。D 臂与持久性复测仍待 v9 结束后再启动。

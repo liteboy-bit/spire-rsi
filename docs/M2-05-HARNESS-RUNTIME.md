@@ -25,7 +25,7 @@ D 中出现 E 专属区段会被拒绝；未知区段、未知键、禁用泄漏
 - `configs/harness/e-rule-v6.json`（ADAPT-009，`h-accb89b91f9fb793`）：v5 预算加 `lethal-block`、`free-attack` 两条公开规则；30 种子门控已拒绝。
 - `configs/harness/e-rule-v7.json`（ADAPT-011，`h-d20eab620a0c92da`，parent 为 E-seed）：保留 v6 规则树，按决策类别重排预算：COMBAT/CARD_SELECT/EVENT medium/4096/120，CARD_REWARD/SHOP low/2048/60，REST/TREASURE low/1024/45，default none/768/45；30 种子门控已拒绝。
 - `configs/harness/e-rule-v8.json`（ADAPT-012，`h-18dac7a7ec9d5e32`，parent 为 E-seed）：仅保留 v6 规则树，删除 `inference` 覆盖与 `bypass_forced_actions`，用基线预算配对检验规则树本身；30 种子门控已拒绝。
-- `configs/harness/e-rule-v9.json`（ADAPT-013，`h-5e34a718f1a5b34d`，parent 为 E-seed）：保留 v8 两条规则，新增公开动作标签的 `max_damage`/`max_block` 排序选择和 `end-turn-no-playables` 规则；保持基线预算，不启用强制动作旁路，30 种子评测中。
+- `configs/harness/e-rule-v9.json`（ADAPT-013，`h-5e34a718f1a5b34d`，parent 为 E-seed）：保留 v8 两条规则，新增公开动作标签的 `max_damage`/`max_block` 排序选择和 `end-turn-no-playables` 规则；保持基线预算，不启用强制动作旁路；首轮 5/30 后遇 HTTP 403，现以 4 workers 续跑中。
 
 ## 公开输入与预算
 
@@ -51,7 +51,7 @@ D 中出现 E 专属区段会被拒绝；未知区段、未知键、禁用泄漏
 - v7 保持 v6 规则树和工具不变，只把预算按决策类别重排：COMBAT/CARD_SELECT/EVENT 用 `medium/4096/120`，SHOP/CARD_REWARD 用 `low/2048/60`，REST/TREASURE 用 `low/1024/45`，默认 `none/768/45`。30 种子结果：0 胜、平均 floor `10.33`、invalid `9.9958%`、fallback `1.4762%`；配对均值差 `-4.0667`、95% CI `[-6.4333,-1.6333]`、Holm p `0.0031`，因主指标/CI、invalid 和 fallback 护栏被拒（`lineage:evt-000007`）。提高输出预算没有消除长度截断，继续压缩预算的方向已由 ADAPT-012 停止。
 - v5 的 invalid/fallback 护栏方向已由 ADAPT-010 修正；v6 报告由修复后的门控代码生成。v6 的 invalid 增量 `+0.0467` 超过 0.02，即使主指标不降至负值也会被该护栏单独拦截；v7 的 invalid 增量 `+0.0610` 与 fallback 增量 `+0.0112` 同样超限。
 - v8（ADAPT-012）在 E-seed 上只加入同一规则树，推理预算恢复基线 `xhigh/8192/180`，不启用强制动作旁路，以隔离规则树贡献。30 种子完成：0 胜、平均 floor `12.3333`、invalid `4.9421%`、fallback `0.3836%`；配对均值差 `-2.0667`、95% CI `[-4.5333,0.3667]`、Holm p `0.1232`，因主指标/CI/p 值被拒（`lineage:evt-000009`），护栏全部通过。30 局 3,650 决策中规则命中 597 次（`free-attack=492`、`lethal-block=105`）。
-- v9（ADAPT-013）修正 v8 的首匹配问题：`ActionSelector` 新增 `max_damage`/`max_block`，从公开动作标签解析总攻击伤害（`Deal N damage`，含 `N times` 倍率）与格挡值，选择最高分动作；没有正分候选时回退 LLM。新增 `end-turn-no-playables` 规则（无可出牌、无药水且存在 END_TURN）。v9 已注册（`lineage_events=10`）并启动 30 种子评测，推理预算保持基线、未启用强制动作旁路。全量测试 `700 passed`，Ruff 通过；结果待完整 aggregate 后回填。
+- v9（ADAPT-013）修正 v8 的首匹配问题：`ActionSelector` 新增 `max_damage`/`max_block`，从公开动作标签解析总攻击伤害（`Deal N damage`，含 `N times` 倍率）与格挡值，选择最高分动作；没有正分候选时回退 LLM。新增 `end-turn-no-playables` 规则（无可出牌、无药水且存在 END_TURN）。v9 已注册（`lineage_events=10`）并启动 30 种子评测，推理预算保持基线、未启用强制动作旁路；首轮 5/30 后 25 局遇 HTTP 403（`Consumer is forbidden`），00:26 以 4 workers 续跑同一输出目录，结果待完整 aggregate 后回填。全量测试 `700 passed`，Ruff 通过。
 
 ## 使用
 
