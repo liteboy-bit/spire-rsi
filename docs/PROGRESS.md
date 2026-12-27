@@ -791,3 +791,13 @@
 - GitHub issue：`scripts\sync_github_issues.ps1 -UpdateIssues` 退出码 0；输出 `OPEN=3 CLOSED=2 ISSUES=5`，#1/#2 closed、#3/#4/#5 open。
 - 本轮操作：没有启动第二个长任务、没有修改 v8 artifact 或运行参数；只核对同步与状态、统计已落盘种子、刷新 issue、更新文档并推送。
 - 下一步：继续只检查同一 v8 job；待 seed 2027 完成并生成 aggregate 后运行 30 种子配对 detailed gate，再执行真实 `record-gate`。若 v8 不晋级，按 ADAPT-012 转向规则覆盖率、规则动作质量与更强的公开工具/决策树。
+
+### 2026-12-27 17:25 +08:00 | v8 仍为 29/30：最后一个种子进入长尾
+
+- 同步：`scripts\sync_github.ps1 -Merge` 退出码 0，输出 `worktree_clean=True`、`FETCH=ok`、`incoming_commits=0`、`MERGE=already_up_to_date`、`head=2e2461f`；本地与 `origin/main` 已同步。
+- v8 当前唯一长任务：job `pwsh-90bbef4a6e3a405e` 仍在运行；输出目录仍是 29 个 `seed-*.json`，`aggregate.json` 未生成。最后 seed 2027 的日志在检查时从 16:55 的 step 150 推进到 step 260（`[seed 2027]` 日志共 439 行），提交前复查已到 step 270；step 260 行显示该局累计 tokens `704,148`，仍在产生正常动作与 LLM 请求。
+- 已落盘 29 个种子的统计保持不变：0 胜、29 负、平均 `furthest_floor=11.9310`、invalid `3.8610%`、fallback `0.2673%`、规则决策 561；没有新增终局摘要。
+- 局限与风险：v8 批次于 15:16 启动，到本轮已超过 2 小时；已完赛种子摘要中的 `max_decisions=30000`，没有按种子设置墙钟或较小的决策上限，因此单个长对局可以把整个 30 种子批次拖成长尾。seed 2027 的 step 仍在前进，不能按卡死处理；本轮不改正在运行的 v8 参数，也不重启或另开同一评测。完成后应记录其实际 tokens/墙钟，并在后续实验中预先固定可复现的单种子上限。
+- GitHub issue：`scripts\sync_github_issues.ps1 -UpdateIssues` 退出码 0；输出 `OPEN=3 CLOSED=2 ISSUES=5`，#1/#2 closed、#3/#4/#5 open。
+- 本轮操作：只核对同步、job 与日志、刷新 issue、更新文档；没有启动第二个长任务，没有修改 v8 artifact 或运行参数。
+- 下一步：继续只检查同一 v8 job；等最后 seed 完成并生成 aggregate 后运行 30 种子配对 detailed gate，再执行真实 `record-gate`。若下一周期日志仍无任何 step 前进，再检查请求超时与进程状态，但仍不重启正在运行的批次。
