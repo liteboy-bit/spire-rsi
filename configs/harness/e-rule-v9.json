@@ -1,0 +1,121 @@
+{
+  "version": "h-5e34a718f1a5b34d",
+  "parent": "h-65181666de6f282b",
+  "kind": "candidate",
+  "content": {
+    "prompt": {
+      "system": ""
+    },
+    "skills": {},
+    "memory": {
+      "notes": []
+    },
+    "retrieval": {
+      "mode": "all"
+    },
+    "tool_policy": {
+      "tools": [
+        "combat_budget",
+        "action_inventory"
+      ],
+      "max_output_chars": 1200
+    },
+    "control_flow": {
+      "mode": "single_decision",
+      "rules": [
+        {
+          "id": "lethal-block",
+          "when": {
+            "all": [
+              {
+                "feature": "kind",
+                "op": "eq",
+                "value": "COMBAT"
+              },
+              {
+                "feature": "lethal_incoming",
+                "op": "eq",
+                "value": true
+              },
+              {
+                "feature": "block_actions",
+                "op": "ge",
+                "value": 1
+              }
+            ]
+          },
+          "action": {
+            "verb": "PLAY_CARD",
+            "contains": [
+              "Block"
+            ],
+            "max_block": true
+          }
+        },
+        {
+          "id": "free-attack",
+          "when": {
+            "all": [
+              {
+                "feature": "kind",
+                "op": "eq",
+                "value": "COMBAT"
+              },
+              {
+                "feature": "unblocked_damage",
+                "op": "eq",
+                "value": 0
+              },
+              {
+                "feature": "attack_actions",
+                "op": "ge",
+                "value": 1
+              }
+            ]
+          },
+          "action": {
+            "verb": "PLAY_CARD",
+            "contains": [
+              "[Attack]"
+            ],
+            "max_damage": true
+          }
+        },
+        {
+          "id": "end-turn-no-playables",
+          "when": {
+            "all": [
+              {
+                "feature": "kind",
+                "op": "eq",
+                "value": "COMBAT"
+              },
+              {
+                "feature": "playable_cards",
+                "op": "eq",
+                "value": 0
+              },
+              {
+                "feature": "potion_actions",
+                "op": "eq",
+                "value": 0
+              },
+              {
+                "feature": "has_end_turn",
+                "op": "eq",
+                "value": true
+              }
+            ]
+          },
+          "action": {
+            "verb": "END_TURN"
+          }
+        }
+      ]
+    },
+    "serializer": {
+      "observation_mode": "default"
+    }
+  },
+  "note": "v9 rule action quality: rank public COMBAT actions by total attack damage / block value, add safe no-playable end-turn shortcut; baseline inference and no forced-action bypass."
+}

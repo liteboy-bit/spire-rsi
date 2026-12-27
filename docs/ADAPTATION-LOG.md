@@ -232,9 +232,23 @@
 - 改动：完成停滞评审并记录 `choice=revise_harness`。停止把推理预算压缩作为当前适配主轴；下一候选 v8（`h-18dac7a7ec9d5e32`，parent 仍为 incumbent E-seed）只保留 v6 的两条公开规则 `lethal-block`、`free-attack`。v8 移除 v7 的整个 `inference` 覆盖和 `bypass_forced_actions`，因此相对 E-seed 的唯一差异是新增规则树；实际推理使用基线 `xhigh/8192/180`、temperature `0.0`。延迟优化留作后续独立轮次，避免再次混淆变量。
 - 预期作用：先验证确定性规则树本身能否改善质量，同时确认 invalid/fallback 是否回到基线水平。若 floor 仍低于 E-seed，则下一条适配线转向更强的公开工具/决策树，而不是继续改提示词或继续砍预算。
 - 控制变量：同一冻结 `deepseek-v4.1-flash`、temperature=0.0、IRONCLAD/Standard/A10、30 个 `meta-val` 种子、动作 schema、公开观测与门控阈值；v8 对 E-seed 做配对门控。v8 的规则树与 v6 相同，但推理预算和强制旁路恢复/移除到与 E-seed 可比的状态。
-- 验收与结果：真实评审已写入 `artifacts/rsi-loop/m2-05-v5-gate/reviews.jsonl`，`choice=revise_harness`，评审后 `rounds_without_progress=0`、`pending_trigger=none`。v8 通过 `load_harness_artifact` / `compile_harness` 校验（规则 `lethal-block`、`free-attack`），`register-candidate` 返回 `registered=h-18dac7a7ec9d5e32`、`parent=h-65181666de6f282b`、`lineage_events=8`。30 种子评测 job `pwsh-90bbef4a6e3a405e` 已启动，输出 `artifacts/llm-eval/m2-05-v8-h-18dac7a7ec9d5e32-meta-val`；门控结果待完整 aggregate 后回填。
+- 验收与结果：真实评审已写入 `artifacts/rsi-loop/m2-05-v5-gate/reviews.jsonl`，`choice=revise_harness`，评审后 `rounds_without_progress=0`、`pending_trigger=none`。v8 通过 `load_harness_artifact` / `compile_harness` 校验（规则 `lethal-block`、`free-attack`），`register-candidate` 返回 `registered=h-18dac7a7ec9d5e32`、`parent=h-65181666de6f282b`、`lineage_events=8`。30 种子评测 job `pwsh-90bbef4a6e3a405e` 已启动，输出 `artifacts/llm-eval/m2-05-v8-h-18dac7a7ec9d5e32-meta-val`。17:30 完成 30/30，0 胜，平均 floor `12.3333`（E-seed `14.40`），invalid `4.9421%`、fallback `0.3836%`；配对门控 `lineage:evt-000009` 拒绝：均值差 `-2.0667`、95% CI `[-4.5333,0.3667]`、Holm p `0.1232`，护栏全部通过。
 - 决定：评审结论已生效；v8 作为受控候选保留，尚不声称晋级。若 v8 仍不晋级，后续评审应检查规则覆盖率和规则选择的动作质量，而不是把预算压缩再次作为默认修复。
 - 关联：M2-00、M2-05、ADAPT-007、ADAPT-009、ADAPT-011、`configs/harness/e-rule-v8.json`、`artifacts/rsi-loop/m2-05-v5-gate/reviews.jsonl`、`artifacts/rsi-loop/m2-05-v5-gate/lineage.jsonl`。
+
+## ADAPT-013 v8 门控拒绝：改进规则动作质量而非继续调预算
+
+- 日期：2026-12-27
+- 触发证据：v8 的 30 种子评测完成，30/30、0 胜，平均 `furthest_floor=12.3333`（E-seed `14.40`）；详细门控 `artifacts/gates/m2-05-v8-detailed-gate.json` 配对均值差 `-2.0667`、95% CI `[-4.5333,0.3667]`、Holm p `0.1232`，拒绝原因为主指标差不为正、CI 下界不为正、Holm p 超阈值；invalid/fallback/tokens/墙钟/胜场护栏全部通过。真实 `record-gate` 记录 `lineage:evt-000009`、`rounds_without_progress=1`、`pending_trigger=none`。30 局 3,650 决策中规则命中 597（16.36%），其中 `free-attack=492`、`lethal-block=105`；规则命中计数与逐种子 floor 差的 Pearson r=0.209（n=30，仅描述性），不支持把规则命中数当作收益证据。
+- 影响层：E 臂公开规则选择器（`src/spire_rsi/harness/rules.py`）与规则候选 artifact；不改推理预算、观测、模型、门控或数据集。
+- 旧行为：`ActionSelector` 只支持 `verb/prefix/contains`，返回主机合法动作顺序中的第一个匹配；v8 的 `free-attack` 可选中低伤害攻击，`lethal-block` 可选中低格挡牌，未利用标签中已经公开的伤害/格挡数值。
+- 改动：新增 `max_damage`、`max_block` 两个布尔排序约束；从公开合法动作标签解析 `Deal N damage`（支持 `N times` 倍率）和 `Gain N Block`，选择最高分值，同分保留主机顺序；没有正分候选时返回 `None` 回退 LLM。v9 候选 `configs/harness/e-rule-v9.json`（`h-5e34a718f1a5b34d`，parent 仍为 incumbent E-seed `h-65181666de6f282b`）保留 `lethal-block`/`free-attack`，分别用最高格挡/最高总伤害排序，并新增 `end-turn-no-playables`：COMBAT 中无手牌可出、无药水动作且存在 END_TURN 时确定性结束回合。v9 仍使用基线推理 `xhigh/8192/180`，不启用 `bypass_forced_actions`，不改变动作 schema 或隐藏信息边界。
+- 预期作用：先修正“规则命中却选到低价值动作”的直接质量缺口，同时以安全结束回合规则降低无决策空间时的延迟；收益仍需 30 种子配对门控验证。
+- 运行时观察：v9 日志及 v8 决策记录中，`Twin Strike`、`Dismantle` 等卡牌的动作标签用 `{HitCount:choose(2):twice|2 times}` 表达多段攻击，而当前选择器只解析数字形式的 `N times`，这类动作按首段伤害计分。为保持运行中 v9 的行为一致，本轮不热改选择器；这是 v9 完成后的下一候选修正点。
+- 控制变量：冻结同一 `deepseek-v4.1-flash`、temperature=0.0、IRONCLAD/Standard/A10、同一 30 个 `meta-val` 种子、同一基线推理配置与门控阈值；v9 对 E-seed 做配对门控，不与已拒绝的 v8 直接比较晋级。
+- 验收与结果：新增选择器排序/回退/非法参数测试与 v9 artifact 加载测试；全量 `700 passed in 4.75s`，Ruff `All checks passed!`。`register-candidate` 返回 `registered=h-5e34a718f1a5b34d`、`parent=h-65181666de6f282b`、`lineage_events=10`。v9 30 种子 job `pwsh-d41ecd23239945fd` 已启动，输出 `artifacts/llm-eval/m2-05-e-h-5e34a718f1a5b34d-meta-val`；17:35 检查仍为 running，尚无终局摘要。
+- 决定：v8 不晋级；继续以规则动作质量为当前适配方向，等待 v9 完整门控，不在结果出来前声称改进有效。
+- 关联：M2-00、M2-05、ADAPT-007、ADAPT-009、ADAPT-012、`configs/harness/e-rule-v8.json`、`configs/harness/e-rule-v9.json`、`artifacts/gates/m2-05-v8-detailed-gate.json`、`artifacts/rsi-loop/m2-05-v5-gate/lineage.jsonl`。
 
 ## 模板
 

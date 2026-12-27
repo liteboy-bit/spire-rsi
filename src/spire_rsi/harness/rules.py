@@ -2,9 +2,10 @@
 
 Rules are data: they are stored in the harness artifact, evaluated against
 features derived only from the public observation and legal action labels, and
-used before a model call.  A matched rule selects the first legal label that
-satisfies its action selector.  An unmatched condition or selector falls
-through to the next rule and finally to the language model.
+used before a model call.  A matched rule selects a legal label that satisfies
+its action selector, optionally choosing the highest public damage or block
+value; ties keep host order.  An unmatched condition or selector falls through
+to the next rule and finally to the language model.
 """
 
 from __future__ import annotations
@@ -45,6 +46,23 @@ FEATURE_TYPES: dict[str, str] = {
 NUMERIC_OPS = frozenset({"eq", "ne", "lt", "le", "gt", "ge"})
 BOOL_OPS = frozenset({"eq", "ne"})
 STRING_OPS = frozenset({"eq", "ne", "contains"})
+_DAMAGE_RE = re.compile(r"\bDeal (\d+) damage\b(?:\s+(\d+)\s+times)?", re.IGNORECASE)
+_BLOCK_RE = re.compile(r"\bGain (\d+) Block\b", re.IGNORECASE)
+
+
+def _damage_value(label: str) -> int:
+    match = _DAMAGE_RE.search(label)
+    if not match:
+        return 0
+    value = int(match.group(1))
+    if match.group(2) is not None:
+        value *= int(match.group(2))
+    return value
+
+
+def _block_value(label: str) -> int:
+    match = _BLOCK_RE.search(label)
+    return int(match.group(1)) if match else 0
 
 
 class HarnessRuleError(ValueError):
@@ -110,8 +128,11 @@ class ActionSelector:
     verb: str | None
     prefix: str | None
     contains: tuple[str, ...]
+    max_damage: bool = False
+    max_block: bool = False
 
     def first_match(self, labels: list[str]) -> int | None:
+        matches: list[int] = []
         for index, label in enumerate(labels):
             if self.verb is not None and label.split(" ", 1)[0] != self.verb:
                 continue
@@ -119,8 +140,19 @@ class ActionSelector:
                 continue
             if any(term not in label for term in self.contains):
                 continue
-            return index
-        return None
+            matches.append(index)
+        if not matches:
+            return None
+        if self.max_damage:
+            scored = [(_damage_value(labels[index]), index) for index in matches]
+        elif self.max_block:
+            scored = [(_block_value(labels[index]), index) for index in matches]
+        else:
+            return matches[0]
+        best_score = max(score for score, _ in scored)
+        if best_score <= 0:
+            return None
+        return next(index for score, index in scored if score == best_score)
 
 
 @dataclass(frozen=True)
@@ -271,12 +303,22 @@ def _parse_condition(raw: Any, *, depth: int, state: _ParseState) -> Condition:
 def _parse_selector(raw: Any, position: int) -> ActionSelector:
     if not isinstance(raw, dict) or not raw:
         raise HarnessRuleError(f"rule[{position}].action must be a non-empty object")
-    unknown = sorted(set(raw) - {"verb", "prefix", "contains"})
+    unknown = sorted(set(raw) - {"verb", "prefix", "contains", "max_damage", "max_block"})
     if unknown:
         raise HarnessRuleError(f"rule[{position}].action has unsupported keys: {unknown}")
     verb = raw.get("verb")
     prefix = raw.get("prefix")
     contains_raw = raw.get("contains", [])
+    max_damage = raw.get("max_damage", False)
+    max_block = raw.get("max_block", False)
+    if not isinstance(max_damage, bool) or not isinstance(max_block, bool):
+        raise HarnessRuleError(
+            f"rule[{position}].action max_damage/max_block must be boolean"
+        )
+    if max_damage and max_block:
+        raise HarnessRuleError(
+            f"rule[{position}].action cannot combine max_damage and max_block"
+        )
     if verb is not None and (
         not isinstance(verb, str) or not verb or len(verb) > MAX_TERM_CHARS
     ):
@@ -297,9 +339,21 @@ def _parse_selector(raw: Any, position: int) -> ActionSelector:
                 f"rule[{position}].action.contains terms must be short non-empty strings"
             )
         contains.append(term)
-    if verb is None and prefix is None and not contains:
+    if (
+        verb is None
+        and prefix is None
+        and not contains
+        and not max_damage
+        and not max_block
+    ):
         raise HarnessRuleError(f"rule[{position}].action must constrain at least one term")
-    return ActionSelector(verb=verb, prefix=prefix, contains=tuple(contains))
+    return ActionSelector(
+        verb=verb,
+        prefix=prefix,
+        contains=tuple(contains),
+        max_damage=max_damage,
+        max_block=max_block,
+    )
 
 
 def public_features(

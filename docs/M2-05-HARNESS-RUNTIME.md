@@ -24,7 +24,8 @@ D 中出现 E 专属区段会被拒绝；未知区段、未知键、禁用泄漏
 - `configs/harness/e-reflex-v1.json` 至 `e-reflex-v5.json`（ADAPT-007）：延迟候选，v5（`h-5d08fb2d4be173f8`）使用 default none/512/45、COMBAT low/2048，并启用语义强制动作旁路。
 - `configs/harness/e-rule-v6.json`（ADAPT-009，`h-accb89b91f9fb793`）：v5 预算加 `lethal-block`、`free-attack` 两条公开规则；30 种子门控已拒绝。
 - `configs/harness/e-rule-v7.json`（ADAPT-011，`h-d20eab620a0c92da`，parent 为 E-seed）：保留 v6 规则树，按决策类别重排预算：COMBAT/CARD_SELECT/EVENT medium/4096/120，CARD_REWARD/SHOP low/2048/60，REST/TREASURE low/1024/45，default none/768/45；30 种子门控已拒绝。
-- `configs/harness/e-rule-v8.json`（ADAPT-012，`h-18dac7a7ec9d5e32`，parent 为 E-seed）：仅保留 v6 规则树，删除 `inference` 覆盖与 `bypass_forced_actions`，用基线预算配对检验规则树本身。
+- `configs/harness/e-rule-v8.json`（ADAPT-012，`h-18dac7a7ec9d5e32`，parent 为 E-seed）：仅保留 v6 规则树，删除 `inference` 覆盖与 `bypass_forced_actions`，用基线预算配对检验规则树本身；30 种子门控已拒绝。
+- `configs/harness/e-rule-v9.json`（ADAPT-013，`h-5e34a718f1a5b34d`，parent 为 E-seed）：保留 v8 两条规则，新增公开动作标签的 `max_damage`/`max_block` 排序选择和 `end-turn-no-playables` 规则；保持基线预算，不启用强制动作旁路，30 种子评测中。
 
 ## 公开输入与预算
 
@@ -42,14 +43,15 @@ D 中出现 E 专属区段会被拒绝；未知区段、未知键、禁用泄漏
 - 每步决策日志记录 `reasoning_effort_requested`、`max_tokens_requested`、`timeout_seconds_requested` 和 `decision_source`；摘要记录 `deterministic_decisions`。
 - 该设计只减少无信息量的决策开销，不声称产生了新的策略启发式。下一候选计划把规则树/选择器做成 artifact 可编辑、可回滚的确定性工具，再走同一门控与谱系流程。
 
-## 规则树与预算树（ADAPT-009、ADAPT-011）
+## 规则树与预算树（ADAPT-009、ADAPT-011、ADAPT-013）
 
 - v6 在 v5 预算上加入两条规则：`lethal-block`（致死来袭且有格挡动作）与 `free-attack`（未格挡伤害为 0 且有攻击动作）。完整 30 种子共 2,167 次 LLM、456 次 `harness_rule`、4 次 `harness_forced`；规则触发计数为 `lethal-block=103`、`free-attack=353`。
 - v6 门控结果：0 胜、平均 `furthest_floor=9.67`、invalid rate `8.56%`；配对均值差 `-4.7333`、95% CI `[-7.0333,-2.5333]`、Holm p `0.0003`，因主指标/CI 和 `invalid_reply_rate` 护栏被拒绝（`lineage:evt-000005`）。
 - 非法回复归因：169 条 `invalid_attempts>0` 的决策全部为 COMBAT，`first_finish_reason=length`；v6 的 COMBAT 使用 `low/2048`，修复重试复用同一预算，因此会在同样的截断处重复失败。
 - v7 保持 v6 规则树和工具不变，只把预算按决策类别重排：COMBAT/CARD_SELECT/EVENT 用 `medium/4096/120`，SHOP/CARD_REWARD 用 `low/2048/60`，REST/TREASURE 用 `low/1024/45`，默认 `none/768/45`。30 种子结果：0 胜、平均 floor `10.33`、invalid `9.9958%`、fallback `1.4762%`；配对均值差 `-4.0667`、95% CI `[-6.4333,-1.6333]`、Holm p `0.0031`，因主指标/CI、invalid 和 fallback 护栏被拒（`lineage:evt-000007`）。提高输出预算没有消除长度截断，继续压缩预算的方向已由 ADAPT-012 停止。
 - v5 的 invalid/fallback 护栏方向已由 ADAPT-010 修正；v6 报告由修复后的门控代码生成。v6 的 invalid 增量 `+0.0467` 超过 0.02，即使主指标不降至负值也会被该护栏单独拦截；v7 的 invalid 增量 `+0.0610` 与 fallback 增量 `+0.0112` 同样超限。
-- v8（ADAPT-012）在 E-seed 上只加入同一规则树，推理预算恢复基线 `xhigh/8192/180`，不启用强制动作旁路，以隔离规则树贡献。评审后 `rounds_without_progress=0`、`pending_trigger=none`；v8 已注册（`lineage_events=8`）并正在运行 30 个 `meta-val` 种子。
+- v8（ADAPT-012）在 E-seed 上只加入同一规则树，推理预算恢复基线 `xhigh/8192/180`，不启用强制动作旁路，以隔离规则树贡献。30 种子完成：0 胜、平均 floor `12.3333`、invalid `4.9421%`、fallback `0.3836%`；配对均值差 `-2.0667`、95% CI `[-4.5333,0.3667]`、Holm p `0.1232`，因主指标/CI/p 值被拒（`lineage:evt-000009`），护栏全部通过。30 局 3,650 决策中规则命中 597 次（`free-attack=492`、`lethal-block=105`）。
+- v9（ADAPT-013）修正 v8 的首匹配问题：`ActionSelector` 新增 `max_damage`/`max_block`，从公开动作标签解析总攻击伤害（`Deal N damage`，含 `N times` 倍率）与格挡值，选择最高分动作；没有正分候选时回退 LLM。新增 `end-turn-no-playables` 规则（无可出牌、无药水且存在 END_TURN）。v9 已注册（`lineage_events=10`）并启动 30 种子评测，推理预算保持基线、未启用强制动作旁路。全量测试 `700 passed`，Ruff 通过；结果待完整 aggregate 后回填。
 
 ## 使用
 

@@ -31,6 +31,17 @@ LETHAL_LABELS = [
     "PLAY_CARD Strike Ironclad [Attack] cost 1 Deal 6 damage.",
 ]
 SAFE_OBSERVATION = LETHAL_OBSERVATION.replace("block=0", "block=14")
+RANKED_ATTACK_LABELS = [
+    "END_TURN",
+    "PLAY_CARD Strike Ironclad [Attack] cost 1 Deal 6 damage.",
+    "PLAY_CARD Bash Ironclad [Attack] cost 2 Deal 8 damage. Apply 2 Vulnerable.",
+    "PLAY_CARD Twin Strike Ironclad [Attack] cost 1 Deal 5 damage 2 times.",
+]
+RANKED_BLOCK_LABELS = [
+    "END_TURN",
+    "PLAY_CARD Defend Ironclad [Skill] cost 1 Gain 5 Block.",
+    "PLAY_CARD Shrug Ironclad [Skill] cost 1 Gain 8 Block. Draw 1 card.",
+]
 
 
 def _artifact(rules: list[dict]) -> HarnessArtifact:
@@ -181,6 +192,63 @@ def test_malformed_rules_are_rejected(rule: dict, pattern: str) -> None:
         compile_harness(_artifact([rule]), arm="E", base_system_prompt="BASE")
 
 
+def test_max_damage_selector_prefers_total_attack_damage() -> None:
+    rule = _rule(
+        "ranked-attack",
+        when={"feature": "kind", "op": "eq", "value": "COMBAT"},
+        action={"verb": "PLAY_CARD", "contains": ["[Attack]"], "max_damage": True},
+    )
+    runtime = compile_harness(_artifact([rule]), arm="E", base_system_prompt="BASE")
+    decision = runtime.select_rule_action(LETHAL_OBSERVATION, RANKED_ATTACK_LABELS, "COMBAT")
+    assert decision is not None
+    assert decision.index == 3
+    assert "Twin Strike" in RANKED_ATTACK_LABELS[decision.index]
+
+
+def test_max_block_selector_prefers_highest_public_block_value() -> None:
+    rule = _rule(
+        "ranked-block",
+        when={"feature": "kind", "op": "eq", "value": "COMBAT"},
+        action={"verb": "PLAY_CARD", "contains": ["Block"], "max_block": True},
+    )
+    runtime = compile_harness(_artifact([rule]), arm="E", base_system_prompt="BASE")
+    decision = runtime.select_rule_action(LETHAL_OBSERVATION, RANKED_BLOCK_LABELS, "COMBAT")
+    assert decision is not None
+    assert decision.index == 2
+    assert "Shrug" in RANKED_BLOCK_LABELS[decision.index]
+
+
+def test_ranked_selector_falls_through_when_no_label_has_a_positive_value() -> None:
+    rule = _rule(
+        "ranked-block",
+        when={"feature": "kind", "op": "eq", "value": "COMBAT"},
+        action={"max_block": True},
+    )
+    runtime = compile_harness(_artifact([rule]), arm="E", base_system_prompt="BASE")
+    labels = ["END_TURN", "PLAY_CARD Strike Ironclad [Attack] cost 1 Deal 6 damage."]
+    assert runtime.select_rule_action(LETHAL_OBSERVATION, labels, "COMBAT") is None
+
+
+@pytest.mark.parametrize(
+    "action, pattern",
+    [
+        (
+            {"verb": "PLAY_CARD", "max_damage": "yes"},
+            "max_damage/max_block must be boolean",
+        ),
+        (
+            {"max_damage": True, "max_block": True},
+            "cannot combine max_damage and max_block",
+        ),
+    ],
+)
+def test_malformed_ranking_selectors_are_rejected(action: dict, pattern: str) -> None:
+    with pytest.raises(HarnessRuntimeError, match=pattern):
+        compile_harness(
+            _artifact([_rule(action=action)]), arm="E", base_system_prompt="BASE"
+        )
+
+
 def test_duplicate_rule_ids_are_rejected() -> None:
     with pytest.raises(HarnessRuntimeError, match="duplicate rule id"):
         compile_harness(
@@ -200,3 +268,21 @@ def test_rule_candidate_artifact_loads_with_two_rules() -> None:
     assert artifact.version == "h-accb89b91f9fb793"
     assert artifact.parent == "h-65181666de6f282b"
     assert runtime.metadata()["rule_ids"] == ["lethal-block", "free-attack"]
+
+
+def test_v9_ranked_rule_candidate_loads() -> None:
+    path = (
+        Path(__file__).resolve().parents[1]
+        / "configs"
+        / "harness"
+        / "e-rule-v9.json"
+    )
+    artifact = load_harness_artifact(path)
+    runtime = compile_harness(artifact, arm="E", base_system_prompt="BASE")
+    assert artifact.version == "h-5e34a718f1a5b34d"
+    assert artifact.parent == "h-65181666de6f282b"
+    assert runtime.metadata()["rule_ids"] == [
+        "lethal-block",
+        "free-attack",
+        "end-turn-no-playables",
+    ]

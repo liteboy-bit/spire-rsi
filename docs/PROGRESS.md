@@ -801,3 +801,17 @@
 - GitHub issue：`scripts\sync_github_issues.ps1 -UpdateIssues` 退出码 0；输出 `OPEN=3 CLOSED=2 ISSUES=5`，#1/#2 closed、#3/#4/#5 open。
 - 本轮操作：只核对同步、job 与日志、刷新 issue、更新文档；没有启动第二个长任务，没有修改 v8 artifact 或运行参数。
 - 下一步：继续只检查同一 v8 job；等最后 seed 完成并生成 aggregate 后运行 30 种子配对 detailed gate，再执行真实 `record-gate`。若下一周期日志仍无任何 step 前进，再检查请求超时与进程状态，但仍不重启正在运行的批次。
+
+### 2026-12-27 17:35 +08:00 | v8 30/30 完成并门控拒绝；v9 规则动作排序启动
+
+- 同步：`git fetch origin --prune` 直接退出码 1（`Recv failure: Connection was reset`）；使用本地 HTTP 代理重试仍退出码 1（`TLS connect error`）。本轮无法刷新 `origin/main`，因此不把本地 ahead/behind 当作远端已同步证据，也未做强推或 rebase。
+- v8 完成：job `pwsh-90bbef4a6e3a405e` 退出码 0；30/30 完成，0 胜、30 负，平均 `furthest_floor=12.3333`（E-seed `14.40`）、最大 24；invalid `4.9421%`、fallback `0.3836%`；3,650 决策、3,197 请求、总 tokens `7,163,776`、每局 tokens `238,792.53`、每局墙钟 `1,340.84` 秒。seed 2027 最终 floor 24、283 决策、invalid 28、fallback 5、规则决策 36、tokens `769,272`、墙钟 `4,487.48` 秒。
+- v8 详细门控：`artifacts/gates/m2-05-v8-detailed-gate.json` 退出码 0；配对均值差 `-2.0667`、95% CI `[-4.5333, 0.3667]`、raw/Holm p `0.1232`；判定 `not_eligible`，拒绝原因 `primary_difference_not_positive`、`primary_ci_lower_not_positive`、`holm_adjusted_p_above_alpha`。护栏全部通过：invalid 差 +0.01046、fallback 差 +0.000229、tokens 相对 -19.8269%、墙钟相对 -17.7475%、胜场差 0。
+- 真实 `record-gate`：`round_id=m2-05-v8-e-seed-paired-1`、`evaluation_id=evt-000009`，`promoted=false`、`selected_candidate=null`、`trigger=none`、`rounds_without_progress=1`；incumbent 保持 `h-65181666de6f282b`；lineage_events 从 8 增至 9，journal_events 从 4 增至 5。
+- v8 规则诊断：30 局 3,650 决策中 `harness_rule=597`（16.36%；`lethal-block=105`、`free-attack=492`），LLM=3,053；30 个种子均有规则命中。规则命中数与逐种子 floor 差的 Pearson r=0.209（n=30，仅描述性相关）。此前 `ActionSelector` 只按主机顺序返回首个匹配动作，攻击/格挡未按公开动作标签的伤害/格挡值排序，这是本轮规则动作质量改进的直接依据。
+- 代码与测试（ADAPT-013）：`ActionSelector` 新增 `max_damage`、`max_block` 布尔排序约束，从公开合法动作标签解析 `Deal N damage`（含 `N times` 倍率）和 `Gain N Block`，取最高分值并在同分时保留主机顺序；无正分候选时回退 LLM。新增 v9 配置 `configs/harness/e-rule-v9.json`（`h-5e34a718f1a5b34d`，parent `h-65181666de6f282b`），保留 `lethal-block`/`free-attack` 并改用最高格挡/最高总伤害选择，新增 `end-turn-no-playables`（无手牌可出、无药水、存在 END_TURN 时确定性结束回合），推理预算仍为基线、未启用强制动作旁路。验证：全量 `700 passed in 4.75s`，Ruff `All checks passed!`；v9 注册后 `lineage_events=10`。
+- 当前唯一长任务：job `pwsh-d41ecd23239945fd` 已启动，8 workers、30 个 `meta-val` 种子，输出目录 `artifacts/llm-eval/m2-05-e-h-5e34a718f1a5b34d-meta-val`，日志 `artifacts/llm-eval/m2-05-v9-full.log`。17:35 检查仍为 running，尚无终局摘要，日志最大 step 20，正常产生 LLM 动作。未启动其他长任务。
+- 运行时观察：v9 日志中 `Twin Strike` 等动作标签以 `{HitCount:choose(2):twice|2 times}` 表示多段，当前 `max_damage` 只解析数字形式的 `N times`，因此这类多段攻击按首段计分；v8 的决策日志也有相同标签格式。为不改变运行中 v9 的行为，本轮未热改选择器，列为 v9 后的下一修正点。
+- GitHub issue：`scripts\sync_github_issues.ps1 -UpdateIssues` 退出码 0；输出 `OPEN=3 CLOSED=2 ISSUES=5`，#1/#2 closed、#3/#4/#5 open。
+- 提交与推送：本地提交已创建（v9 选择器、配置、测试与 v8/v9 文档记录）；`git push origin main` 直接连接 github.com:443 超时，经本地 HTTP 代理重试仍为 TLS 连接失败（退出码 1）。当前仅本地提交领先，`origin/main` 未刷新。
+- 下一步：继续只检查同一 v9 job；待 30/30 与 `aggregate.json` 后生成详细配对门控并执行真实 `record-gate`。若 v9 仍不晋级，继续沿规则覆盖率与动作质量方向改进，先补齐 `{HitCount:...}` 动态多段攻击解析，再考虑目标感知的致死攻击/足额格挡判定。GitHub 网络恢复后补做 fetch 与 push。
