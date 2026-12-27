@@ -655,3 +655,9 @@
 - 烟测（合成数据，仅接线）：用 30 个合成种子 aggregate 跑 `record-gate`，写入 `evt-000003`，incumbent 更新为 v5，journal rounds=1、trigger=none。明确不作为策略/门控证据。
 - 全量回归：`python -m pytest --disable-warnings` → `677 passed in 4.12s`，退出码 0；`python -m ruff check src tests scripts\evaluate_gate.py scripts\eval_llm_val.py scripts\run_ex_round45.py scripts\run_harness_rsi.py` → `All checks passed!`，退出码 0。
 - 文档与下一步：更新 `docs/ADAPTATION-LOG.md`（ADAPT-008）、`docs/TASKS.md`（M2-00/M2-05 状态与真实外环入口）；下一轮优先启动真实 E-seed 对 v5 的完整 30 种子配对评测（一个长任务），产出完整 aggregate 后调用 `record-gate`，再决定是否晋级；若仍不足则按停滞评审规则修改候选。
+
+### 2026-12-27 11:17 +08:00 | 启动 E-seed 对 v5 的完整 30 种子配对评测
+
+- 长任务：job `pwsh-4e358b4fff3642fc`，顺序执行 E-seed（`h-65181666de6f282b`）和 v5（`h-5d08fb2d4be173f8`）的 `meta-val` 30 种子评测，各 `--workers 8`，`IRONCLAD` / `ascension 10`；基线已有 seed 2000 的短记录，runner 会因其非终局而重跑。
+- 输出：基线 `artifacts/llm-eval/m2-05-e-h-65181666de6f282b-meta-val`，候选 `artifacts/llm-eval/m2-05-v5-h-5d08fb2d4be173f8-meta-val`；日志 `artifacts/llm-eval/m2-05-e-seed-full.log`、`artifacts/llm-eval/m2-05-v5-full.log`。
+- 约束：下一轮只检查该 job 与日志，不重复启动；完整 aggregate 产出后再用 `scripts/run_harness_rsi.py record-gate` 写入 ADAPT-008 的真实门控/谱系记录。
