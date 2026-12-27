@@ -1,6 +1,6 @@
 # 适配与调整台账
 
-最后更新：2026-12-27 06:30 +08:00
+最后更新：2026-12-27 08:30 +08:00
 
 本台账记录**会改变决策行为、评分、候选去向、观测、评测口径或后续实验设计**的调整。进度和运行日志仍记录在 [PROGRESS.md](PROGRESS.md)，这里记录“为什么改、改了什么、怎么验证、结果如何”。
 
@@ -23,14 +23,14 @@
 - 若初始胜率为 0、胜率置信区间不能区分策略，可在该阶段开始前把平均 `furthest_floor` 登记为**临时诊断主指标**。临时主指标和切换理由必须先写入本台账，禁止事后挑指标。
 - 泄漏、test 访问、评估协议退化等严重问题不等阈值，立即评审。`MANDATORY_REVIEW` 只能选择修改或停止；所有选择必须附证据和后续验证方案。
 
-外环状态机实现见 [adaptation module](../src/spire_rsi/adaptation.py) 与 [tests](../tests/test_adaptation.py)，默认阈值为 3/5；接入 M2 时须把每个 round 和评审记录写入运行产物。
+外环状态机实现见 [adaptation module](../src/spire_rsi/adaptation.py)、持久化审计层见 [adaptation_journal module](../src/spire_rsi/adaptation_journal.py)，测试见 [tests/test_adaptation.py](../tests/test_adaptation.py) 与 [tests/test_adaptation_journal.py](../tests/test_adaptation_journal.py)；默认阈值为 3/5。接入 M2 时须在真实外环的每个 round 调用 `AdaptationJournal.record_round()`，评审调用 `record_review()`。
 
 ## 索引
 
 | 编号 | 状态 | 影响层 | 摘要 |
 | --- | --- | --- | --- |
 | [ADAPT-001](#adapt-001-b2-补全公开观测) | 已完成；负结果，不晋级 | 观测/序列化 | B2 补全牌组和牌堆内容，隔离测试 |
-| [ADAPT-002](#adapt-002-停滞反馈与适配修改机制) | 已实施策略模块，待外环接入 | 外环控制流程 | 3 轮评审、5 轮强制修改 |
+| [ADAPT-002](#adapt-002-停滞反馈与适配修改机制) | 已实施策略模块与持久化，待实际外环调用 | 外环控制流程 | 3 轮评审、5 轮强制修改 |
 
 ## ADAPT-001 B2 补全公开观测
 
@@ -52,9 +52,10 @@
 - 实际改动：
   - 新增 `StagnationPolicy`/`StagnationTracker` 与反馈触发、评审选择枚举；3 轮无进展触发 `REVIEW`，5 轮触发 `MANDATORY_REVIEW`。
   - 待评审时阻止继续生成 round；`CONTINUE` 保留无进展计数，真正修改才清零；强制评审禁止原样继续；`STOP` 关闭循环。
+  - 新增 `AdaptationJournal`：round 与 review 逐事件写入 JSONL 台账，运行 JSON 以原子替换写入；启动时重放恢复，若一个视图是另一个的完整前缀则自动修复，若内容分叉则拒绝静默选择；策略或 run_id 不一致直接报错。
   - 研究与任务文档记录规则、阈值、记录字段和 B2 候选；本次不改当前模型、采样参数、观测、动作或任何运行中的 M1-04 产物。
-- 验证：`$env:PYTHONPATH='src'; python -m pytest --disable-warnings tests/test_adaptation.py` → `6 passed`，退出码 0；全量 `python -m pytest --disable-warnings` → `558 passed`，退出码 0；目标 Ruff 通过。
-- 结果/决定：保留；这是研究流程控制，不是已验证的游戏策略改进。待 M2 外环编码时接入并输出审计快照，接入前不改变现有基线得分。
+- 验证：`$env:PYTHONPATH='src'; python -m pytest --disable-warnings tests/test_adaptation.py tests/test_adaptation_journal.py` → `12 passed`，退出码 0；全量 `python -m pytest --disable-warnings` → `608 passed`，退出码 0；目标 Ruff 通过。
+- 结果/决定：保留；这是研究流程控制，不是已验证的游戏策略改进。持久化层已完成，但真实 RSI 外环尚无调用点，因此 M2-00 尚未勾完成；接入前不改变现有基线得分。
 
 ## 模板
 

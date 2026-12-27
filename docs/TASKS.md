@@ -51,7 +51,7 @@
 
 ## M1：LLM 协议与基线
 
-> 当前执行顺序（覆盖条目编号）：M1 已全部完成（M1-06/07/08 均有终态证据）；下一步进入 M2-00 外环接入，随后做 M2-01 失败轨迹挖掘。
+> 当前执行顺序（覆盖条目编号）：M1 已全部完成（M1-06/07/08 均有终态证据）。M2-00 状态机与运行 JSON/JSONL 台账持久化已实现并有测试，尚待真实 RSI 外环调用；随后推进 M2-01 失败轨迹挖掘，并在外环形成时补上 M2-00 调用点。
 
 - [x] **M1-01 数据划分**：确定并落盘 `meta-train` / `meta-val` / `test` 种子范围，封存 `test`。
   - 状态：已完成（2026-12-26 16:37 +08:00）
@@ -122,11 +122,11 @@
 ## M2：最小 RSI 闭环
 
 - [ ] **M2-00 停滞反馈与适配评审**：连续无晋级时强制评审并修改适配，禁止无限重复同类失败编辑。
-  - 状态：进行中（策略状态机已实现并有单测；待接入 M2 外环和运行产物）
+  - 状态：进行中（策略状态机与持久化已实现并有单测；真实 RSI 外环尚无调用点）
   - 规则：连续 3 轮无晋级触发普通评审，连续 5 轮触发强制评审；评审未完成时不得生成新 round；真正修改后清零，`CONTINUE` 保留计数，强制评审不得原样继续。阈值、评审选择和台账规则见 [ADAPTATION-LOG.md](ADAPTATION-LOG.md)。
-  - 实施：新增 `src/spire_rsi/adaptation.py`（`StagnationPolicy`、`StagnationTracker`、审计快照）与 `tests/test_adaptation.py`。
-  - 验证：`$env:PYTHONPATH='src'; python -m pytest --disable-warnings tests/test_adaptation.py` → `6 passed`，退出码 0；全量测试 `558 passed`，退出码 0；目标 Ruff 通过。
-  - 验收：外环每个 round 的晋级结果进入 tracker，评审和改动写入运行 JSON 和台账；测试覆盖 3/5 轮阈值、pending 阻塞、继续/修改/停止。外环接入待做。
+  - 实施：新增 `src/spire_rsi/adaptation.py`（`StagnationPolicy`、`StagnationTracker`、审计快照）与 `tests/test_adaptation.py`；新增 `src/spire_rsi/adaptation_journal.py`（`AdaptationJournal`：原子写入运行 JSON、逐事件追加 JSONL 台账、重启恢复、前缀崩溃修复、策略/run_id 不一致拒绝）与 `tests/test_adaptation_journal.py`。
+  - 验证：`$env:PYTHONPATH='src'; python -m pytest --disable-warnings tests/test_adaptation.py tests/test_adaptation_journal.py` → `12 passed`，退出码 0；全量测试 `608 passed`，退出码 0；目标 Ruff 通过。
+  - 验收：持久化层可把每个 round 的晋级结果、触发器和评审/改动写入运行 JSON 与 JSONL 台账，测试覆盖 3/5 轮阈值、pending 阻塞、继续/修改/停止及重启恢复。真实 RSI 外环运行的调用点仍未建立，因此暂不勾选完成。
 - [ ] **M2-01 失败轨迹挖掘**：从 `meta-train` 采集失败模式。
   - 状态：待办
 - [ ] **M2-02 原子化 harness 编辑**：prompt、skill、memory、工具策略可版本化地小步修改。

@@ -536,3 +536,13 @@
 - 文档：新增 `docs/M1-07-P-GROUP-REPORT.md`；`docs/TASKS.md` 将 M1-07 标为完成并记录 Codex/MiniMax 阻塞；P-DSH 随机性限制（seed 2000 烟测 43 层 vs 批次 11 层）保留。
 - Issue：`sync_github_issues.ps1 -UpdateIssues` 将 M1 标为已完成 8/8 并关闭 #2；首次刷新写出的计数是更新前的旧快照，第二次刷新后确认 Open 3、Closed 2，#2 为 closed。
 - 下一步：M1 完成，进入 M2-00 外环停滞反馈接入（已有策略状态机与单测，待接入运行产物）；Codex/MiniMax 仍阻塞并单列。
+
+### 2026-12-27 08:30 +08:00 | M2-00 持久化层：运行 JSON、JSONL 台账与重启恢复
+- 同步：`scripts\sync_github.ps1 -Merge` → `worktree_clean=False`、`FETCH=ok`、`incoming_commits=0`、`MERGE=skipped_dirty`、退出码 2；这是工作树已有本轮 M2-00 改动导致的预期跳过，不是远端分叉。
+- 实施：新增 `src/spire_rsi/adaptation_journal.py`。`AdaptationJournal.record_round()` 将晋级结果、触发器和 round ID 写入 tracker；`record_review()` 写入评审选择、理由、证据、`ADAPT-NNN` 改动记录与剩余无进展轮数。每次事件先追加 JSONL 台账，再原子替换运行 JSON；启动时重放事件恢复状态，若两视图是完整前缀关系则自动修复，若历史分叉、策略或 run_id 不一致则拒绝静默选择。
+- 测试：新增 `tests/test_adaptation_journal.py`，覆盖双视图落盘与续跑、评审/改动记录、STOP 持久化、强制评审拒绝 CONTINUE 不产生额外历史、台账领先时从完整前缀恢复、分叉与策略不一致拒绝。`$env:PYTHONPATH='src'; python -m pytest --disable-warnings tests/test_adaptation.py tests/test_adaptation_journal.py` → `12 passed`，退出码 0。
+- 全量与 lint：`python -m pytest --disable-warnings` → `608 passed`，退出码 0；`python -m ruff check src\spire_rsi\adaptation_journal.py tests\test_adaptation_journal.py` → `All checks passed!`，退出码 0。
+- 文档：`docs/TASKS.md`、`docs/ADAPTATION-LOG.md` 已同步；`ADAPT-002` 更新为“策略模块与持久化已实施，待实际外环调用”。这不改变模型、观测、动作协议或当前基线得分，不新增行为适配编号。
+- Issue：`scripts\sync_github_issues.ps1 -UpdateIssues` 退出码 0；Open 3、Closed 2（#2 已关闭，#3 M2 仍为 0/6 待办）。
+- 结论/阻塞：M2-00 的持久化层可复用，但项目尚无真实 RSI 外环 runner，无法验证“每个真实 round 自动进入 tracker”；因此 M2-00 保持进行中、不勾完成，也不虚构运行产物。
+- 下一步：推进 M2-01 失败轨迹挖掘，先读取 `meta-train` 既有的 10 个 bounded-notes 轨迹与逐局摘要；真实 RSI 外环形成后补接 `AdaptationJournal` 的 round/review 调用点并回填 M2-00 验收。Codex/MiniMax 产品对照臂仍因本机缺少 `codex`/`minimax` 而单列阻塞。
