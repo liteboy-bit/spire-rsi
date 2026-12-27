@@ -1,8 +1,8 @@
 # M2-05 公开 Harness 运行时
 
 日期：2026-12-27（Asia/Shanghai）  
-适配记录：ADAPT-006、ADAPT-007、ADAPT-009、ADAPT-010、ADAPT-011  
-状态：runner 接入、E-seed/v5/v6 完整门控与 v7 注册完成；v7 30 种子评测运行中，D 臂与持久性复测待完成。
+适配记录：ADAPT-006、ADAPT-007、ADAPT-009、ADAPT-010、ADAPT-011、ADAPT-012
+状态：runner 接入、E-seed/v5/v6/v7 完整门控完成；三轮停滞评审已记录，v8 隔离规则树候选评测运行中；D 臂与持久性复测待完成。
 
 ## 目标
 
@@ -23,7 +23,8 @@ D 中出现 E 专属区段会被拒绝；未知区段、未知键、禁用泄漏
 - `configs/harness/d-seed.json`（`h-7bb56b27490b7ffb`）与 `configs/harness/e-seed.json`（`h-65181666de6f282b`）：D 种子只有空的 prompt/skills/memory 和 `retrieval.mode=all`；E 种子另含两个工具、`single_decision` 和默认序列化器。
 - `configs/harness/e-reflex-v1.json` 至 `e-reflex-v5.json`（ADAPT-007）：延迟候选，v5（`h-5d08fb2d4be173f8`）使用 default none/512/45、COMBAT low/2048，并启用语义强制动作旁路。
 - `configs/harness/e-rule-v6.json`（ADAPT-009，`h-accb89b91f9fb793`）：v5 预算加 `lethal-block`、`free-attack` 两条公开规则；30 种子门控已拒绝。
-- `configs/harness/e-rule-v7.json`（ADAPT-011，`h-d20eab620a0c92da`，parent 为 E-seed）：保留 v6 规则树，按决策类别重排预算：COMBAT/CARD_SELECT/EVENT medium/4096/120，CARD_REWARD/SHOP low/2048/60，REST/TREASURE low/1024/45，default none/768/45。
+- `configs/harness/e-rule-v7.json`（ADAPT-011，`h-d20eab620a0c92da`，parent 为 E-seed）：保留 v6 规则树，按决策类别重排预算：COMBAT/CARD_SELECT/EVENT medium/4096/120，CARD_REWARD/SHOP low/2048/60，REST/TREASURE low/1024/45，default none/768/45；30 种子门控已拒绝。
+- `configs/harness/e-rule-v8.json`（ADAPT-012，`h-18dac7a7ec9d5e32`，parent 为 E-seed）：仅保留 v6 规则树，删除 `inference` 覆盖与 `bypass_forced_actions`，用基线预算配对检验规则树本身。
 
 ## 公开输入与预算
 
@@ -46,8 +47,9 @@ D 中出现 E 专属区段会被拒绝；未知区段、未知键、禁用泄漏
 - v6 在 v5 预算上加入两条规则：`lethal-block`（致死来袭且有格挡动作）与 `free-attack`（未格挡伤害为 0 且有攻击动作）。完整 30 种子共 2,167 次 LLM、456 次 `harness_rule`、4 次 `harness_forced`；规则触发计数为 `lethal-block=103`、`free-attack=353`。
 - v6 门控结果：0 胜、平均 `furthest_floor=9.67`、invalid rate `8.56%`；配对均值差 `-4.7333`、95% CI `[-7.0333,-2.5333]`、Holm p `0.0003`，因主指标/CI 和 `invalid_reply_rate` 护栏被拒绝（`lineage:evt-000005`）。
 - 非法回复归因：169 条 `invalid_attempts>0` 的决策全部为 COMBAT，`first_finish_reason=length`；v6 的 COMBAT 使用 `low/2048`，修复重试复用同一预算，因此会在同样的截断处重复失败。
-- v7 保持 v6 规则树和工具不变，只把预算按决策类别重排：COMBAT/CARD_SELECT/EVENT 用 `medium/4096/120`，SHOP/CARD_REWARD 用 `low/2048/60`，REST/TREASURE 用 `low/1024/45`，默认 `none/768/45`。目标是减少长度截断并恢复早期选牌/事件决策质量，同时保持低于 E-seed 的成本。v7 正在 30 种子评测，尚无门控结论。
-- v5 的 invalid/fallback 护栏方向已由 ADAPT-010 修正；v6 报告由修复后的门控代码生成。v6 的 invalid 增量 `+0.0467` 超过 0.02，即使主指标不降至负值也会被该护栏单独拦截。
+- v7 保持 v6 规则树和工具不变，只把预算按决策类别重排：COMBAT/CARD_SELECT/EVENT 用 `medium/4096/120`，SHOP/CARD_REWARD 用 `low/2048/60`，REST/TREASURE 用 `low/1024/45`，默认 `none/768/45`。30 种子结果：0 胜、平均 floor `10.33`、invalid `9.9958%`、fallback `1.4762%`；配对均值差 `-4.0667`、95% CI `[-6.4333,-1.6333]`、Holm p `0.0031`，因主指标/CI、invalid 和 fallback 护栏被拒（`lineage:evt-000007`）。提高输出预算没有消除长度截断，继续压缩预算的方向已由 ADAPT-012 停止。
+- v5 的 invalid/fallback 护栏方向已由 ADAPT-010 修正；v6 报告由修复后的门控代码生成。v6 的 invalid 增量 `+0.0467` 超过 0.02，即使主指标不降至负值也会被该护栏单独拦截；v7 的 invalid 增量 `+0.0610` 与 fallback 增量 `+0.0112` 同样超限。
+- v8（ADAPT-012）在 E-seed 上只加入同一规则树，推理预算恢复基线 `xhigh/8192/180`，不启用强制动作旁路，以隔离规则树贡献。评审后 `rounds_without_progress=0`、`pending_trigger=none`；v8 已注册（`lineage_events=8`）并正在运行 30 个 `meta-val` 种子。
 
 ## 使用
 
@@ -70,7 +72,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\with_dsh_gateway.p
 
 ## 限制与下一步
 
-- 当前控制流仍以单步 `single_decision`、语义强制动作旁路和公开状态规则树为主；v7 的预算树正在做 30 种子 `meta-val` 评测。
-- 工具是对公开文本的确定性解析，格式变化时应先补测试，不能把解析失败当成策略信号。ADAPT-007/011 的预算候选必须经完整 30 种子配对门控后才能称为晋级；v5/v6 已完成完整评测并被拒绝，不能把成本下降当成质量提升。
-- E-seed、v5、v6 已完成真实 30 种子 E 臂评测和门控；D 臂 30 种子对照、v7 门控与持久性复测尚未完成，M2-05 仍为进行中。
-- M2-00 已写入两轮真实 `record_round()`（`rounds_without_progress=2`、`trigger=none`）；若 v7 仍不晋级将触发第 3 轮 REVIEW，后续评审与真实晋级分支仍需验证。
+- 当前控制流仍以单步 `single_decision`、公开状态规则树为主；v8 正在做 30 种子 `meta-val` 评测，v8 不启用语义强制动作旁路。
+- 工具是对公开文本的确定性解析，格式变化时应先补测试，不能把解析失败当成策略信号。ADAPT-007/009/011/012 的候选必须经完整 30 种子配对门控后才能称为晋级；v5/v6/v7 已完成完整评测并被拒绝，不能把成本下降当成质量提升。
+- E-seed、v5、v6、v7 已完成真实 30 种子 E 臂评测和门控；D 臂 30 种子对照、v8 门控与持久性复测尚未完成，M2-05 仍为进行中。
+- M2-00 已写入三轮真实 `record_round()`（v7 后 `rounds_without_progress=3`、`trigger=review`）；ADAPT-012 真实评审已完成并写回 `reviews.jsonl`，状态恢复为 `rounds_without_progress=0`、`pending_trigger=none`。真实晋级分支仍需后续验证。

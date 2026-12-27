@@ -1,6 +1,6 @@
 # 适配与调整台账
 
-最后更新：2026-12-27 14:25 +08:00
+最后更新：2026-12-27 15:16 +08:00
 
 本台账记录**会改变决策行为、评分、候选去向、观测、评测口径或后续实验设计**的调整。进度和运行日志仍记录在 [PROGRESS.md](PROGRESS.md)，这里记录“为什么改、改了什么、怎么验证、结果如何”。
 
@@ -39,7 +39,8 @@
 | [ADAPT-008](#adapt-008-真实外环入口与耐久反馈接线) | 已实施并通过合成烟测；待真实门控轮 | 外环编排 / 归档 / 反馈 | 门控报告统一写入谱系与停滞日志；CLI 提供 init/record-gate/review/status |
 | [ADAPT-009](#adapt-009-公开状态规则树与确定性动作选择器) | 已实施并通过单元与全量测试；v6 门控拒绝 | E 臂控制流 / 确定性工具 | artifact 可编辑的规则树在公开观测和合法动作上零 LLM 选择；未匹配回退模型 |
 | [ADAPT-010](#adapt-010-门控护栏方向修正) | 已修复；真实 v5 报告复算验证 | 统计门控 | invalid/fallback 护栏改为只拒绝超出阈值的上升；v5 复算仍不晋级 |
-| [ADAPT-011](#adapt-011-按决策类别的推理预算树) | 候选 v7 已注册并评测中 | E 臂推理预算 | 按公开决策类别分配推理/输出预算，纠正 v6 的 COMBAT 长度截断并恢复关键非战斗决策质量 |
+| [ADAPT-011](#adapt-011-按决策类别的推理预算树) | 已完成 30 种子；门控拒绝 | E 臂推理预算 | 按公开决策类别分配推理/输出预算，纠正 v6 的 COMBAT 长度截断并恢复关键非战斗决策质量 |
+| [ADAPT-012](#adapt-012-三轮停滞评审停止预算压缩并隔离验证公开规则树) | REVIEW 已完成；v8 候选待评测 | 外环适配策略 / E 臂控制流 | 三轮无进展后改向：回到基线推理预算，仅以规则树对比 E-seed，隔离评估确定性工具 |
 
 ## ADAPT-001 B2 补全公开观测
 
@@ -210,9 +211,30 @@
   - MAP、REWARD 使用默认预算。
 - 预期作用：给输出和推理留出足够 token，减少 v6 的 COMBAT 长度截断与非法回复回退；把中等推理放回高杠杆的选牌/事件节点，恢复早期构筑与路线决策质量，同时仍比 E-seed 的 xhigh/8192 全局配置便宜。
 - 控制变量：同一冻结 `deepseek-v4.1-flash`、temperature=0.0、IRONCLAD/Standard/A10、30 个 `meta-val` 种子、公开观测渲染、动作 schema、门控阈值和 ADAPT-005 谱系口径；v7 对 E-seed 做配对门控。v6 是触发本轮适配的证据，不作为 v7 的 parent（v6 未晋级）。
-- 验收与结果：`load_harness_artifact` / `compile_harness` 成功；`tests/test_harness_runtime.py` + `tests/test_harness_rules.py` 目标测试通过；真实外环 `register-candidate` 返回 `registered=h-d20eab620a0c92da`、`parent=h-65181666de6f282b`、`lineage_events=6`。30 种子评测已作为当前唯一长任务启动，结果待补。
-- 决定：候选保留，待完整 30 种子配对门控；不预判晋级。
+- 验收与结果：`load_harness_artifact` / `compile_harness` 成功；`tests/test_harness_runtime.py` + `tests/test_harness_rules.py` 目标测试通过；真实外环 `register-candidate` 返回 `registered=h-d20eab620a0c92da`、`parent=h-65181666de6f282b`、`lineage_events=6`。30 种子于 2026-12-27 15:16 +08:00 完成：30/30、0 胜、30 负，平均 `furthest_floor=10.3333`（E-seed `14.40`），invalid reply rate `0.099958`（E-seed `0.038961`），fallback rate `0.014762`（E-seed `0.003607`），每局 tokens `130,483`、每局墙钟 `693.9` 秒，batch `2,814.415` 秒。配对门控 `lineage:evt-000007`：均值差 `-4.0667`，95% CI `[-6.4333,-1.6333]`，Holm p `0.0031`；拒绝原因 `primary_difference_not_positive`、`primary_ci_lower_not_positive`、`guardrail_failed:invalid_reply_rate,fallback_rate`。成本较 E-seed 降低，但质量回退且协议护栏两项超限。部分日志的 116 条非法记录仍全部为 `length`，COMBAT/EVENT/CARD_SELECT 的 `medium/4096` 也出现截断。
+- 决定：不晋级，候选归档；本轮为连续第 3 个无进展 round，真实 `record-gate` 得到 `trigger=review`、`rounds_without_progress=3`。评审及后续适配方向见 ADAPT-012。
 - 关联：M2-00、M2-05、ADAPT-007、ADAPT-009、ADAPT-010、`configs/harness/e-rule-v7.json`、`artifacts/rsi-loop/m2-05-v5-gate/lineage.jsonl`。
+
+## ADAPT-012 三轮停滞评审：停止预算压缩并隔离验证公开规则树
+
+- 日期：2026-12-27
+- 触发证据：连续三个真实门控 round 未晋级，且失败成本都集中在推理预算压缩与协议回退。三轮共同基线为 E-seed（`h-65181666de6f282b`，floor `14.40`、invalid `3.90%`、fallback `0.36%`、`297,846` tokens/game）：
+
+  | 候选 | mean `furthest_floor` | invalid rate | fallback rate | paired mean diff | Holm p | tokens/game 变化 |
+  | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+  | v5 `h-5d08fb2d4be173f8` | 9.53 | 8.59% | 1.83% | -4.87 | 0.0002 | -67.4% |
+  | v6 `h-accb89b91f9fb793` | 9.67 | 8.56% | 1.18% | -4.73 | 0.0003 | -71.6% |
+  | v7 `h-d20eab620a0c92da` | 10.33 | 10.00% | 1.48% | -4.07 | 0.0031 | -56.2% |
+
+  v5 的 invalid/fallback 护栏超限（修正方向后复算）；v6 的 invalid 超限；v7 的 invalid 和 fallback 同时超限。v7 把 COMBAT/EVENT/CARD_SELECT 提到 `medium/4096` 后，floor 仍比基线低 4.07 层、invalid 仍为 10.00%，部分日志的截断原因仍全部是 `length`。继续沿预算压缩方向迭代没有证据支持。
+- 影响层：外环适配策略、下一候选的 E 臂控制流和推理配置；不改门控、评测数据、观测渲染或冻结模型。
+- 旧行为：v5/v6/v7 同时改变推理预算与工具/控制流，无法把规则树的作用从预算压缩中隔离；v5/v6 把压低预算当作主要延迟手段，v7 继续沿用该方向。
+- 改动：完成停滞评审并记录 `choice=revise_harness`。停止把推理预算压缩作为当前适配主轴；下一候选 v8（`h-18dac7a7ec9d5e32`，parent 仍为 incumbent E-seed）只保留 v6 的两条公开规则 `lethal-block`、`free-attack`。v8 移除 v7 的整个 `inference` 覆盖和 `bypass_forced_actions`，因此相对 E-seed 的唯一差异是新增规则树；实际推理使用基线 `xhigh/8192/180`、temperature `0.0`。延迟优化留作后续独立轮次，避免再次混淆变量。
+- 预期作用：先验证确定性规则树本身能否改善质量，同时确认 invalid/fallback 是否回到基线水平。若 floor 仍低于 E-seed，则下一条适配线转向更强的公开工具/决策树，而不是继续改提示词或继续砍预算。
+- 控制变量：同一冻结 `deepseek-v4.1-flash`、temperature=0.0、IRONCLAD/Standard/A10、30 个 `meta-val` 种子、动作 schema、公开观测与门控阈值；v8 对 E-seed 做配对门控。v8 的规则树与 v6 相同，但推理预算和强制旁路恢复/移除到与 E-seed 可比的状态。
+- 验收与结果：真实评审已写入 `artifacts/rsi-loop/m2-05-v5-gate/reviews.jsonl`，`choice=revise_harness`，评审后 `rounds_without_progress=0`、`pending_trigger=none`。v8 通过 `load_harness_artifact` / `compile_harness` 校验（规则 `lethal-block`、`free-attack`），`register-candidate` 返回 `registered=h-18dac7a7ec9d5e32`、`parent=h-65181666de6f282b`、`lineage_events=8`。30 种子评测 job `pwsh-90bbef4a6e3a405e` 已启动，输出 `artifacts/llm-eval/m2-05-v8-h-18dac7a7ec9d5e32-meta-val`；门控结果待完整 aggregate 后回填。
+- 决定：评审结论已生效；v8 作为受控候选保留，尚不声称晋级。若 v8 仍不晋级，后续评审应检查规则覆盖率和规则选择的动作质量，而不是把预算压缩再次作为默认修复。
+- 关联：M2-00、M2-05、ADAPT-007、ADAPT-009、ADAPT-011、`configs/harness/e-rule-v8.json`、`artifacts/rsi-loop/m2-05-v5-gate/reviews.jsonl`、`artifacts/rsi-loop/m2-05-v5-gate/lineage.jsonl`。
 
 ## 模板
 

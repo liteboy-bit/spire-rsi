@@ -737,3 +737,17 @@
 - 核对：E-seed/v5/v6 的 30 局聚合与门控结果未变；外环状态仍为 `incumbent=h-65181666de6f282b`、`lineage_events=6`、`rounds_without_progress=2`、`pending_trigger=none`。v7 尚未生成完整 `aggregate.json`，未运行门控。
 - 下一步：只检查同一 job，等 30/30 与 aggregate 后再运行真实配对门控；若 v7 仍不晋级，第 3 轮无进展将触发 REVIEW。本轮不启动第二个长任务，不改正在运行的 v7 artifact。
 - 限制：15/30 的部分均值、token 和 invalid 指标不是最终门控数据；运行中种子可能继续写入日志，协议诊断计数是部分观测。
+
+### 2026-12-27 15:16 +08:00 | v7 完成并被门控拒绝；三轮停滞评审完成；启动 v8 隔离规则树评测
+
+- 同步：`scripts\sync_github.ps1 -Merge` 返回 `worktree_clean=False`、`FETCH=ok`、`incoming_commits=0`、`MERGE=skipped_dirty`，退出码 1；因本轮文档尚在修改而跳过合并，远端没有新提交，当前 `head=1f41d7c`。
+- v7 完成：job `pwsh-2486aabf908f48d4` 已退出且日志显示 30 局完成；30/30、0 胜、30 负，平均 `furthest_floor=10.3333`（E-seed `14.40`），invalid reply rate `9.9958%`（237 次，E-seed `3.8961%`），fallback rate `1.4762%`（39 次），每局 tokens `130,483.23`、每局墙钟 `693.90` 秒，batch `2,814.415` 秒；共 2,642 个决策、2,371 次 LLM 请求。
+- 真实门控：`m2-05-v7-detailed-gate.json` 生成后，`record-gate` 成功写入 `lineage:evt-000007`、round `m2-05-v7-e-seed-paired-1`：`selected=None`、`promoted=false`、`rounds_without_progress=3`、`trigger=review`、`pending_trigger=review`。配对均值差 `-4.0667`，95% CI `[-6.4333,-1.6333]`，Holm p `0.0031`；拒绝原因 `primary_difference_not_positive`、`primary_ci_lower_not_positive`、`guardrail_failed:invalid_reply_rate,fallback_rate`。v7 的 COMBAT/EVENT/CARD_SELECT 使用 `medium/4096` 仍有长度截断；预算提升没有恢复决策质量。
+- 三轮停滞评审：按 ADAPT-012 执行 `run_harness_rsi.py review --choice revise_harness`，退出码 0。证据包含 v5 修正门控、v6/v7 detailed gate 与 `lineage:evt-000007`；评审输出 `choice=revise_harness`、`rounds_without_progress=0`、`pending_trigger=none`、`lineage_events=7`。结论：三轮失败均伴随推理预算压缩后的质量/协议回退，停止预算压缩主轴；延迟优化留待质量有正向信号后单独进行。
+- v8 候选（ADAPT-012）：创建 `configs/harness/e-rule-v8.json`，版本 `h-18dac7a7ec9d5e32`，parent 为 incumbent seed `h-65181666de6f282b`。内容只在 E-seed 上加入 `lethal-block`/`free-attack` 两条规则；删除 `inference` 覆盖和 `bypass_forced_actions`，因此相对 E-seed 的唯一差异是规则树，推理使用基线 `xhigh/8192/180`。`load_harness_artifact`/`compile_harness` 校验输出 `version h-18dac7a7ec9d5e32 parent h-65181666de6f282b rules ('lethal-block','free-attack') compiled True`，退出码 0；`register-candidate` 返回 `registered=h-18dac7a7ec9d5e32`、`parent=h-65181666de6f282b`、`lineage_events=8`，退出码 0。
+- 已启动当前唯一长任务：job `pwsh-90bbef4a6e3a405e`，8 workers、30 个 `meta-val` 种子，输出 `artifacts/llm-eval/m2-05-v8-h-18dac7a7ec9d5e32-meta-val`，日志 `artifacts/llm-eval/m2-05-v8-full.log`。启动后日志已出现 seed 2000–2007 的首批请求，job 状态为运行中；尚未有终局摘要，不能声称效果改善。
+- 核对：E-seed/v5/v6/v7 的聚合与门控产物保持不变；v8 没有修改代码、观测、动作协议或冻结模型，只新增候选 artifact 与适配文档。当前仍无任何晋级候选，incumbent 仍为 E-seed。
+- 验证：`tests/test_harness_runtime.py`、`tests/test_harness_rules.py`、`tests/test_outer_loop.py` 共 `29 passed`（退出码 0）；`git diff --check` 退出码 0；`run_harness_rsi.py status` 输出 `incumbent=h-65181666de6f282b`、`lineage_events=8`、`rounds_without_progress=0`、`pending_trigger=none`、`journal_events=4`。
+- GitHub issue：刷新输出 `OPEN=3 CLOSED=2 ISSUES=5`；#1/#2 closed，#3/#4/#5 open。
+- 下一步：只检查同一 v8 job，等 30/30 与 aggregate 后生成详细门控并写入真实 `record-gate`；若仍不晋级，按 ADAPT-012 优先检查规则覆盖率、规则动作质量和更广的公开工具/决策树，不重复预算压缩。D 臂、持久性复测、M3/M4 仍待完成。
+- 限制：v8 尚未完成，首步日志只证明任务运行，不构成胜负、门控或延迟结论；本轮评审只解除停滞阻塞，不改变 incumbent。
