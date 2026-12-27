@@ -569,3 +569,12 @@
 - 诊断实跑：已启动 job `pwsh-0e8e126f93ff45a1`，用 `scripts\eval_llm_val.py --split meta-train --limit 1` 在独立目录 `artifacts/m2-01/state-diagnostic/` 运行 seed 1000；日志 `artifacts/m2-01/state-diagnostic.log`。这是一次诊断轨迹，未作为新的策略对照或晋级证据。
 - 交付：提交 `95ef322`（`Capture public state in decision logs`），直接推送 `899578b..95ef322` 成功、`PUSH_EXIT=0`。
 - 下一步：等该单局结束后读取摘要与决策 JSONL，确认 `public_observation`/`legal_actions` 存在，重跑 M2-01 挖掘并把结果回填；随后按 ADAPT-003 结论决定是否继续扩充 `meta-train` 诊断样本。M2-00 仍待真实外环调用；Codex/MiniMax 本机不可用，P 组对照臂继续单列阻塞。
+
+### 2026-12-27 09:13 +08:00 | ADAPT-003 实跑闭环，M2-01 最小失败挖掘完成
+- 同步与运行：复核开始仍为 `worktree_clean=True`、`FETCH=ok`、`incoming_commits=0`、`MERGE=already_up_to_date`、退出码 0，head `7ac6bbb`；背景 job `pwsh-0e8e126f93ff45a1` 已完成，退出码 0，无其他模型批次运行。
+- 产物：`artifacts/m2-01/state-diagnostic/` 含 `seed-1000.json`、`seed-1000.jsonl`、`aggregate.json`；摘要为 `LOSS`、floor 9、74 decisions、76 requests、2 invalid / 2 repaired / 0 fallback、终态无 error、808.279 秒、144,562 tokens。
+- 证据校验：74 行均为 `spire-decision-log-v2`；空 `public_observation` 0、空 `legal_actions` 0、动作标签不在合法集合 0，累计保存公开观测 79,774 字符。重跑失败挖掘：`episodes=1 losses=1 mean_floor=9.00 invalid_replies=2 state_evidence=1`，退出码 0。
+- 可观测信号：第 9 层第 2 回合 HP 27、敌人意图 `Attack dmg 5 x4` 时，模型选 `Bludgeon` 未格挡，下一回合 HP 7；随后在 4 个 Stunned Wriggler 的回合用 `Headbutt` 后，于 `SELECT_CARD` 选到明确带自伤文本的 `Infection`；下回合 HP 7 面对两个各 7 点攻击的敌人后败北。这些是公开盘面可证实的决策事实，因果强弱需要同 seed 反事实重放，当前不写成单因素根因。
+- 文档：`docs/ADAPTATION-LOG.md` 将 ADAPT-003 记为“已实现并实跑验证”；`docs/M2-01-FAILURE-MINING.md` 增加 v2 诊断段、限制与复现；`docs/TASKS.md` 勾选 M2-01 完成（仅指最小可观测挖掘闭环，不把单局当失败率样本）；下一步 M2-02 原子化 harness 编辑。
+- 验证口径：本增量只改文档，沿用已通过的 21 项目标测试、全量测试退出码 0 与目标 Ruff 通过；未改模型输入、动作协议或策略参数。
+- 未完成/阻塞：M2-00 仍待真实 RSI 外环调用；M2-02 至 M2-05、M3、M4 待做；Codex/MiniMax P 组臂因本机缺少 `codex`/`minimax` 单列阻塞。

@@ -51,7 +51,7 @@
 
 ## M1：LLM 协议与基线
 
-> 当前执行顺序（覆盖条目编号）：M1 已全部完成（M1-06/07/08 均有终态证据）。M2-00 状态机与运行 JSON/JSONL 台账持久化已实现并有测试，尚待真实 RSI 外环调用；M2-01 已建立只读失败信号挖掘器并产出 `meta-train` 报告，语义失败诊断因既有日志缺少公开状态尚未闭合；已按 ADAPT-003 为后续轨迹加入公开观测/合法动作诊断日志，待单局实跑验证后再挖掘，并在外环形成时补上 M2-00 调用点。
+> 当前执行顺序（覆盖条目编号）：M1 已全部完成（M1-06/07/08 均有终态证据）。M2-01 已完成最小可观测失败挖掘（ADAPT-003 实跑验证公开状态与合法动作证据）；M2-00 状态机与运行 JSON/JSONL 台账持久化已实现并有测试，尚待真实 RSI 外环调用；下一步进入 M2-02 原子化 harness 编辑。
 
 - [x] **M1-01 数据划分**：确定并落盘 `meta-train` / `meta-val` / `test` 种子范围，封存 `test`。
   - 状态：已完成（2026-12-26 16:37 +08:00）
@@ -127,15 +127,16 @@
   - 实施：新增 `src/spire_rsi/adaptation.py`（`StagnationPolicy`、`StagnationTracker`、审计快照）与 `tests/test_adaptation.py`；新增 `src/spire_rsi/adaptation_journal.py`（`AdaptationJournal`：原子写入运行 JSON、逐事件追加 JSONL 台账、重启恢复、前缀崩溃修复、策略/run_id 不一致拒绝）与 `tests/test_adaptation_journal.py`。
   - 验证：`$env:PYTHONPATH='src'; python -m pytest --disable-warnings tests/test_adaptation.py tests/test_adaptation_journal.py` → `12 passed`，退出码 0；全量测试 `608 passed`，退出码 0；目标 Ruff 通过。
   - 验收：持久化层可把每个 round 的晋级结果、触发器和评审/改动写入运行 JSON 与 JSONL 台账，测试覆盖 3/5 轮阈值、pending 阻塞、继续/修改/停止及重启恢复。真实 RSI 外环运行的调用点仍未建立，因此暂不勾选完成。
-- [ ] **M2-01 失败轨迹挖掘**：从 `meta-train` 采集失败模式。
-  - 状态：进行中（只读挖掘器与 `meta-train` 可观测信号报告已完成；语义失败诊断受日志缺少公开状态限制）
+- [x] **M2-01 失败轨迹挖掘**：从 `meta-train` 采集失败模式。
+  - 状态：已完成最小可观测闭环（10 局 v1 信号挖掘 + 1 局 v2 诊断验证）
   - 实施：新增 `src/spire_rsi/failure_mining.py`、`scripts/mine_failures.py` 与 `tests/test_failure_mining.py`；只读 `meta-train`（加载器拒绝其他划分），校验种子范围、摘要/日志配对和 JSON 格式，提取终局、幕/楼层、协议修复、动作分布、同层停滞候选及状态证据可用性。
   - 结果：M1-04 bounded-notes 训练 10 局（seed 1000–1009、1,127 decisions、1,175 requests）全部 `LOSS` 且最高只到第 1 幕；最高楼层均值 12.30、最小 7、最大 17；非法回复 50（4.26%）、48 个决策修复、2 次 fallback；战斗决策占 68.2%；0/10 局日志含公开状态/合法动作证据。
   - 限制：没有渲染给模型的公开状态、合法动作或敌人/玩家数值，伤害/目标/资源/路线/奖励/构筑/规则理解/随机性错误均不能从现有日志证实；同层连续决策只作排查候选，不当作循环或根因。自反思笔记也不作为客观失败标签。
   - 验证：`$env:PYTHONPATH='src'; python scripts\mine_failures.py --input-dir artifacts\llm-eval\m1-04-bounded-notes\train --output artifacts\m2-01\meta-train-c-bounded-notes.json` → `episodes=10 losses=10 mean_floor=12.30 invalid_replies=50 state_evidence=0`，退出码 0；目标测试 6 passed；全量 `614 passed`；目标 Ruff 通过。
   - 报告与证据：`docs/M2-01-FAILURE-MINING.md`；本地产物 `artifacts/m2-01/meta-train-c-bounded-notes.json`（不提交）。
-  - 诊断日志：按 ADAPT-003 将决策日志升级为 `spire-decision-log-v2`，每步保存实际公开观测与合法动作标签；模型输入和动作协议不变。协议与失败挖掘目标测试 `21 passed`，Ruff 通过，待独立 `meta-train` 单局实跑验证。
-  - 下一步：用新日志跑一条独立 `meta-train` 轨迹，确认逐步状态证据后重新挖掘并把可证实失败与假设分开；该日志扩展不改变当前模型可见内容、动作协议或策略行为。
+  - 诊断日志与实跑：按 ADAPT-003 将决策日志升级为 `spire-decision-log-v2`，每步保存实际公开观测与合法动作标签；模型输入和动作协议不变。目标测试 `21 passed`，全量退出码 0，Ruff 通过。独立 `meta-train` seed 1000 实跑 74 decisions，74/74 行为 v2，空公开观测 0、空合法动作 0、动作不在合法集合 0；重跑挖掘 `state_evidence=1`。观察到高层高伤害意图下的无格挡攻击选择，以及 `SELECT_CARD` 选择带自伤文本的 `Infection`；仅作机制验证与因果候选，不作失败率外推。
+  - 证据/限制：v1 的 10 局状态证据 0/10 保留原记录；v2 单局验证诊断链路，不加入 B/C 对照或晋级统计。更大样本失败率评估留给后续 RSI 运行和 M3 对照。
+  - 下一步：进入 M2-02 原子化 harness 编辑（prompt、skill、memory、工具策略的版本化小步修改）。
 - [ ] **M2-02 原子化 harness 编辑**：prompt、skill、memory、工具策略可版本化地小步修改。
   - 状态：待办
 - [ ] **M2-03 候选评测与统计门控**：`meta-val` 配对种子、置信区间、多重比较控制。

@@ -83,4 +83,25 @@ python scripts\mine_failures.py `
 
 本轮输出：`episodes=10 losses=10 mean_floor=12.30 invalid_replies=50 state_evidence=0`，退出码 0；测试 6 项通过，Ruff 通过。
 
-下一步（M2-01 续）：2026-12-27 08:55 +08:00 已登记 [ADAPT-003](ADAPTATION-LOG.md) 并把未来决策日志升级为 `spire-decision-log-v2`：每步保存实际公开观测 user 消息与合法动作标签，模型输入、动作协议和采样参数保持不变。下一步用新日志跑一条独立 `meta-train` 轨迹，确认逐决策状态证据后重新挖掘，才能把语义失败从“待验证假设”变成有证据的诊断。
+## 2026-12-27 09:11 +08:00 | v2 诊断轨迹（seed 1000）
+
+为验证 ADAPT-003 的诊断证据链路，使用同一冻结模型和 B/default 公开观测，在独立目录 `artifacts/m2-01/state-diagnostic/` 运行 `meta-train` seed 1000 一局（无 notes，xhigh，temperature 0.0）。这是诊断轨迹，不加入 B/C 对照组，也不作为晋级依据。
+
+- 实际结果：74 decisions、76 requests、`LOSS`、最高与最终楼层 9、单幕、0 error、0 truncated、0 fallback；非法回复 2（2.63%），两个决策均修复；墙钟 808.279 秒，总 token 144,562。
+- 协议验收：74/74 行为 `spire-decision-log-v2`；空公开观测 0、空合法动作 0、所选标签不在合法集合 0；累计公开观测文本 79,774 字符。
+- 重跑挖掘：`episodes=1 losses=1 mean_floor=9.00 invalid_replies=2 state_evidence=1`，退出码 0。动作计数：`PLAY_CARD` 48、`CHOOSE_OPTION` 10、`PICK_OFFER_CARD` 5、`TRAVEL` 4、`PROCEED` 3、`USE_POTION` 2、`END_TURN` 1、`SELECT_CARD` 1；最长同层段为 5 层 15 个决策（10 个战斗动作）。B 的自动结束回合使显式 `END_TURN` 数量偏低，不能把 1 次当作主动结束回合的频率。
+- 可证实的公开盘面事实：第 9 层第 2 回合（decision 69）玩家 HP 27、无格挡，敌人意图 `Attack dmg 5 x4`（共 20）；模型选择 3 费 `Bludgeon` 造成 32 点伤害、未格挡，下一回合公开盘面玩家 HP 7。这里能证实“在高伤害意图下选择攻击而承担 20 点伤害”，是否更优需要反事实重放，当前只列为风险决策候选。
+- 可证实的错误候选项：第 9 层击杀 Phrog Parasite 后出现 4 个 Stunned 的 Wriggler；decision 71 选择 `Headbutt`，随后 decision 72 在 `SELECT_CARD` 中选择 `Infection`（文本明确写有回合结束若留在手牌则受 3 点伤害）。这一步把带自伤文本的状态牌作为 Headbutt 的取回目标；其它攻击/防御牌也在选择列表中。它证明模型在公开状态和动作标签完整时作出了低价值选择，是否直接导致败局仍需同 seed 反事实重放。
+- 终局候选：下一回合 HP 7，两个 Wriggler 意图各攻击 7，剩余攻击与防御资源不足以同时处理两个攻击者，最终 `LOSS`。这支持“高层精英的伤害/资源分配失败候选”，不作单因素归因。
+- 结论：诊断日志链路已闭合，公开状态、合法动作和模型选择可以逐决策对照；M2-01 的最小可观测失败挖掘已完成。单局只用于机制验证，失败频率、动作错误率与因果效应留待扩大 `meta-train` 样本或进入 M3 对照。
+
+复现：
+
+```powershell
+$env:PYTHONPATH='src'
+python scripts\mine_failures.py `
+  --input-dir artifacts\m2-01\state-diagnostic `
+  --output artifacts\m2-01\state-diagnostic-profile.json
+```
+
+下一步：M2-02 原子化 harness 编辑；M2-01 的更大样本失败率评估不在本轮放大小样本结论。
