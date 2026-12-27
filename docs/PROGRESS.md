@@ -558,3 +558,4 @@
 - 文档：新增 `docs/M2-01-FAILURE-MINING.md`，记录输入/信号定义、逐局表、聚合、可证实与不可证实结论、复现命令；`docs/TASKS.md` 将 M2-01 置为“进行中”，保留语义失败诊断未闭合的说明。
 - 产物：`artifacts/m2-01/meta-train-c-bounded-notes.json`（本地，不提交）。
 - 下一步：为未来 `meta-train` 逐决策日志补充公开状态快照/摘要与合法动作集合后重跑 M2-01；该扩展实施前登记 `ADAPT`，以免在无状态证据时把假设升级为行为结论。M2-00 仍待真实外环调用，Codex/MiniMax P 组臂仍阻塞。
+- Issue 与交付：`scripts\sync_github_issues.ps1 -UpdateIssues` 退出码 0，Open 3、Closed 2（#2 已关闭；#3 M2 仍显示待办 0/6，M2-01 已在进行中但未勾选完成）。提交 `8bb79f5`（`Add M2-01 train failure signal mining`），直接 `git push origin main` 成功（`e64de7e..8bb79f5`，`PUSH_EXIT=0`）；推送后 `scripts\sync_github.ps1 -Merge` → `worktree_clean=True`、`FETCH=ok`、`incoming_commits=0`、`MERGE=already_up_to_date`、退出码 0，head `8bb79f5`。
