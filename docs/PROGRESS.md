@@ -547,3 +547,14 @@
 - 交付：提交 `e44f6bf`（`Persist adaptation feedback state and audit ledger`），代理 HTTPS/1.1 推送 `8a080ab..e44f6bf` 成功、`PUSH_EXIT=0`；推送后 `scripts\sync_github.ps1 -Merge` → `worktree_clean=True`、`FETCH=ok`、`incoming_commits=0`、`MERGE=already_up_to_date`、退出码 0，head `e44f6bf` 与 `origin/main` 一致。
 - 结论/阻塞：M2-00 的持久化层可复用，但项目尚无真实 RSI 外环 runner，无法验证“每个真实 round 自动进入 tracker”；因此 M2-00 保持进行中、不勾完成，也不虚构运行产物。
 - 下一步：推进 M2-01 失败轨迹挖掘，先读取 `meta-train` 既有的 10 个 bounded-notes 轨迹与逐局摘要；真实 RSI 外环形成后补接 `AdaptationJournal` 的 round/review 调用点并回填 M2-00 验收。Codex/MiniMax 产品对照臂仍因本机缺少 `codex`/`minimax` 而单列阻塞。
+
+### 2026-12-27 08:34 +08:00 | M2-01 首个只读失败信号挖掘：meta-train 10 局全部止于第 1 幕
+- 同步与运行核验：本轮开始 `scripts\sync_github.ps1 -Merge` → `worktree_clean=True`、`FETCH=ok`、`incoming_commits=0`、`MERGE=already_up_to_date`、退出码 0，head `e64de7e`；`job_list` 无仍运行的模型批次，未启动新批量。
+- 实施：新增 `src/spire_rsi/failure_mining.py`（`profile_episode()`、`mine_directory()`）、`scripts/mine_failures.py` 与 `tests/test_failure_mining.py`。挖掘器只接受 `meta-train`，通过分隔清单拒绝其他种子；校验摘要 seed 与文件名一致、决策日志存在、JSON 行合法，并输出逐局 profile、聚合统计和状态证据可用性。
+- 统计口径：`PLAY_CARD`/`END_TURN` 计为战斗决策；同层连续决策只作排查候选；`observation`/`prompt`/`state`/`public_state`/`legal_actions` 任一字段存在才算有状态证据。挖掘器不读取 SpireNet 输出、隐藏信息或封存划分。
+- 实际结果：读取 M1-04 bounded-notes 训练目录 seed 1000–1009，共 10 局、1,127 decisions、1,175 requests。10/10 `LOSS`、0 error、0 truncated、最高仅第 1 幕；最高楼层均值 12.30、中位数 13、最小 7、最大 17。非法回复 50 次（4.26%，9/10 局出现）、48 个决策经修复、2 次 fallback；战斗决策 769（68.2%）。
+- 证据限制：10/10 局决策日志都没有公开状态、提示文本或合法动作集合；因此伤害/目标/资源/路线/奖励选牌/长期构筑/规则理解/随机性错误不能从当前日志证实。最长同层段前五为 seed 1009（17 层 30 决策）、1002（12 层 28）、1001（12 层 25）、1007（17 层 25）、1004（9 层 19），多数以 `PLAY_CARD` 为主，但不把同层决策当作死循环或根因。
+- 验证：`python scripts\mine_failures.py ...` → `episodes=10 losses=10 mean_floor=12.30 invalid_replies=50 state_evidence=0`，退出码 0；`python -m pytest --disable-warnings tests\test_failure_mining.py` → 6 passed（首轮一条测试对 `END_TURN` 战斗分类的期望写错，已按定义修正）；全量 `python -m pytest --disable-warnings` → 614 passed，退出码 0；目标 `ruff check` 通过。
+- 文档：新增 `docs/M2-01-FAILURE-MINING.md`，记录输入/信号定义、逐局表、聚合、可证实与不可证实结论、复现命令；`docs/TASKS.md` 将 M2-01 置为“进行中”，保留语义失败诊断未闭合的说明。
+- 产物：`artifacts/m2-01/meta-train-c-bounded-notes.json`（本地，不提交）。
+- 下一步：为未来 `meta-train` 逐决策日志补充公开状态快照/摘要与合法动作集合后重跑 M2-01；该扩展实施前登记 `ADAPT`，以免在无状态证据时把假设升级为行为结论。M2-00 仍待真实外环调用，Codex/MiniMax P 组臂仍阻塞。

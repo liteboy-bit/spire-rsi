@@ -1,6 +1,6 @@
 # Spire RSI 任务清单
 
-最后更新：2026-12-27 08:25 +08:00
+最后更新：2026-12-27 08:34 +08:00
 
 ## 维护规则
 
@@ -51,7 +51,7 @@
 
 ## M1：LLM 协议与基线
 
-> 当前执行顺序（覆盖条目编号）：M1 已全部完成（M1-06/07/08 均有终态证据）。M2-00 状态机与运行 JSON/JSONL 台账持久化已实现并有测试，尚待真实 RSI 外环调用；随后推进 M2-01 失败轨迹挖掘，并在外环形成时补上 M2-00 调用点。
+> 当前执行顺序（覆盖条目编号）：M1 已全部完成（M1-06/07/08 均有终态证据）。M2-00 状态机与运行 JSON/JSONL 台账持久化已实现并有测试，尚待真实 RSI 外环调用；M2-01 已建立只读失败信号挖掘器并产出 `meta-train` 报告，语义失败诊断因日志缺少公开状态尚未闭合，下一步补诊断证据后再挖掘，并在外环形成时补上 M2-00 调用点。
 
 - [x] **M1-01 数据划分**：确定并落盘 `meta-train` / `meta-val` / `test` 种子范围，封存 `test`。
   - 状态：已完成（2026-12-26 16:37 +08:00）
@@ -128,7 +128,13 @@
   - 验证：`$env:PYTHONPATH='src'; python -m pytest --disable-warnings tests/test_adaptation.py tests/test_adaptation_journal.py` → `12 passed`，退出码 0；全量测试 `608 passed`，退出码 0；目标 Ruff 通过。
   - 验收：持久化层可把每个 round 的晋级结果、触发器和评审/改动写入运行 JSON 与 JSONL 台账，测试覆盖 3/5 轮阈值、pending 阻塞、继续/修改/停止及重启恢复。真实 RSI 外环运行的调用点仍未建立，因此暂不勾选完成。
 - [ ] **M2-01 失败轨迹挖掘**：从 `meta-train` 采集失败模式。
-  - 状态：待办
+  - 状态：进行中（只读挖掘器与 `meta-train` 可观测信号报告已完成；语义失败诊断受日志缺少公开状态限制）
+  - 实施：新增 `src/spire_rsi/failure_mining.py`、`scripts/mine_failures.py` 与 `tests/test_failure_mining.py`；只读 `meta-train`（加载器拒绝其他划分），校验种子范围、摘要/日志配对和 JSON 格式，提取终局、幕/楼层、协议修复、动作分布、同层停滞候选及状态证据可用性。
+  - 结果：M1-04 bounded-notes 训练 10 局（seed 1000–1009、1,127 decisions、1,175 requests）全部 `LOSS` 且最高只到第 1 幕；最高楼层均值 12.30、最小 7、最大 17；非法回复 50（4.26%）、48 个决策修复、2 次 fallback；战斗决策占 68.2%；0/10 局日志含公开状态/合法动作证据。
+  - 限制：没有渲染给模型的公开状态、合法动作或敌人/玩家数值，伤害/目标/资源/路线/奖励/构筑/规则理解/随机性错误均不能从现有日志证实；同层连续决策只作排查候选，不当作循环或根因。自反思笔记也不作为客观失败标签。
+  - 验证：`$env:PYTHONPATH='src'; python scripts\mine_failures.py --input-dir artifacts\llm-eval\m1-04-bounded-notes\train --output artifacts\m2-01\meta-train-c-bounded-notes.json` → `episodes=10 losses=10 mean_floor=12.30 invalid_replies=50 state_evidence=0`，退出码 0；目标测试 6 passed；全量 `614 passed`；目标 Ruff 通过。
+  - 报告与证据：`docs/M2-01-FAILURE-MINING.md`；本地产物 `artifacts/m2-01/meta-train-c-bounded-notes.json`（不提交）。
+  - 下一步：给未来 `meta-train` 逐决策日志补充公开状态快照/摘要与合法动作集合后重跑挖掘；该日志扩展实施前登记 `ADAPT`，不改变当前模型可见内容、动作协议或策略行为。
 - [ ] **M2-02 原子化 harness 编辑**：prompt、skill、memory、工具策略可版本化地小步修改。
   - 状态：待办
 - [ ] **M2-03 候选评测与统计门控**：`meta-val` 配对种子、置信区间、多重比较控制。
