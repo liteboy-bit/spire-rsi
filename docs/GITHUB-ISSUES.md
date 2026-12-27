@@ -1,6 +1,6 @@
 # GitHub Issue 状态
 
-最后刷新：2026-12-28 00:28 +08:00
+最后刷新：2026-12-28 00:55 +08:00
 
 仓库：[liteboy-bit/spire-rsi](https://github.com/liteboy-bit/spire-rsi)
 

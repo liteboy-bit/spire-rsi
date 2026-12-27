@@ -832,3 +832,11 @@
 - 恢复与续跑：00:26 用同一 v9 artifact `configs/harness/e-rule-v9.json`、同一输出目录、4 workers 启动 job `pwsh-83e0a3b1546b471e`，日志 `artifacts/llm-eval/m2-05-v9-resume.log`；续跑跳过 5 个成功种子，并重跑 25 个 error 种子。00:28 检查：2003/2004/2005/2008 已进入决策流程，其中 2005 到 step 10，未再出现 403；尚无新的终局摘要。当前只保留这一个长任务。
 - GitHub issue：`scripts/sync_github_issues.ps1 -UpdateIssues` 退出码 0；`OPEN=3 CLOSED=2 ISSUES=5`，#1/#2 closed、#3/#4/#5 open；镜像 `docs/GITHUB-ISSUES.md` 已刷新到 2026-12-28 00:28，#3 进度仍为 4/6。
 - 下一步：只检查同一续跑 job 至 30/30 和完整 `aggregate.json`，随后做详细配对门控与真实 `record-gate`；若 v9 仍不晋级，先补齐 `{HitCount:...}` 动态多段解析，再考虑目标感知的致死/格挡规则。D 臂与持久性复测仍待 v9 结束后再启动。
+
+### 2026-12-28 00:55 +08:00 | v9 续跑至 9/30；403 未再出现
+
+- 同步：`sync_github.ps1 -Merge` 退出码 0；`FETCH=ok`、`incoming_commits=0`、`MERGE=already_up_to_date`、`head=9785f74`，工作区 clean。
+- 当前唯一长任务：job `pwsh-83e0a3b1546b471e` 仍为 running；日志最后更新 00:55:00。续跑已跳过首轮 5 个 LOSS 种子，并新增完成 2003/2004/2008/2009 四个种子（均 LOSS；floor 分别为 12/17/9/7），当前总完成 9/30。2005/2010/2011/2012 正在跑（检查时 2005 到 step 140、2010 到 step 50），日志未出现新的 HTTP 403 或非空 error；剩余 17 个种子待自动排队。
+- 结果边界：首轮 `aggregate.json` 仍是 5/30、25 error 的旧快照（`n_completed=5`、`mean_furthest_floor=8.8`）；续跑结束前不会刷新完整 aggregate。当前 9 局不作为门控依据，也未执行 `record-gate`。
+- GitHub issue：`scripts/sync_github_issues.ps1 -UpdateIssues` 退出码 0；输出 `OPEN=3 CLOSED=2 ISSUES=5`，#1/#2 closed、#3/#4/#5 open；`docs/GITHUB-ISSUES.md` 已刷新至 00:55。
+- 下一步：继续只检查同一 v9 job，至 30/30 与完整 aggregate 后再运行详细配对门控；当前无新阻塞，剩余种子仍在自动执行队列中。
