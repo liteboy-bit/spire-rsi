@@ -14,6 +14,8 @@ from typing import Any
 from ..baselines.spirenet import SpireNetRuntimePaths, _host_env
 from ..config import REPO_ROOT, AppConfig, LLMConfig
 from ..floor_progress import FloorProgress
+from ..harness.runtime import compile_harness
+from ..interfaces import HarnessArtifact
 from ..llm.client import LLMRequestError, LLMUsage, OpenAIChatClient
 from ..protocol import (
     ACTION_SCHEMA_VERSION,
@@ -25,7 +27,12 @@ from ..protocol import (
     validate_episode_summary,
 )
 from .notes import compose_system_prompt, notes_metadata
-from .spire_obs import PublicFrameRenderer, parse_action_response, validate_observation_mode
+from .spire_obs import (
+    KIND_NAMES,
+    PublicFrameRenderer,
+    parse_action_response,
+    validate_observation_mode,
+)
 
 SYSTEM_PROMPT = (
     "You are playing Slay the Spire 2 (solo, Ascension 10) through a text interface. "
@@ -124,7 +131,9 @@ def run_llm_episode(
     max_bad_replies: int = 1,
     action_protocol: str = "json",
     notes: str | None = None,
-    observation_mode: str = "default",
+    observation_mode: str | None = None,
+    harness_artifact: HarnessArtifact | None = None,
+    harness_arm: str | None = None,
 ) -> dict[str, Any]:
     """Run one LLM-controlled episode and return a JSON-serializable record.
 
@@ -137,15 +146,38 @@ def run_llm_episode(
         raise ValueError("action_protocol must be 'json' or 'legacy_text'")
     base_system_prompt = JSON_SYSTEM_PROMPT if action_protocol == "json" else SYSTEM_PROMPT
     notes_text = (notes or "").strip()
-    validate_observation_mode(observation_mode)
-    if observation_mode == "full_public_cards" and notes_text:
+    if harness_artifact is None and harness_arm is not None:
+        raise ValueError("harness_arm requires harness_artifact")
+    if harness_artifact is not None and harness_arm is None:
+        raise ValueError("harness_artifact requires harness_arm")
+    if harness_artifact is not None and notes_text:
+        raise ValueError("harness artifacts and bounded notes are mutually exclusive")
+    harness = (
+        compile_harness(
+            harness_artifact,
+            arm=harness_arm or "",
+            base_system_prompt=base_system_prompt,
+            observation_mode=observation_mode,
+        )
+        if harness_artifact is not None
+        else None
+    )
+    effective_observation_mode = (
+        harness.observation_mode if harness else (observation_mode or "default")
+    )
+    validate_observation_mode(effective_observation_mode)
+    if effective_observation_mode == "full_public_cards" and notes_text:
         raise ValueError("full_public_cards cannot be combined with notes")
-    system_prompt = compose_system_prompt(base_system_prompt, notes_text)
+    system_prompt = (
+        harness.system_prompt
+        if harness is not None
+        else compose_system_prompt(base_system_prompt, notes_text)
+    )
     repair_prompt = (
         JSON_REPAIR_PROMPT if action_protocol == "json" else REPAIR_PROMPT
     )
     config = llm_config or app.llm
-    renderer = PublicFrameRenderer(paths, observation_mode=observation_mode)
+    renderer = PublicFrameRenderer(paths, observation_mode=effective_observation_mode)
     character_id = int(renderer.vocab.id("character", character.upper()))
     if str(paths.server_dir) not in sys.path:
         sys.path.insert(0, str(paths.server_dir))
@@ -199,8 +231,15 @@ def run_llm_episode(
         "schema_version": EPISODE_LOG_SCHEMA_VERSION,
         "action_protocol": action_protocol,
         "policy": {
-            "kind": "llm_bounded_notes" if notes_text else "llm",
-            "observation_mode": observation_mode,
+            "kind": (
+                f"llm_harness_{harness.arm.lower()}"
+                if harness is not None
+                else "llm_bounded_notes"
+                if notes_text
+                else "llm"
+            ),
+            "observation_mode": effective_observation_mode,
+            "harness_version": harness.artifact_version if harness is not None else None,
             "model_requested": config.model,
             "reasoning_effort": config.reasoning_effort,
             "temperature": config.temperature,
@@ -234,6 +273,7 @@ def run_llm_episode(
         "error": None,
         "model_seen": None,
         "notes": notes_metadata(notes_text),
+        "harness": harness.metadata() if harness is not None else None,
         **floor_progress.as_summary_fields(),
     }
 
@@ -257,14 +297,25 @@ def run_llm_episode(
                 decision_started = time.perf_counter()
                 render_started = time.perf_counter()
                 observation, action_labels = renderer.render(frame)
+                kind_name = KIND_NAMES.get(kind, str(kind))
                 action_count = len(action_labels)
                 if action_count == 0:
                     raise RuntimeError("host returned no legal actions")
                 render_time = time.perf_counter() - render_started
                 request_started = time.perf_counter()
+                tool_output = (
+                    harness.tool_output(observation, action_labels)
+                    if harness is not None and harness.tools
+                    else ""
+                )
+                user_content = (
+                    harness.user_content(observation, action_labels, kind_name)
+                    if harness is not None
+                    else observation
+                )
                 messages = [
                     {"role": "system", "content": system_prompt},
-                    {"role": "user", "content": observation},
+                    {"role": "user", "content": user_content},
                 ]
                 response = _chat(client, messages, max_tokens=config.max_tokens)
                 usage.add(response.usage, time.perf_counter() - request_started)
@@ -356,6 +407,9 @@ def run_llm_episode(
                         },
                         "render_seconds": round(render_time, 4),
                     }
+                    if harness is not None:
+                        record["harness_version"] = harness.artifact_version
+                        record["tool_output"] = tool_output
                     validate_decision_record(record)
                     with output_log.open("a", encoding="utf-8") as log_file:
                         log_file.write(json.dumps(record, ensure_ascii=False) + "\n")

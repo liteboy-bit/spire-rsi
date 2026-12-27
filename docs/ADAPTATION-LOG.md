@@ -1,6 +1,6 @@
 # 适配与调整台账
 
-最后更新：2026-12-27 09:25 +08:00
+最后更新：2026-12-27 10:33 +08:00
 
 本台账记录**会改变决策行为、评分、候选去向、观测、评测口径或后续实验设计**的调整。进度和运行日志仍记录在 [PROGRESS.md](PROGRESS.md)，这里记录“为什么改、改了什么、怎么验证、结果如何”。
 
@@ -34,6 +34,7 @@
 | [ADAPT-003](#adapt-003-决策日志公开状态证据) | 已实现并实跑验证 | 诊断日志（非模型输入） | 保存每步公开观测与合法动作 |
 | [ADAPT-004](#adapt-004-m2-03-配对门控与临时诊断主指标) | 已实施并通过验证 | 统计门控 | 30 个 meta-val 配对、bootstrap CI、符号翻转检验与 Holm 校正 |
 | [ADAPT-005](#adapt-005-m2-04-谱系归档与持久性复测口径) | 已实施并通过验证 | 归档/复测口径 | 候选快照与理由、门控证据、晋级约束、至少一次后续晋级后复测 |
+| [ADAPT-006](#adapt-006-m2-05-公开-harness-运行时与-de-种子) | 已实施；待真实候选验证 | 模型输入 / 工具与控制流 | artifact 编译为 D/E 两臂；E 追加公开盘面工具；runner 消费与日志 |
 
 ## ADAPT-001 B2 补全公开观测
 
@@ -105,6 +106,22 @@
 - 验收：单元测试覆盖追加持久化与重启恢复、父版本/理由校验、伪造或未注册评测拒绝、非选中候选/错误基线/错误父版本不能晋级、至少一次后续晋级才能复测、retained 三态、重复复测拒绝与确定性事件。
 - 实际结果：已实现 `src/spire_rsi/harness/lineage.py` 的追加式 JSONL 台账、重放和晋级/复测约束。`tests/test_lineage.py` 13 项通过（含与真实 `evaluate_gate` 报告兼容）；全量 `653 passed in 4.02s`，退出码 0；Ruff `All checks passed!`。未新增模型运行。
 - 决定：保留 ADAPT-005 口径。M2-04 的归档/复测记录能力完成；真实候选复测与持久性结论仍待 M2-05 外环产生，不以单元测试夹具代替。详见 [M2-04 报告](M2-04-LINEAGE.md)。
+
+## ADAPT-006 M2-05 公开 harness 运行时与 D/E 种子
+
+- 日期：2026-12-27
+- 触发证据：M2-02 至 M2-04 已具备候选编辑、统计门控和谱系归档，但 `HarnessArtifact` 尚未进入实际模型调用；D（语言侧 harness）与 E（完整 harness）无法在同一 runner 中形成可审计配对。此前 B/B2 的静态观测对照不能代替 RSI 候选实验。
+- 影响层：模型 system/user 输入、观测附加内容、确定性工具输出、控制流枚举与评测输出目录；统计阈值、模型、动作协议、种子和奖励不变。
+- 旧行为：runner 只接受静态 `notes` 和固定观测模式；artifact 版本只是可编辑/归档数据，不会改变一次对局。
+- 改动（先登记后实现）：
+  - 新增 `HarnessRuntime` / `compile_harness` / `load_harness_artifact`。D 臂允许 `prompt`、`skills`、`memory`、`retrieval`；E 臂在此基础上允许 `tool_policy`、`control_flow`、`serializer`。D 中出现 E 专属区段直接报错，未知键/区段、禁用泄漏键、超预算和错误 artifact 版本一致性都拒绝。
+  - 运行时将 artifact 的 prompt 追加到既有 JSON 系统提示；skills/memory 作为带 `COMBAT`/`NONCOMBAT`/`ALL` 条件的公开 user-message 指引块，由 `retrieval.mode` 为 `all` 或 `kind` 决定召回。E 的 `combat_budget` 与 `action_inventory` 只解析已渲染的公开观测文本和合法动作标签，输出敌人来袭伤害/次数、玩家 HP/护甲/能量与未格挡估算、动作数量与索引；非战斗时明确标注不可用。控制流当前只开放 `single_decision`，序列化只允许 `default` 或 `full_public_cards`。
+  - `run_llm_episode` 新增 artifact/arm 参数，记录 `harness_version`、元数据及每步 `tool_output`；artifact 与 bounded notes 互斥。`eval_llm_val.py` 新增 `--harness-artifact`/`--harness-arm`，按版本/臂使用独立 `m2-05-*` 输出目录；恢复时同时校验观测模式和 artifact 版本。新增 `configs/harness/d-seed.json`（`h-7bb56b27490b7ffb`）与 `e-seed.json`（`h-65181666de6f282b`），种子不含额外策略文本，E 仅比 D 多两个公开工具和单决策控制。
+  - 模型、采样参数、动作 schema、30 个 `meta-val` 配对口径、M2-03 门限和 M2-04 谱系规则全部沿用，不新增 trade-off 阈值。
+- 预期作用：使 D/E 候选的差异只来自公开 harness 内容，并让每次模型调用可追溯到不可变版本与逐决策证据；为后续真实候选生成、配对门控和持久性复测提供可执行入口。
+- 控制变量：同一冻结 LLM、`reasoning_effort=xhigh`、`temperature=0.0`、`max_tokens=8192`、JSON 动作协议、角色/难度/最大步数、观测公开性和原始评测统计不变；工具只读已渲染公开文本，禁止读取种子、split、RNG、隐藏抽牌、SpireNet 标签或结果。
+- 验收与结果：`tests/test_harness_runtime.py` 8 项通过；全量 `661 passed in 4.70s`，Ruff `All checks passed!`，均退出码 0。E 臂 seed 2000 短烟测：3 个决策、4 次请求、0 error、1 次非法回复经修复、最终 `INCOMPLETE`；决策 JSONL 含 `harness_version` 和公开 `tool_output`，不是完整局或性能样本。D/E 种子可编译且元数据符合预期。
+- 决定：保留 ADAPT-006。runner 接入已完成，但真实 D/E RSI 候选、完整 30 种子评测、门控选择与持久性复测尚未产生；M2-05 保持进行中，不把短烟测当晋级或得分证据。详见 [M2-05 报告](M2-05-HARNESS-RUNTIME.md)。
 
 ## 模板
 

@@ -1,0 +1,31 @@
+{
+  "version": "h-65181666de6f282b",
+  "parent": null,
+  "kind": "seed",
+  "content": {
+    "prompt": {
+      "system": ""
+    },
+    "skills": {},
+    "memory": {
+      "notes": []
+    },
+    "retrieval": {
+      "mode": "all"
+    },
+    "tool_policy": {
+      "tools": [
+        "combat_budget",
+        "action_inventory"
+      ],
+      "max_output_chars": 1200
+    },
+    "control_flow": {
+      "mode": "single_decision"
+    },
+    "serializer": {
+      "observation_mode": "default"
+    }
+  },
+  "note": "E seed: D language sections plus public-state deterministic tools and single-decision control."
+}

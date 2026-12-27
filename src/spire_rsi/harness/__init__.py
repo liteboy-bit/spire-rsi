@@ -8,6 +8,13 @@ from .edits import (
     apply_edit,
     harness_version,
 )
+from .runtime import (
+    HarnessRuntime,
+    HarnessRuntimeError,
+    compile_harness,
+    load_harness_artifact,
+    resolve_observation_mode,
+)
 from .schema import validate_artifact
 
 __all__ = [
@@ -15,7 +22,12 @@ __all__ = [
     "EditOperation",
     "HarnessEdit",
     "HarnessEditError",
+    "HarnessRuntime",
+    "HarnessRuntimeError",
     "apply_edit",
+    "compile_harness",
     "harness_version",
+    "load_harness_artifact",
+    "resolve_observation_mode",
     "validate_artifact",
 ]

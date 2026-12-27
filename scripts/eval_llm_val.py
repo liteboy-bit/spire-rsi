@@ -23,6 +23,11 @@ if str(ROOT / "src") not in sys.path:
 from spire_rsi.baselines.spirenet import resolve_runtime_paths  # noqa: E402
 from spire_rsi.config import REPO_ROOT, load_config  # noqa: E402
 from spire_rsi.eval_stats import aggregate_summaries  # noqa: E402
+from spire_rsi.harness.runtime import (  # noqa: E402
+    HarnessRuntimeError,
+    load_harness_artifact,
+    resolve_observation_mode,
+)
 from spire_rsi.llm.spire_episode import run_llm_episode  # noqa: E402
 from spire_rsi.splits import SealedSplitError, load_data_splits  # noqa: E402
 
@@ -61,8 +66,15 @@ def _build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--observation-mode",
         choices=["default", "full_public_cards"],
-        default="default",
+        default=None,
     )
+    parser.add_argument(
+        "--harness-artifact",
+        type=Path,
+        default=None,
+        help="M2-05 harness artifact JSON; requires --harness-arm",
+    )
+    parser.add_argument("--harness-arm", choices=["D", "E"], default=None)
     parser.add_argument("--output-dir", type=Path, default=None)
     parser.add_argument("--force", action="store_true", help="rerun successful seeds")
     return parser
@@ -74,6 +86,21 @@ def main(argv: list[str] | None = None) -> int:
         raise SystemExit("--workers must be >= 1")
     if args.limit is not None and args.limit < 1:
         raise SystemExit("--limit must be >= 1")
+    if args.harness_artifact is None and args.harness_arm is not None:
+        raise SystemExit("--harness-arm requires --harness-artifact")
+    if args.harness_artifact is not None and args.harness_arm is None:
+        raise SystemExit("--harness-artifact requires --harness-arm")
+    artifact = None
+    if args.harness_artifact is not None:
+        try:
+            artifact = load_harness_artifact(args.harness_artifact)
+            effective_observation_mode = resolve_observation_mode(
+                artifact, args.observation_mode
+            )
+        except HarnessRuntimeError as exc:
+            raise SystemExit(str(exc)) from exc
+    else:
+        effective_observation_mode = args.observation_mode or "default"
 
     config = load_config(args.config)
     splits = load_data_splits()
@@ -92,7 +119,14 @@ def main(argv: list[str] | None = None) -> int:
             f"--ascension {args.ascension} disagrees with split manifest {splits.ascension}"
         )
 
-    if args.observation_mode == "full_public_cards":
+    if artifact is not None:
+        default_output = (
+            REPO_ROOT
+            / "artifacts"
+            / "llm-eval"
+            / f"m2-05-{args.harness_arm.lower()}-{artifact.version}-{args.split}"
+        )
+    elif effective_observation_mode == "full_public_cards":
         default_output = REPO_ROOT / "artifacts" / "llm-eval" / "m1-08-b2-meta-val-json"
     else:
         default_output = REPO_ROOT / "artifacts" / "llm-eval" / "m1-03-meta-val-json"
@@ -113,11 +147,21 @@ def main(argv: list[str] | None = None) -> int:
             if isinstance(existing_policy, dict)
             else "default"
         )
-        if existing_mode != args.observation_mode:
+        if existing_mode != effective_observation_mode:
             raise SystemExit(
                 f"seed summary {output_dir / f'seed-{seed}.json'} has "
                 f"observation_mode={existing_mode!r}, refusing to overwrite with "
-                f"{args.observation_mode!r}"
+                f"{effective_observation_mode!r}"
+            )
+        existing_harness = (
+            existing_policy.get("harness_version") if isinstance(existing_policy, dict) else None
+        )
+        desired_harness = artifact.version if artifact is not None else None
+        if existing_harness != desired_harness:
+            raise SystemExit(
+                f"seed summary {output_dir / f'seed-{seed}.json'} has "
+                f"harness_version={existing_harness!r}, refusing to overwrite with "
+                f"{desired_harness!r}"
             )
     paths = resolve_runtime_paths(config)
     protocol = "json" if args.action_format == "json" else "legacy_text"
@@ -149,7 +193,9 @@ def main(argv: list[str] | None = None) -> int:
                 max_decisions=args.max_decisions,
                 output_log=output_dir / f"seed-{seed}.jsonl",
                 action_protocol=protocol,
-                observation_mode=args.observation_mode,
+                observation_mode=effective_observation_mode,
+                harness_artifact=artifact,
+                harness_arm=args.harness_arm,
                 progress=lambda message: print(f"[seed {seed}] {message}", flush=True),
             )
         except Exception as exc:  # noqa: BLE001 - keep the batch resumable
@@ -182,7 +228,17 @@ def main(argv: list[str] | None = None) -> int:
         aggregate["character"] = args.character.upper()
         aggregate["ascension"] = splits.ascension if args.ascension is None else args.ascension
         aggregate["action_protocol"] = protocol
-        aggregate["observation_mode"] = args.observation_mode
+        aggregate["observation_mode"] = effective_observation_mode
+        aggregate["harness"] = (
+            {
+                "version": artifact.version,
+                "parent": artifact.parent,
+                "kind": artifact.kind,
+                "arm": args.harness_arm,
+            }
+            if artifact is not None
+            else None
+        )
         aggregate["batch_elapsed_seconds"] = round(time.perf_counter() - batch_started, 3)
         aggregate["output_dir"] = str(output_dir)
         _write_json(output_dir / "aggregate.json", aggregate)

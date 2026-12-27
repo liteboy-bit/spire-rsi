@@ -608,3 +608,14 @@
 - 文档与结论：新增 `docs/M2-04-LINEAGE.md`；更新 `docs/TASKS.md`、`docs/ADAPTATION-LOG.md`。M2-04 的归档/复测记录核心完成；单写者无文件锁、无外部签名/哈希链，且实际候选生成、runner 接入、真实晋级与复测仍待 M2-05/外环，不把夹具当实跑。
 - Issue：`scripts\sync_github_issues.ps1 -UpdateIssues` 退出码 0；`ISSUE_UPDATED #3 local=进行中 4/6 close=False`，Open 3、Closed 2（#1/#2 已关闭，#3 M2 进行中，#4/#5 待办）。
 - 下一步：进入 M2-05，把候选 artifact 接入实际 runner，运行 D/E 主实验臂并产生真实门控与复测记录；M2-00 仍待真实 RSI 外环调用，Codex/MiniMax P 组臂仍因本机缺少对应 provider 单列阻塞。
+
+### 2026-12-27 10:33 +08:00 | M2-05 artifact 接入实际 LLM runner（D/E 两臂）
+- 同步：本轮开始执行 `scripts\sync_github.ps1 -Merge` 退出码 0，`worktree_clean=True`、`FETCH=ok`、`incoming_commits=0`、`MERGE=already_up_to_date`，基线提交 `bc496de`；未发生远端分叉。
+- 适配登记：新增 ADAPT-006，明确 D 只允许语言侧 `prompt/skills/memory/retrieval`，E 另允许 `tool_policy/control_flow/serializer`；新增公开运行时、runner 接线与独立输出目录；模型、采样、动作协议、种子、统计门限和学习规则不变。预算、互斥、泄漏边界与种子路径写入台账和 M2-05 报告。
+- 实施：新增 `src/spire_rsi/harness/runtime.py`，实现 artifact 严格校验、按臂编译、kind/all 指引召回、system/user 公开输入组装、确定性公开工具解析与观测模式一致性检查；`run_llm_episode` 接受 artifact/arm，记录 harness 版本、策略 kind、元数据及每步 tool_output；`eval_llm_val.py` 支持 artifact 参数、独立 `m2-05-*` 输出和版本/模式恢复守卫。新增 `configs/harness/d-seed.json` 与 `e-seed.json`（版本分别 `h-7bb56b27490b7ffb`、`h-65181666de6f282b`）。
+- 验证：目标 `tests/test_harness_runtime.py` → `8 passed in 0.05s`，退出码 0；全量 `python -m pytest --disable-warnings` → `661 passed in 4.70s`，退出码 0；`python -m ruff check src tests scripts\evaluate_gate.py scripts\eval_llm_val.py` → `All checks passed!`，退出码 0；D/E 种子可加载编译，元数据分别显示 D 无工具、E 有 `combat_budget` 与 `action_inventory`。
+- 短烟测：通过 DSH 网关包装运行 E 臂 seed 2000，`--max-decisions 3`，输出 aggregate `n_errors=0`、3 决策、4 请求、1 次截断后修复、`INCOMPLETE`、`mean_furthest_floor=2.0`；决策 JSONL 含 `harness_version` 与公开工具输出。该短程只验证接线，不作为胜负、晋级或性能证据；未运行完整 D/E 批次。
+- 文档：新增 `docs/M2-05-HARNESS-RUNTIME.md`，在 `docs/ADAPTATION-LOG.md` 完成 ADAPT-006，在 `docs/TASKS.md` 将 M2-05 标为进行中并拆分已完成/待完成，未将 runner 接入冒充完整实验。
+- Issue：`scripts\sync_github_issues.ps1 -UpdateIssues` 退出码 0；Open 3、Closed 2；#3 仍为 `进行中 4/6`（M2-05 尚未完成，不改变计数/关闭状态），#1/#2 已关闭，#4/#5 待办。
+- 未完成/阻塞：真实 RSI 外环生成 D/E 候选、完整 30 个 `meta-val` 种子配对、门控选择与持久性复测记录仍待完成；M2-00 仍待真实 `AdaptationJournal.record_round()` 调用；Codex/MiniMax P 组臂因本机缺少 provider 单列阻塞；M3/M4 待做。
+- 下一步：补真实外环候选生成入口，并把 `record_round()` 接到每个候选 round；先以 D/E 种子及公开运行时跑完整配对或登记首轮无进展，再按 ADAPT-004 门控和 ADAPT-005 账本处理。

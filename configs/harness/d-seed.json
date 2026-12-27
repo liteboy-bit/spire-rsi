@@ -1,0 +1,18 @@
+{
+  "version": "h-7bb56b27490b7ffb",
+  "parent": null,
+  "kind": "seed",
+  "content": {
+    "prompt": {
+      "system": ""
+    },
+    "skills": {},
+    "memory": {
+      "notes": []
+    },
+    "retrieval": {
+      "mode": "all"
+    }
+  },
+  "note": "D seed: language-side harness sections present, no added instruction or skill."
+}
