@@ -751,3 +751,12 @@
 - GitHub issue：刷新输出 `OPEN=3 CLOSED=2 ISSUES=5`；#1/#2 closed，#3/#4/#5 open。
 - 下一步：只检查同一 v8 job，等 30/30 与 aggregate 后生成详细门控并写入真实 `record-gate`；若仍不晋级，按 ADAPT-012 优先检查规则覆盖率、规则动作质量和更广的公开工具/决策树，不重复预算压缩。D 臂、持久性复测、M3/M4 仍待完成。
 - 限制：v8 尚未完成，首步日志只证明任务运行，不构成胜负、门控或延迟结论；本轮评审只解除停滞阻塞，不改变 incumbent。
+
+### 2026-12-27 15:25 +08:00 | v8 基线预算评测运行中：尚无终局，保持单任务
+
+- 同步：`scripts\sync_github.ps1 -Merge` 返回 `worktree_clean=True`、`FETCH=ok`、`incoming_commits=0`、`MERGE=already_up_to_date`、`head=ebc0151`，退出码 0。
+- 长任务进度：当前唯一长任务仍为 job `pwsh-90bbef4a6e3a405e`（v8 `h-18dac7a7ec9d5e32`，8 workers）。输出目录已有 0 个 `seed-*.json` 终局摘要，`aggregate.json` 尚未生成；日志显示 seed 2000/2005/2006 等已推进到第 40–60 步，仍在正常采样。该进度来自运行日志，不是最终统计。
+- 判断：v8 使用基线 `xhigh/8192/180`，单局决策与请求耗时显著高于 v7，因此约 9 分钟内没有终局符合预期；尚未观察到胜负、floor、invalid、fallback 或门控结果，不能判定规则树有效或无效。
+- GitHub issue：执行 `scripts\sync_github_issues.ps1 -UpdateIssues`，退出码 0；输出 `OPEN=3 CLOSED=2 ISSUES=5`，#1/#2 closed、#3/#4/#5 open。
+- 本轮操作：没有新代码或配置变更，没有重复启动评测，也没有改动正在运行的 v8 artifact；只同步、核对实际进度、更新文档与 issue。
+- 下一步：继续只检查同一 v8 job，待 30/30 和 aggregate 后再生成 detailed gate 并执行真实 `record-gate`；若仍不晋级，按 ADAPT-012 检查规则覆盖率、规则动作质量与更广的公开工具/决策树，不重复预算压缩。
