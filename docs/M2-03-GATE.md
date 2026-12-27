@@ -42,3 +42,7 @@
   调用仍由 M2-00/M2-05 完成。
 - B/B2 复核是历史 aggregate 的规则反检，不是新的 M2 候选晋级，也没有新增模型运行。
 - 多个候选的统计家族是同一命令行/同一次调用内的完整候选；调用方需在比较前冻结家族。
+
+## 后续修正
+
+- 2026-12-27 真实 v5 门控暴露：invalid/fallback 两项护栏曾沿用 `delta >= -margin` 的错误方向，导致上升超过阈值仍通过；主指标拒绝不受影响。已按 [ADAPT-010](ADAPTATION-LOG.md) 改为 `delta <= margin`，并新增两项超限拒绝测试。当前目标测试为 13 项、全量为 694 passed，Ruff 通过；v5 复算仍为 `selected=None`，并正确列出 `guardrail_failed:invalid_reply_rate` 与 `guardrail_failed:fallback_rate`。

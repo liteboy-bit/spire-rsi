@@ -699,3 +699,21 @@
 - 长任务：`pwsh-4e358b4fff3642fc` 仍为 running，未重复启动。E-seed（`h-65181666de6f282b`）已有 29 个终局摘要，结果全部为 `LOSS`；`furthest_floor` 6–27，均值 13.90；每局 token 约 100,290–636,824。仅 seed-2026 仍在跑（约 step 310）；v5 输出目录尚无摘要，顺序评测尚未进入 v5。
 - 记录与判断：更新 `docs/TASKS.md` 的 M2-05 状态和长任务进度；本轮没有新代码变更或新模型调用。E-seed 尚未完成 30 局聚合，当前结果不用于门控或晋级。
 - 下一步：继续只检查同一长任务；等 E-seed 第 30 局和 v5 30 局聚合后运行真实 `record-gate`。GitHub issue 已刷新（`OPEN=3 CLOSED=2`，#1/#2 closed，#3/#4/#5 open）。
+
+### 2026-12-27 13:55 +08:00 | E-seed 30 局完成，v5 已到 29/30
+
+- 同步：`scripts\sync_github.ps1 -Merge` 返回 `worktree_clean=True`、`FETCH=ok`、`incoming_commits=0`、`MERGE=already_up_to_date`，`head=4cf65e3`，退出码 0。
+- E-seed 完成：job `pwsh-4e358b4fff3642fc` 的 stdout 输出 `BASELINE_EXIT=0`，E-seed 目录已有 30 份终局摘要和 `aggregate.json`。聚合结果：30/30 完成、0 胜、30 负，`mean_furthest_floor=14.40`，每局 token 均值 297,846.23，平均 LLM 调用 11.32 秒，平均每局墙钟 1630.15 秒，批处理墙钟 7816.486 秒；invalid reply rate 3.896%，fallback rate 0.361%。
+- v5 运行中：同一 job 顺序进入 v5；13:55 时 v5 已有 29 个终局摘要，全部 `LOSS`，`furthest_floor` 3–17，均值 9.28；每局 token 均值 94,321，决策数均值 79.5。仅 seed-2026 仍在跑，v5 的 `aggregate.json` 尚未生成。
+- 记录与判断：本轮没有新代码变更；不重复启动批量任务，也不在 v5 未完成时提前写门控。E-seed 已完成但单臂结果不等于配对门控，v5 仍需完成剩余 seed 并聚合。
+- 下一步：等待同一次 job 完成 v5 并生成 aggregate，随后用 E-seed 与 v5 两份完整 aggregate 运行真实 `record-gate`；GitHub issue 刷新结果见本轮提交。
+
+### 2026-12-27 13:58 +08:00 | v5 完成并被真实门控拒绝；修复护栏方向；启动 v6 评测
+
+- 同步：`scripts/sync_github.ps1 -Merge` 返回 `worktree_clean=True`、`FETCH=ok`、`incoming_commits=0`、`MERGE=already_up_to_date`、`head=4cf65e3`，退出码 0。
+- 长任务完成：job `pwsh-4e358b4fff3642fc` 已结束，退出码 0（日志尾部显示两臂均产出 aggregate）。E-seed：30/30 完成、0 胜、30 负，平均最高楼层 14.40，invalid rate 3.896%，fallback rate 0.361%，每局 token 均值 297,846，每局墙钟 1,630 秒。v5：30/30 完成、0 胜、30 负，平均最高楼层 9.53，invalid rate 8.589%，fallback rate 1.829%，每局 token 均值 97,159，每局墙钟 376 秒。
+- 真实门控：用两份完整 aggregate 运行 `record-gate`，round `m2-05-v5-e-seed-paired-1` 写入 `lineage:evt-000003`；`selected=None`、`promoted=false`、`rounds_without_progress=1`、`trigger=none`。配对均值差 -4.8667，95% CI [-7.0, -2.9333]，Holm p 0.00019998；`primary_difference_not_positive`、`primary_ci_lower_not_positive`。v5 成本显著更低但质量回退，不晋级。
+- 反馈机制与记录：真实报告暴露 `_guardrail_checks` 对 invalid/fallback 误用 `delta >= -margin`，两项上升超限仍显示 passed；已按 ADAPT-010 修复为 `delta <= margin` 并新增 2 个拒绝测试。`tests/test_gate.py` 13 passed、全量 694 passed in 4.51s、Ruff 通过；修复后复算 v5 到 `artifacts/gates/m2-05-v5-corrected-gate.json`，selected 仍为 None 且正确列出两项 guardrail failed。为保持追加式台账，不手改 evt-000003，并在 ADAPT-010 说明其旧布尔字段的更正依据。
+- 下一步执行：注册 v6 `h-accb89b91f9fb793`（parent=`h-65181666de6f282b`，lineage_events=4），启动唯一长任务 job `pwsh-fdf6a8979e84465b`，8 workers 跑 30 个 `meta-val` 种子；输出 `artifacts/llm-eval/m2-05-v6-h-accb89b91f9fb793-meta-val`，日志 `artifacts/llm-eval/m2-05-v6-full.log`。13:58 已见 seed 2000–2003/2006 的 step 1 日志，运行中。
+- 判断与待办：v5 证明预算压缩能把成本降低约 2/3、墙钟降低约 3/4，但 floor 明显回退且协议/回退率变差，不能靠“更快”替代门控；v6 用规则树继续测试确定性工具能否在保持低成本的同时补救决策质量。D 臂、v6 门控、持久性复测仍未完成。
+- 凭证/约束：未打印 token；不并行启动第二个长任务；不提交 artifacts/日志/模型。GitHub issue 已刷新：OPEN=3、CLOSED=2，仍为 #1/#2 closed，#3/#4/#5 open；M2 本地进度保持 4/6。

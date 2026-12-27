@@ -96,6 +96,48 @@ def test_win_rate_guardrail_rejects_fewer_wins() -> None:
     assert row["eligible"] is False
 
 
+def test_invalid_rate_guardrail_rejects_an_increase_above_margin() -> None:
+    base = make_run("incumbent", baseline_floors())
+    candidate = make_run(
+        "noisy",
+        shifted(base.floor_map, 2),
+        invalid_replies=100,
+    )
+
+    result = evaluate_gate(base, [candidate])
+
+    row = result["candidates"][0]
+    check = next(
+        item for item in row["guardrails"] if item["name"] == "invalid_reply_rate"
+    )
+    assert check["delta"] == pytest.approx(91 / 3100)
+    assert check["passed"] is False
+    assert "guardrail_failed:invalid_reply_rate" in row["reasons"]
+    assert row["eligible"] is False
+    assert result["selected_candidate"] is None
+
+
+def test_fallback_rate_guardrail_rejects_an_increase_above_margin() -> None:
+    base = make_run("incumbent", baseline_floors())
+    candidate = make_run(
+        "fallback-heavy",
+        shifted(base.floor_map, 2),
+        fallbacks=50,
+    )
+
+    result = evaluate_gate(base, [candidate])
+
+    row = result["candidates"][0]
+    check = next(
+        item for item in row["guardrails"] if item["name"] == "fallback_rate"
+    )
+    assert check["delta"] == pytest.approx(47 / 3000)
+    assert check["passed"] is False
+    assert "guardrail_failed:fallback_rate" in row["reasons"]
+    assert row["eligible"] is False
+    assert result["selected_candidate"] is None
+
+
 def test_holm_correction_can_reject_a_borderline_candidate() -> None:
     base = make_run("incumbent", {seed: 10 for seed in SEEDS})
     borderline = {

@@ -60,7 +60,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\with_dsh_gateway.p
 
 ## 限制与下一步
 
-- 当前只支持单步 `single_decision` 控制流与语义强制动作旁路；多步规划、规则树和工具选择器的自演化留待下一候选。
-- 工具是对公开文本的确定性解析，格式变化时应先补测试，不能把解析失败当成策略信号。ADAPT-007 的预算候选必须经完整 30 种子配对门控后才能称为晋级；短烟测的楼层差异不作为质量证据。
-- 尚无真实 D/E RSI 候选的完整 30 个 `meta-val` 种子结果、门控选择与持久性复测；M2-05 仍为进行中。
-- M2-00 仍需真实外环在每个 round 调用 `AdaptationJournal.record_round()`，评审调用 `record_review()`。
+- 当前控制流仍以单步 `single_decision` 与语义强制动作旁路为主；公开状态规则树已于 ADAPT-009 接入，候选 v6 正在做 30 种子 `meta-val` 评测。
+- 工具是对公开文本的确定性解析，格式变化时应先补测试，不能把解析失败当成策略信号。ADAPT-007 的预算候选必须经完整 30 种子配对门控后才能称为晋级；v5 已完成完整评测并在 ADAPT-008/010 下被拒绝，不能把成本下降当成质量提升。
+- E-seed 与 v5 已完成真实 30 种子 E 臂评测和门控；D 臂 30 种子对照、v6 门控与持久性复测尚未完成，M2-05 仍为进行中。
+- M2-00 的真实首轮 `record_round()` 已写入（`rounds_without_progress=1`、`trigger=none`）；后续评审与真实晋级分支仍需验证。

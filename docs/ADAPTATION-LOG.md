@@ -1,6 +1,6 @@
 # 适配与调整台账
 
-最后更新：2026-12-27 11:31 +08:00
+最后更新：2026-12-27 13:58 +08:00
 
 本台账记录**会改变决策行为、评分、候选去向、观测、评测口径或后续实验设计**的调整。进度和运行日志仍记录在 [PROGRESS.md](PROGRESS.md)，这里记录“为什么改、改了什么、怎么验证、结果如何”。
 
@@ -38,6 +38,7 @@
 | [ADAPT-007](#adapt-007-逐决策推理预算与强制动作旁路) | 候选已验证；待完整门控 | 推理预算 / 控制流 | 按决策类型分配推理与输出预算；语义强制动作零 LLM 旁路；v5 30 决策烟测 77 秒 |
 | [ADAPT-008](#adapt-008-真实外环入口与耐久反馈接线) | 已实施并通过合成烟测；待真实门控轮 | 外环编排 / 归档 / 反馈 | 门控报告统一写入谱系与停滞日志；CLI 提供 init/record-gate/review/status |
 | [ADAPT-009](#adapt-009-公开状态规则树与确定性动作选择器) | 已实施并通过单元与全量测试；候选 v6 待门控 | E 臂控制流 / 确定性工具 | artifact 可编辑的规则树在公开观测和合法动作上零 LLM 选择；未匹配回退模型 |
+| [ADAPT-010](#adapt-010-门控护栏方向修正) | 已修复；真实 v5 报告复算验证 | 统计门控 | invalid/fallback 护栏改为只拒绝超出阈值的上升；v5 复算仍不晋级 |
 
 ## ADAPT-001 B2 补全公开观测
 
@@ -180,6 +181,19 @@
 - 验收与结果：新增 `tests/test_harness_rules.py` 15 项，覆盖公开特征提取、规则顺序、首匹配索引、未命中回退、选择器未命中、默认无规则、D 臂拒绝、六类畸形规则、重复 id 与 v6 artifact 校验。目标 `tests/test_harness_rules.py + tests/test_harness_runtime.py` 为 `26 passed`，全量 `692 passed in 4.10s`，退出码 0，`ruff check .` 为 `All checks passed!`。本步没有新增模型调用；v6 尚未注册、未评测、未晋级。
 - 决定：保留规则引擎实现。v6 是待门控候选，不是策略收益证据；先等当前 E-seed/v5 的 30 种子配对结果与外环门控，再按 parent=incumbent 规则注册并评测。当前长任务 `pwsh-4e358b4fff3642fc` 继续运行，不并行启动第二个长评测。
 - 关联：M2-00、M2-05、ADAPT-007、ADAPT-008、`src/spire_rsi/harness/rules.py`、`src/spire_rsi/harness/runtime.py`、`src/spire_rsi/llm/spire_episode.py`、`tests/test_harness_rules.py`、`configs/harness/e-rule-v6.json`。
+
+## ADAPT-010 门控护栏方向修正
+
+- 日期：2026-12-27
+- 触发证据：v5 真实 30 种子门控报告显示 `invalid_reply_rate` 由 0.038961 升至 0.085887（delta +0.046926），`fallback_rate` 由 0.003607 升至 0.018285（delta +0.014679），但两项 guardrail 被算作 `passed=true`。ADAPT-004 明文规定这两项“上升不超过 0.02 / 0.01”。
+- 影响层：统计门控；不改变模型、runner、候选内容、评测种子、bootstrap/置换种子和阈值。
+- 旧行为：`_guardrail_checks` 对 `win_rate`、`invalid_reply_rate`、`fallback_rate` 一律使用 `delta >= -margin`，把“不能下降”的错误方向套用到允许小幅上升的指标，导致 invalid/fallback 的上升也会通过。
+- 改动：仅改 `src/spire_rsi/gate.py` 的方向判断：`win_rate` 继续 `delta >= -win_rate_margin`（默认 0），invalid/fallback 改为 `delta <= margin`。新增两个 `tests/test_gate.py` 用例，覆盖增加量超过 0.02/0.01 时被拒绝。阈值、指标定义、配对和输入校验均未改变。
+- 预期作用：阻止协议质量或回退率明显变差的候选因主指标或成本改善而误晋级。
+- 控制变量：同一 30 个 `meta-val` 种子、同一 bootstrap/sign-flip 种子、同一统计口径。
+- 验收与结果：`tests/test_gate.py` 13 passed；全量 `694 passed in 4.51s`，退出码 0；`ruff check src/spire_rsi/gate.py tests/test_gate.py` 通过。用修复后代码复算 v5 真实 aggregate 到 `artifacts/gates/m2-05-v5-corrected-gate.json`：`selected=None`、`eligible=false`，除主指标/CI 原因外新增 `guardrail_failed:invalid_reply_rate,fallback_rate`；两项 delta 分别为 +0.046926 和 +0.014679。原 `lineage:evt-000003` 在修复前生成，其 guardrail 布尔字段沿用旧计算；主结论（不晋级、`selected=None`）未受影响。为保持追加式台账不手改原始事件，以复算文件与本节记录更正依据。
+- 决定：保留修复；不调整 ADAPT-004 阈值；今后所有门控使用修复后代码。v5 仍不晋级。若要把旧门控记录本身修正为无历史瑕疵，只能在后续门控轮次追加更正事件，不能删除或重写 `evt-000003`。
+- 关联：M2-03、M2-05、ADAPT-004、ADAPT-005、`src/spire_rsi/gate.py`、`tests/test_gate.py`、`artifacts/gates/m2-05-v5-corrected-gate.json`。
 
 ## 模板
 

@@ -238,6 +238,10 @@ def _guardrail_checks(baseline: GateRun, candidate: GateRun, policy: GatePolicy)
     checks: list[dict] = []
     for name in ("win_rate", "invalid_reply_rate", "fallback_rate"):
         delta = cand_rates[name] - base_rates[name]
+        if name == "win_rate":
+            passed = delta >= -absolute_margins[name]
+        else:
+            passed = delta <= absolute_margins[name]
         checks.append(
             {
                 "name": name,
@@ -245,7 +249,7 @@ def _guardrail_checks(baseline: GateRun, candidate: GateRun, policy: GatePolicy)
                 "candidate": cand_rates[name],
                 "delta": delta,
                 "margin": absolute_margins[name],
-                "passed": delta >= -absolute_margins[name],
+                "passed": passed,
             }
         )
 
