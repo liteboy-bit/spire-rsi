@@ -9,10 +9,10 @@ P 组用于外部效度对照：把同一款游戏通过受限接口交给现成
 | 臂 | 产品 | 模型/设置 | 说明 |
 | --- | --- | --- | --- |
 | P-DSH | DSH `0.2.2-alpha.2` | `volc-gateway/deepseek-v4.1-flash`，`reasoningEffort=medium` | 当前可运行臂；使用受限 MCP 接口，固定版本、模型和工具集 |
-| P-CODEX | Codex | 未安装 | 本机不可用，单列阻塞 |
-| P-MINIMAX | MiniMax | 未安装 | 本机不可用，单列阻塞 |
+| P-CODEX | Codex `@openai/codex@0.180.0` | `volc-gateway/deepseek-v4.1-flash`，非交互 exec 烟测通过 | 已安装并配置同模型；Spire MCP 适配器与 30 种子对局待做 |
+| P-MINIMAX | MiniMax Code `@minimax-ai/code@0.9.2` | `custom_provider:volcano-gateway` provider test 通过 | 已安装并配置同模型；`mcode exec`/Agent 模式仍需 MiniMax 账号登录，对局待做 |
 
-P-DSH 是“同一模型、产品级 harness 设置”的子臂，不标注为产品默认模型结果。若后续安装 Codex/MiniMax，应按相同受限接口分别跑 30 个配对种子。
+P-DSH 是“同一模型、产品级 harness 设置”的子臂，不标注为产品默认模型结果。Codex 与 MiniMax 已补装并完成连通性烟测，但尚未跑受限接口的 30 个配对种子；后续应按相同受限接口分别补齐结果，届时再与 DSH 同表比较。
 
 ## 受限接口
 
@@ -88,6 +88,6 @@ seed 2000 在批次中发生一次 MCP 连接断开（3 个 DSH `tool_result` �
 
 - DSH `--json` 事件流没有逐事件时间戳，进程墙钟由外层运行器测量。
 - DSH 的 token 用量不区分 reasoning token，因此只能报告总量与输入/输出分项。
-- 本机缺少 Codex/MiniMax CLI；在安装并固定版本前，不把二者计入可用产品比较。
+- Codex/MiniMax 已安装并做同模型连通性检查，但尚无 P 组 adapter/runner 与真实对局结果；在补齐前不把二者计入可用产品比较。
 - P-DSH 不是确定性策略：M1-06 烟测与 M1-07 批次同为 seed 2000 / IRONCLAD / A10 / DSH `0.2.2-alpha.2` / `medium`，却分别得到 43 层（470 decisions）与 11 层（125 decisions）。单种子不能视作确定性配对估计；P 组按多次 rollout 或分布报告时不得省略这一随机性。
 - P 组结果是产品级系统对照，不用于推断纯模型能力；同一模型的纯净提示基线仍是 B 组。

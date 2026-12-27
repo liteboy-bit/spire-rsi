@@ -16,7 +16,7 @@ from ..config import REPO_ROOT, AppConfig, LLMConfig
 from ..floor_progress import FloorProgress
 from ..harness.runtime import compile_harness
 from ..interfaces import HarnessArtifact
-from ..llm.client import LLMRequestError, LLMUsage, OpenAIChatClient
+from ..llm.client import LLMRequestError, LLMResponse, LLMUsage, OpenAIChatClient
 from ..protocol import (
     ACTION_SCHEMA_VERSION,
     DECISION_LOG_SCHEMA_VERSION,
@@ -107,12 +107,15 @@ def _chat(
     *,
     max_tokens: int | None = None,
     reasoning_effort: str | None | object = ...,
+    timeout_seconds: float | None = None,
 ) -> Any:
     """Call choices while keeping the client API easy to fake in tests."""
 
     kwargs: dict[str, Any] = {"max_tokens": max_tokens}
     if reasoning_effort is not ...:
         kwargs["reasoning_effort"] = reasoning_effort
+    if timeout_seconds is not None:
+        kwargs["timeout_seconds"] = timeout_seconds
     return client.chat(messages, **kwargs)
 
 
@@ -222,6 +225,7 @@ def run_llm_episode(
     invalid_replies = 0
     repair_requests = 0
     fallbacks = 0
+    deterministic_decisions = 0
     first_action: int | None = None
     model_seen: str | None = None
     error: str | None = None
@@ -270,6 +274,7 @@ def run_llm_episode(
         "invalid_replies": 0,
         "repair_requests": 0,
         "fallbacks": 0,
+        "deterministic_decisions": 0,
         "error": None,
         "model_seen": None,
         "notes": notes_metadata(notes_text),
@@ -313,63 +318,114 @@ def run_llm_episode(
                     if harness is not None
                     else observation
                 )
+                budget = harness.inference_budget(kind_name) if harness is not None else None
+                requested_effort = (
+                    budget.reasoning_effort
+                    if budget is not None and budget.reasoning_effort is not None
+                    else config.reasoning_effort
+                )
+                requested_max_tokens = (
+                    budget.max_tokens
+                    if budget is not None and budget.max_tokens is not None
+                    else config.max_tokens
+                )
+                requested_timeout = (
+                    budget.timeout_seconds if budget is not None else None
+                )
+                forced_action = (
+                    harness.select_forced_action(action_labels)
+                    if harness is not None
+                    else None
+                )
                 messages = [
                     {"role": "system", "content": system_prompt},
                     {"role": "user", "content": user_content},
                 ]
-                response = _chat(client, messages, max_tokens=config.max_tokens)
-                usage.add(response.usage, time.perf_counter() - request_started)
-                if response.model:
-                    model_seen = response.model
-                action = _parse_model_action(
-                    response.text, action_count, action_protocol
-                )
-                first_text = response.text
-                first_finish = response.finish_reason
                 invalid_texts: list[dict[str, Any]] = []
-                if action is None:
-                    invalid_texts.append(
-                        {"text": response.text, "finish_reason": response.finish_reason}
-                    )
-                reply_text = response.text
-                attempt = 0
                 bad_for_this_decision = 0
-                while action is None and attempt < max_bad_replies:
-                    attempt += 1
-                    invalid_replies += 1
-                    bad_for_this_decision += 1
-                    repair_requests += 1
-                    messages = messages + [
-                        {"role": "assistant", "content": reply_text},
-                        {
-                            "role": "user",
-                            "content": repair_prompt.format(last=action_count - 1),
-                        },
-                    ]
-                    request_started = time.perf_counter()
-                    response = _chat(client, messages, max_tokens=config.max_tokens)
+                decision_source = "llm"
+                fallback = False
+                if forced_action is not None:
+                    action = forced_action
+                    decision_source = "harness_forced"
+                    deterministic_decisions += 1
+                    first_text = ""
+                    first_finish = "harness_forced"
+                    reply_text = ""
+                    response = LLMResponse(
+                        text="",
+                        reasoning="",
+                        model="",
+                        finish_reason=first_finish,
+                        usage=LLMUsage(),
+                        latency_seconds=0.0,
+                    )
+                else:
+                    response = _chat(
+                        client,
+                        messages,
+                        max_tokens=requested_max_tokens,
+                        reasoning_effort=requested_effort,
+                        timeout_seconds=requested_timeout,
+                    )
                     usage.add(response.usage, time.perf_counter() - request_started)
                     if response.model:
                         model_seen = response.model
-                    reply_text = response.text
                     action = _parse_model_action(
-                        reply_text, action_count, action_protocol
+                        response.text, action_count, action_protocol
                     )
+                    first_text = response.text
+                    first_finish = response.finish_reason
                     if action is None:
                         invalid_texts.append(
-                            {"text": reply_text, "finish_reason": response.finish_reason}
+                            {"text": response.text, "finish_reason": response.finish_reason}
                         )
-                fallback = False
-                if action is None:
-                    invalid_replies += 1
-                    bad_for_this_decision += 1
-                    fallback = True
-                    fallbacks += 1
-                    action = 0
-                    for idx, label in enumerate(action_labels):
-                        if label == "END_TURN":
-                            action = idx
-                            break
+                    reply_text = response.text
+                    attempt = 0
+                    while action is None and attempt < max_bad_replies:
+                        attempt += 1
+                        invalid_replies += 1
+                        bad_for_this_decision += 1
+                        repair_requests += 1
+                        messages = messages + [
+                            {"role": "assistant", "content": reply_text},
+                            {
+                                "role": "user",
+                                "content": repair_prompt.format(last=action_count - 1),
+                            },
+                        ]
+                        request_started = time.perf_counter()
+                        response = _chat(
+                            client,
+                            messages,
+                            max_tokens=requested_max_tokens,
+                            reasoning_effort=requested_effort,
+                            timeout_seconds=requested_timeout,
+                        )
+                        usage.add(response.usage, time.perf_counter() - request_started)
+                        if response.model:
+                            model_seen = response.model
+                        reply_text = response.text
+                        action = _parse_model_action(
+                            reply_text, action_count, action_protocol
+                        )
+                        if action is None:
+                            invalid_texts.append(
+                                {
+                                    "text": reply_text,
+                                    "finish_reason": response.finish_reason,
+                                }
+                            )
+                    if action is None:
+                        invalid_replies += 1
+                        bad_for_this_decision += 1
+                        fallback = True
+                        fallbacks += 1
+                        action = 0
+                        for idx, label in enumerate(action_labels):
+                            if label == "END_TURN":
+                                action = idx
+                                break
                 if first_action is None:
                     first_action = int(action)
                 label = action_labels[action]
@@ -398,6 +454,10 @@ def run_llm_episode(
                         "invalid_texts": invalid_texts,
                         "first_finish_reason": first_finish,
                         "fallback": fallback,
+                        "decision_source": decision_source,
+                        "reasoning_effort_requested": requested_effort,
+                        "max_tokens_requested": requested_max_tokens,
+                        "timeout_seconds_requested": requested_timeout,
                         "ledger": {
                             "prompt_tokens": response.usage.prompt_tokens,
                             "completion_tokens": response.usage.completion_tokens,
@@ -433,6 +493,7 @@ def run_llm_episode(
         summary["invalid_replies"] = invalid_replies
         summary["repair_requests"] = repair_requests
         summary["fallbacks"] = fallbacks
+        summary["deterministic_decisions"] = deterministic_decisions
         summary["model_seen"] = model_seen
     except (LLMRequestError, Exception) as exc:  # noqa: BLE001 - retain partial accounting
         error = f"{type(exc).__name__}: {exc}"
@@ -442,6 +503,7 @@ def run_llm_episode(
         summary["invalid_replies"] = invalid_replies
         summary["repair_requests"] = repair_requests
         summary["fallbacks"] = fallbacks
+        summary["deterministic_decisions"] = deterministic_decisions
         summary["model_seen"] = model_seen
         summary["host_log_tail"] = (
             log_path.read_text(encoding="utf-8", errors="replace").splitlines()[-20:]

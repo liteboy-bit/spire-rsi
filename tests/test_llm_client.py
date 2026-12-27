@@ -79,6 +79,21 @@ def test_chat_can_disable_reasoning_effort() -> None:
     assert "reasoning_effort" not in seen["body"]
 
 
+def test_chat_can_send_no_reasoning_effort() -> None:
+    seen: dict = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen["body"] = json.loads(request.content)
+        return httpx.Response(
+            200,
+            json={"choices": [{"message": {"content": "OK"}}]},
+        )
+
+    _client(handler).chat([{"role": "user", "content": "ping"}], reasoning_effort="none")
+
+    assert seen["body"]["reasoning_effort"] == "none"
+
+
 def test_chat_raises_on_http_error() -> None:
     def handler(request: httpx.Request) -> httpx.Response:
         return httpx.Response(401, text="bad credential")

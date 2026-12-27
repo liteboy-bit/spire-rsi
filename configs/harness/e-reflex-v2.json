@@ -1,0 +1,45 @@
+{
+  "version": "h-78697c7019a5ca07",
+  "parent": "h-65181666de6f282b",
+  "kind": "candidate",
+  "content": {
+    "prompt": {
+      "system": ""
+    },
+    "skills": {},
+    "memory": {
+      "notes": []
+    },
+    "retrieval": {
+      "mode": "all"
+    },
+    "tool_policy": {
+      "tools": [
+        "combat_budget",
+        "action_inventory"
+      ],
+      "max_output_chars": 1200
+    },
+    "control_flow": {
+      "mode": "single_decision",
+      "bypass_forced_actions": true
+    },
+    "serializer": {
+      "observation_mode": "default"
+    },
+    "inference": {
+      "default": {
+        "reasoning_effort": "low",
+        "max_tokens": 4096,
+        "timeout_seconds": 60
+      },
+      "by_kind": {
+        "COMBAT": {
+          "reasoning_effort": "medium",
+          "max_tokens": 4096
+        }
+      }
+    }
+  },
+  "note": "ADAPT-007 latency candidate v2: 4k per-kind budget to avoid reasoning-only truncation; forced-action bypass."
+}

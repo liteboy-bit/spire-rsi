@@ -1,6 +1,6 @@
 # 适配与调整台账
 
-最后更新：2026-12-27 10:33 +08:00
+最后更新：2026-12-27 11:10 +08:00
 
 本台账记录**会改变决策行为、评分、候选去向、观测、评测口径或后续实验设计**的调整。进度和运行日志仍记录在 [PROGRESS.md](PROGRESS.md)，这里记录“为什么改、改了什么、怎么验证、结果如何”。
 
@@ -35,6 +35,7 @@
 | [ADAPT-004](#adapt-004-m2-03-配对门控与临时诊断主指标) | 已实施并通过验证 | 统计门控 | 30 个 meta-val 配对、bootstrap CI、符号翻转检验与 Holm 校正 |
 | [ADAPT-005](#adapt-005-m2-04-谱系归档与持久性复测口径) | 已实施并通过验证 | 归档/复测口径 | 候选快照与理由、门控证据、晋级约束、至少一次后续晋级后复测 |
 | [ADAPT-006](#adapt-006-m2-05-公开-harness-运行时与-de-种子) | 已实施；待真实候选验证 | 模型输入 / 工具与控制流 | artifact 编译为 D/E 两臂；E 追加公开盘面工具；runner 消费与日志 |
+| [ADAPT-007](#adapt-007-逐决策推理预算与强制动作旁路) | 候选已验证；待完整门控 | 推理预算 / 控制流 | 按决策类型分配推理与输出预算；语义强制动作零 LLM 旁路；v5 30 决策烟测 77 秒 |
 
 ## ADAPT-001 B2 补全公开观测
 
@@ -122,6 +123,27 @@
 - 控制变量：同一冻结 LLM、`reasoning_effort=xhigh`、`temperature=0.0`、`max_tokens=8192`、JSON 动作协议、角色/难度/最大步数、观测公开性和原始评测统计不变；工具只读已渲染公开文本，禁止读取种子、split、RNG、隐藏抽牌、SpireNet 标签或结果。
 - 验收与结果：`tests/test_harness_runtime.py` 8 项通过；全量 `661 passed in 4.70s`，Ruff `All checks passed!`，均退出码 0。E 臂 seed 2000 短烟测：3 个决策、4 次请求、0 error、1 次非法回复经修复、最终 `INCOMPLETE`；决策 JSONL 含 `harness_version` 和公开 `tool_output`，不是完整局或性能样本。D/E 种子可编译且元数据符合预期。
 - 决定：保留 ADAPT-006。runner 接入已完成，但真实 D/E RSI 候选、完整 30 种子评测、门控选择与持久性复测尚未产生；M2-05 保持进行中，不把短烟测当晋级或得分证据。详见 [M2-05 报告](M2-05-HARNESS-RUNTIME.md)。
+
+## ADAPT-007 逐决策推理预算与强制动作旁路
+
+- 日期：2026-12-27
+- 触发证据：ADAPT-006 的 E 臂 seed 2000 / 3 决策短烟测用了 4 次请求、17,950 tokens、124.892 秒 LLM、126.601 秒墙钟；首个请求在 7,103 completion tokens 处以 `finish_reason=length` 截断后重试。用户指出“3 个决策就耗时这么久，一场对局涉及上百个决策不能忍受”，要求优化每决策开销，并把自优化对象从纯 prompt 扩到工具/控制流（决策树式选择器）。v3 的 30 决策烟测仍有 4 次 COMBAT 首答在 2,048 tokens 截断，说明单纯压低输出预算不够。
+- 影响层：推理预算（reasoning effort / max_tokens / timeout）、控制流确定性旁路、逐决策日志；不改变冻结模型、temperature、动作 schema、观测公开性、种子、难度或统计门限。
+- 旧行为：每个决策都用 `reasoning_effort=xhigh`、`max_tokens=8192`、`timeout_seconds=180`；即使所有合法动作标签完全一致也调用 LLM；E 的 `control_flow` 只允许 `single_decision`。
+- 改动（本轮登记并实现）：
+  - `inference` 成为 E 专属 artifact 区段：可配置 `default` 与按公开决策类型的覆盖；支持 `reasoning_effort` = none/low/medium/high/xhigh，`max_tokens` 64–8192，`timeout_seconds` 5–180；未知类型/键/越界值拒绝。D 臂仍拒绝 `inference`。
+  - `control_flow.bypass_forced_actions=true` 只在合法动作数恰好为 1，或所有合法动作标签完全相同时生效：选择索引 0，写入 `decision_source=harness_forced`、`finish_reason=harness_forced` 的零 usage 记录；其他情况必须问模型。旁路不使用隐藏信息或策略启发式。
+  - `run_llm_episode` 按决策 kind 解析预算并传给 LLM 调用与修复调用；逐决策 JSONL 记录请求的 effort/max_tokens/timeout 和来源，摘要累计 `deterministic_decisions`。未启用 artifact 的 B/C 行为不变。
+  - 候选配置：`configs/harness/e-reflex-v1` 到 `e-reflex-v5` 均保留为候选；v5（`h-5d08fb2d4be173f8`）为 default none/512/45、COMBAT low/2048、工具仍为 `combat_budget` 与 `action_inventory`。
+- 预期作用：普通非战斗决策不再产生 reasoning token；战斗使用低推理预算；对语义强制的动作完全跳过 LLM；用吞吐与非法率证据决定是否保留，而不是只靠 prompt 文本。
+- 控制变量：同一冻结 `deepseek-v4.1-flash` 服务、temperature=0.0、JSON 动作协议、IRONCLAD/Standard/A10、30 个 `meta-val` 种子、观测模式、门控规则与 ADAPT-006 相同；候选只改 E 的推理/控制配置。基线 seed artifact 与 B/C/D 默认路径不变。
+- 验收与结果：
+  - 运行时/客户端测试与全量回归：`665 passed in 4.07s`，Ruff `All checks passed!`，退出码 0。
+  - 取消推理的网关探针：`reasoning_effort="none"` 返回即时答案、0 reasoning tokens；`"minimal"` 在 64-token 探针中耗尽预算并截断。
+  - v1（1024 max）3 决策出现 2 次非法回复、1 次 fallback，淘汰；v2（low/4096）3 决策 38.42 秒、6,557 tokens、0 非法；v3（COMBAT medium/2048）30 决策 129.35 秒、34,296 tokens、4 次非法（均修复）、floor 5；v4（COMBAT medium/4096）30 决策 206.36 秒、43,252 tokens、3 次非法、floor 5；v5（COMBAT low/2048）30 决策 76.96 秒、24,503 tokens、0 非法、0 fallback、floor 4。
+  - 这些是同一 seed 的短烟测，楼层差异不能归因于策略质量；相对 v4，v5 明显更快且无非法；相对 v3，v5 更快且无非法但短局 floor 更低，需完整配对门控裁决。
+- 决定：保留 ADAPT-007 实现。v1–v4 保留为失败/探索记录，不用于后续基线；v5 只作为待完整 30 种子配对的候选，不宣称已晋级或已超过任何 incumbent。下一步另立 ADAPT 候选，把规则树/选择器做成 artifact 可编辑的确定性工具与可学习控制流，并纳入同一门控与谱系流程；本轮不把它假称为已实现。
+- 关联：M2-05、`configs/harness/e-reflex-v5.json`、`src/spire_rsi/harness/runtime.py`、`src/spire_rsi/llm/spire_episode.py`；Codex/MiniMax CLI 安装配置见 PROGRESS。
 
 ## 模板
 

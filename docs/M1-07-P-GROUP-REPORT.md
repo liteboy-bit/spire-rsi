@@ -4,10 +4,10 @@
 
 ## 结论
 
-- **P-DSH 是唯一可运行臂**：DSH `0.2.2-alpha.2`、固定模型 `deepseek-v4.1-flash`（观测模型标识 `deepseek-v4-1-flash-261214`）、`reasoningEffort=medium`，在 `meta-val` 30 个种子上完成 30/30 局。
+- **P-DSH 是本次唯一完成 30 种子批次的臂**：DSH `0.2.2-alpha.2`、固定模型 `deepseek-v4.1-flash`（观测模型标识 `deepseek-v4-1-flash-261214`）、`reasoningEffort=medium`，在 `meta-val` 30 个种子上完成 30/30 局。
 - DSH 30 局全部 `LOSS`，胜率 0.0（Wilson 95% CI [0.0, 0.1135]）；最高楼层均值 **18.70**，最高 40（seed 2005、2021），最低 6（seed 2018）。
 - 这是 **P 组外部效度支线**：高于 B/C 的楼层均值只作探索性产品对照，不并入 A–G 主表，不作为 RSI 训练、验证或晋级依据；P-DSH 不是确定性策略，单种子配对差值不是确定性因果估计。
-- Codex、MiniMax 因本机未安装 `codex`、`minimax`、`codex-cli` 继续单列为阻塞产品，没有伪造结果。
+- 本批开始时 Codex、MiniMax 本机未安装，二者未进入本批结果；2026-12-27 11:00 已补装同模型版本。Codex 非交互 exec 烟测通过；MiniMax 的 custom provider 测试通过，但 `mcode exec`/Agent 模式要求 MiniMax 账号登录，且二者都尚无 Spire MCP 适配器与对局结果。
 
 ## 配置与口径
 
@@ -62,7 +62,7 @@
 
 1. **seed 2000 的运行期重连**：该局 DSH 的 MCP 连接在战斗中断开，事件流出现 3 个 `tool_result` 错误（`Connection closed`、`Not connected`、`unknown tool "mcp__spire__observe"`）；DSH 重建连接并从头重开该种子，最终以 125 decisions、floor 11、`LOSS` 正常终局。首个连接在 host 日志中记有 22 decisions。最终逐局摘要只计最终尝试；DSH 事件工具数与 token 计入重连前的调用和消耗。因此 seed 2000 不是无异常的干净 rollout，MCP 与 DSH 事件工具数也有 3 条 observe/21 条 step 的差异；无未授权调用，且不影响最终终局的合法性。
 2. DSH 的 `totalTokens` 包含缓存读取，和 B/C 的 `total_tokens` 记账口径不同；报告中保留分开计数，不作直接成本比率的因果推断，也不提供金额估算。
-3. 只有 DSH 一个可用产品；Codex/MiniMax 未安装而阻塞，产品多样性与跨产品外部效度有限。
+3. 本批只有 DSH 一个产品完成对局；Codex/MiniMax 后续已安装并做连通性检查，但尚未接入 P 组受限接口与跑 30 种子，跨产品外部效度结论仍有限。
 4. DSH 轨迹非确定性：同一 seed 2000、角色、难度、模型与 effort 的两次 rollout 楼层不同（烟测 43 / 批次终局 11），不得把单个种子的同一输入当作固定轨迹或确定性配对。
 
 ## 产物

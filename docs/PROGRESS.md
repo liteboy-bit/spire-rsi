@@ -619,3 +619,16 @@
 - Issue：`scripts\sync_github_issues.ps1 -UpdateIssues` 退出码 0；Open 3、Closed 2；#3 仍为 `进行中 4/6`（M2-05 尚未完成，不改变计数/关闭状态），#1/#2 已关闭，#4/#5 待办。
 - 未完成/阻塞：真实 RSI 外环生成 D/E 候选、完整 30 个 `meta-val` 种子配对、门控选择与持久性复测记录仍待完成；M2-00 仍待真实 `AdaptationJournal.record_round()` 调用；Codex/MiniMax P 组臂因本机缺少 provider 单列阻塞；M3/M4 待做。
 - 下一步：补真实外环候选生成入口，并把 `record_round()` 接到每个候选 round；先以 D/E 种子及公开运行时跑完整配对或登记首轮无进展，再按 ADAPT-004 门控和 ADAPT-005 账本处理。
+
+### 2026-12-27 11:10 +08:00 | ADAPT-007 逐决策延迟优化与 Codex/MiniMax CLI 配置
+
+- 触发：ADAPT-006 的 E 臂 3 决策短烟测为 4 请求、17,950 tokens、124.892 秒 LLM / 126.601 秒墙钟，首答在 7,103 completion tokens 截断后重试；用户明确要求把每决策开销降下来，并把自优化从 prompt 扩到工具/控制流（规则树式选择器）。
+- 适配登记：新增 ADAPT-007（影响层：推理预算与控制流）；记录 `inference` 默认/按 kind 预算、`bypass_forced_actions` 语义、控制变量与候选 v1–v5。未改模型、temperature、动作 schema、观测、种子或门限。
+- 实施：`HarnessRuntime` 支持 `inference` 区段（effort none/low/medium/high/xhigh，max_tokens 64–8192，timeout 5–180）和仅当合法动作标签唯一/全相同时的零 LLM 旁路；`run_llm_episode` 按 kind 传参、记录逐决策请求预算与 `decision_source`，摘要累计 `deterministic_decisions`；不启用 artifact 时 B/C 行为不变。新增 `e-reflex-v1.json`–`e-reflex-v5.json`。
+- 验证：`tests/test_harness_runtime.py` 11 项、客户端新增 none 推理测试；全量 `665 passed in 4.07s`，Ruff `All checks passed!`，退出码 0。网关探针确认 `reasoning_effort=none` 立即返回且 0 reasoning tokens；`minimal` 在 64-token 探针中截断。
+- 烟测：v3（COMBAT medium/2048）30 决策 34,296 tokens / 129.35 秒 / 4 次非法已修复；v4（COMBAT medium/4096）30 决策 43,252 tokens / 206.36 秒 / 3 次非法；v5（COMBAT low/2048）30 决策 24,503 tokens / 76.96 秒 / 0 非法 / 0 fallback / floor 4。均为单 seed 短路径，不能据此宣称策略优于 incumbent。
+- CLI：已安装 `@openai/codex@0.180.0` 与 `@minimax-ai/code@0.9.2`。Codex 通过 `CODEX_HOME=configs/p-group/codex-home`、直接 exe 顶层 `--no-daemon`、`wire_api="responses"` 连接同一 `deepseek-v4.1-flash`，非交互 exec 烟测退出码 0，输出 usage input 8,646 / cached 6,144 / output 45 / reasoning 33；尚无 Spire MCP 适配器。MiniMax custom provider `volcano-gateway` 的 `provider test` 返回 `available`，但 `mcode exec`/Agent 模式要求 MiniMax 账号登录，未完成 gameplay；不把 provider 连通测试当作 Agent 成功。
+- 仓库卫生：Codex 运行态（SQLite、daemon、内置 skills 等）已移到 `artifacts/p-group/codex-home-runtime`，`configs/p-group/codex-home` 只保留 `config.toml`，避免把本机态提交进仓库。
+- 文档与 Issue：更新 `docs/ADAPTATION-LOG.md`、`docs/TASKS.md`、`docs/M2-05-HARNESS-RUNTIME.md`；`scripts/sync_github_issues.ps1 -UpdateIssues` 退出码 0，Open 3 / Closed 2，#3 仍为进行中 4/6。
+- 未完成/阻塞：v5 仍需完整 30 个 `meta-val` 种子配对、M2-03 门控与 M2-04 谱系记录；真实 RSI 外环生成仍未接入；M2-00 仍待真实 `record_round()`；Codex/MiniMax 的 P 组对局适配器与 runner 未做；MiniMax Agent 登录未完成；M3/M4 待做。
+- 下一步：为 v5 与下一版规则树/工具选择器候选准备同一门控协议，并先补 M2-00 的真实调用点；不把短烟测直接晋级。

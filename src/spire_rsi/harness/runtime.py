@@ -27,9 +27,31 @@ from .schema import validate_artifact
 
 HARNESS_ARMS = frozenset({"D", "E"})
 LANGUAGE_SECTIONS = frozenset({"prompt", "skills", "memory", "retrieval"})
-FULL_SECTIONS = LANGUAGE_SECTIONS | {"tool_policy", "control_flow", "serializer"}
+FULL_SECTIONS = LANGUAGE_SECTIONS | {
+    "tool_policy",
+    "control_flow",
+    "serializer",
+    "inference",
+}
 OBSERVATION_MODES = frozenset({"default", "full_public_cards"})
 KNOWN_TOOLS = frozenset({"combat_budget", "action_inventory"})
+KNOWN_INFERENCE_KINDS = frozenset(
+    {
+        "MAP",
+        "COMBAT",
+        "CARD_SELECT",
+        "REWARD",
+        "CARD_REWARD",
+        "EVENT",
+        "SHOP",
+        "REST",
+        "TREASURE",
+        "CONFIRM",
+        "BUNDLE",
+        "CRYSTAL",
+    }
+)
+REASONING_EFFORTS = frozenset({"none", "low", "medium", "high", "xhigh"})
 MAX_PROMPT_CHARS = 4000
 MAX_GUIDANCE_CHARS = 4000
 MAX_TOOL_CHARS = 2000
@@ -50,6 +72,30 @@ class _Skill:
 
 
 @dataclass(frozen=True)
+class InferenceBudget:
+    """Per-decision inference overrides consumed by the LLM episode runner.
+
+    ``None`` means "keep the model/default config value".  The harness only
+    lowers or redistributes inference work; it never supplies hidden state to
+    the model.
+    """
+
+    reasoning_effort: str | None = None
+    max_tokens: int | None = None
+    timeout_seconds: float | None = None
+
+    def as_dict(self) -> dict[str, Any]:
+        return {
+            "reasoning_effort": self.reasoning_effort,
+            "max_tokens": self.max_tokens,
+            "timeout_seconds": self.timeout_seconds,
+        }
+
+
+_EMPTY_INFERENCE = InferenceBudget()
+
+
+@dataclass(frozen=True)
 class HarnessRuntime:
     """Public, inspectable runtime additions compiled from one artifact."""
 
@@ -64,6 +110,9 @@ class HarnessRuntime:
     retrieval_mode: str
     tools: tuple[str, ...]
     tool_max_chars: int
+    bypass_forced_actions: bool
+    inference_default: InferenceBudget
+    inference_by_kind: dict[str, InferenceBudget]
 
     def metadata(self) -> dict[str, Any]:
         """Small metadata block safe to place in episode summaries/aggregates."""
@@ -81,7 +130,35 @@ class HarnessRuntime:
             "retrieval_mode": self.retrieval_mode,
             "tools": list(self.tools),
             "tool_max_chars": self.tool_max_chars,
+            "bypass_forced_actions": self.bypass_forced_actions,
+            "inference_default": self.inference_default.as_dict(),
+            "inference_by_kind": {
+                kind: budget.as_dict()
+                for kind, budget in sorted(self.inference_by_kind.items())
+            },
         }
+
+    def inference_budget(self, kind_name: str) -> InferenceBudget:
+        """Return the registered budget for one public decision kind."""
+
+        return self.inference_by_kind.get(str(kind_name).upper(), self.inference_default)
+
+    def select_forced_action(self, legal_actions: Iterable[str]) -> int | None:
+        """Select only a semantically forced action, or defer to the model.
+
+        A single legal label, or several indices carrying the same label, makes
+        the decision independent of strategy.  No semantic heuristic is hidden
+        here: all other states remain model decisions.
+        """
+
+        if not self.bypass_forced_actions:
+            return None
+        labels = list(legal_actions)
+        if not labels:
+            raise HarnessRuntimeError("control flow received no legal actions")
+        if len(labels) == 1 or all(label == labels[0] for label in labels):
+            return 0
+        return None
 
     def guidance(self, kind_name: str) -> str:
         """Return the filtered language guidance for the current public kind."""
@@ -207,10 +284,11 @@ def compile_harness(
     mode = _retrieval_mode(content.get("retrieval"))
     tools, max_tool_chars = _tool_policy(content.get("tool_policy"))
     control_flow = content.get("control_flow")
+    bypass_forced_actions = False
     if control_flow is not None:
         if not isinstance(control_flow, dict):
             raise HarnessRuntimeError("control_flow must be an object")
-        unknown = sorted(set(control_flow) - {"mode"})
+        unknown = sorted(set(control_flow) - {"mode", "bypass_forced_actions"})
         if unknown:
             raise HarnessRuntimeError(f"unsupported control_flow keys: {unknown}")
         value = control_flow.get("mode", "single_decision")
@@ -218,6 +296,11 @@ def compile_harness(
             raise HarnessRuntimeError(
                 "only control_flow.mode='single_decision' is implemented"
             )
+        raw_bypass = control_flow.get("bypass_forced_actions", False)
+        if not isinstance(raw_bypass, bool):
+            raise HarnessRuntimeError("control_flow.bypass_forced_actions must be boolean")
+        bypass_forced_actions = raw_bypass
+    inference_default, inference_by_kind = _inference_policy(content.get("inference"))
 
     effective_mode = resolve_observation_mode(artifact, observation_mode)
     if len(prompt_text) > MAX_PROMPT_CHARS:
@@ -254,6 +337,9 @@ def compile_harness(
         retrieval_mode=mode,
         tools=tools,
         tool_max_chars=max_tool_chars,
+        bypass_forced_actions=bypass_forced_actions,
+        inference_default=inference_default,
+        inference_by_kind=inference_by_kind,
     )
 
 
@@ -397,6 +483,65 @@ def _retrieval_mode(raw: Any) -> str:
     if mode not in {"all", "kind"}:
         raise HarnessRuntimeError("retrieval.mode must be 'all' or 'kind'")
     return str(mode)
+
+
+def _inference_policy(
+    raw: Any,
+) -> tuple[InferenceBudget, dict[str, InferenceBudget]]:
+    """Validate optional per-kind reasoning and output budgets."""
+
+    if raw is None:
+        return _EMPTY_INFERENCE, {}
+    if not isinstance(raw, dict):
+        raise HarnessRuntimeError("inference must be an object")
+    unknown = sorted(set(raw) - {"default", "by_kind"})
+    if unknown:
+        raise HarnessRuntimeError(f"unsupported inference keys: {unknown}")
+    default = _inference_budget(raw.get("default", {}), "inference.default")
+    by_raw = raw.get("by_kind", {})
+    if not isinstance(by_raw, dict):
+        raise HarnessRuntimeError("inference.by_kind must be an object")
+    by_kind: dict[str, InferenceBudget] = {}
+    for raw_kind, value in by_raw.items():
+        kind = str(raw_kind).upper()
+        if kind not in KNOWN_INFERENCE_KINDS:
+            raise HarnessRuntimeError(f"unknown inference decision kind: {raw_kind!r}")
+        if kind in by_kind:
+            raise HarnessRuntimeError(f"duplicate inference decision kind: {kind}")
+        by_kind[kind] = _inference_budget(value, f"inference.by_kind.{kind}")
+    return default, by_kind
+
+
+def _inference_budget(raw: Any, path: str) -> InferenceBudget:
+    if not isinstance(raw, dict):
+        raise HarnessRuntimeError(f"{path} must be an object")
+    unknown = sorted(set(raw) - {"reasoning_effort", "max_tokens", "timeout_seconds"})
+    if unknown:
+        raise HarnessRuntimeError(f"unsupported {path} keys: {unknown}")
+    effort = raw.get("reasoning_effort")
+    if effort is not None:
+        if not isinstance(effort, str) or effort not in REASONING_EFFORTS:
+            raise HarnessRuntimeError(
+                f"{path}.reasoning_effort must be one of {sorted(REASONING_EFFORTS)}"
+            )
+    max_tokens = raw.get("max_tokens")
+    if max_tokens is not None:
+        if isinstance(max_tokens, bool) or not isinstance(max_tokens, int):
+            raise HarnessRuntimeError(f"{path}.max_tokens must be an integer")
+        if not 64 <= max_tokens <= 8192:
+            raise HarnessRuntimeError(f"{path}.max_tokens must be in 64..8192")
+    timeout = raw.get("timeout_seconds")
+    if timeout is not None:
+        if isinstance(timeout, bool) or not isinstance(timeout, (int, float)):
+            raise HarnessRuntimeError(f"{path}.timeout_seconds must be a number")
+        if not 5 <= float(timeout) <= 180:
+            raise HarnessRuntimeError(f"{path}.timeout_seconds must be in 5..180")
+        timeout = float(timeout)
+    return InferenceBudget(
+        reasoning_effort=effort,
+        max_tokens=max_tokens,
+        timeout_seconds=timeout,
+    )
 
 
 def _tool_policy(raw: Any) -> tuple[tuple[str, ...], int]:

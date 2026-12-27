@@ -89,11 +89,11 @@
   - 验证：`python -m pytest --disable-warnings` → `511 passed`，退出码 0；目标 Ruff 通过；`scripts/estimate_rsi_cost.py --help` 正常。
   - 证据：`src/spire_rsi/cost_estimate.py`、`scripts/estimate_rsi_cost.py`、`tests/test_cost_estimate.py`、`docs/COST-ESTIMATION.md`。
 - [x] **M1-06 P 组现成 Agent harness 适配器与可行性**：为 DSH、Codex、MiniMax 提供只暴露 SpireHost 公开观测、合法动作和 `step` 的受限适配器；固定产品版本、模型和工具集，先做单局烟测与泄漏检查。
-  - 状态：已完成（2026-12-27 06:56 +08:00，后台 job `pwsh-82adec6912514c90` 退出码 0）；DSH 单局烟测通过，Codex/MiniMax 本机未安装，作为阻塞产品单列。
+  - 状态：已完成（2026-12-27 06:56 +08:00，后台 job `pwsh-82adec6912514c90` 退出码 0）；DSH 单局烟测通过。Codex/MiniMax 当时未安装；2026-12-27 11:00 已补装并配置同模型，见下。
   - 实施：新增 `src/spire_rsi/p_group/mcp_server.py`（无第三方依赖的 stdio JSON-RPC MCP 服务，只暴露 `observe`/`step`，资源与提示为空）、`src/spire_rsi/p_group/spire_session.py`（SpireHost 公共帧会话、逐步落盘、楼层/工具错误统计、延迟启动避免 DSH probe 重复开局）和 `scripts/p_group_mcp_server.py`；`configs/dsh-spire-p.patch.yml` 关闭 shell/文件/网络/子代理等工具并接入 `mcp-spire`；`scripts/run_p_group_dsh.ps1` 提供可复现启动入口。
   - 验证：`python -m ruff check src\spire_rsi\p_group scripts\p_group_mcp_server.py scripts\summarize_p_group.py scripts\run_p_group_batch.py tests\test_p_group_mcp.py tests\test_p_group_aggregate.py tests\test_dsh_events.py` 通过；`python -m pytest --disable-warnings` → 521 passed，退出码 0；`dsh --profile headless --patch configs/dsh-spire-p.patch.yml --dump-config` 退出码 0；`with_dsh_gateway.ps1` 已补充导出 `VOLC_GATEWAY_API_KEY`。
   - 汇总链路：新增 `src/spire_rsi/p_group/dsh_events.py`（解析 DSH `--json` 事件并累计 usage、工具调用/错误、非法 JSON 行和终态）、`src/spire_rsi/p_group/aggregate.py` + `scripts/summarize_p_group.py`（胜率/Wilson CI、楼层、非法动作、工具调用、token、版本、可选基线配对比较），以及 `scripts/run_p_group_batch.py`（可恢复批量与失败归档）。
-  - 可用性：本机仅 DSH CLI 可用；`codex`、`minimax`、`codex-cli` 未安装，P-CODEX/P-MINIMAX 单列为阻塞产品，不把二者计入可用产品比较。
+  - 可用性（2026-12-27 11:00 更新）：DSH 可用；Codex `@openai/codex@0.180.0` 与 MiniMax Code `@minimax-ai/code@0.9.2` 已安装。Codex 通过直接 exe、`--no-daemon` 和 `CODEX_HOME=configs/p-group/codex-home` 连接同一 `deepseek-v4.1-flash`，非交互 `exec` 烟测退出码 0；MiniMax custom provider `volcano-gateway` 的 `provider test` 返回 `available`，但 `mcode exec`/Agent 模式仍要求 MiniMax 账号登录，尚未完成 P 组对局。P-CODEX/P-MINIMAX 的 Spire MCP 适配器与批量 runner 仍待做。
   - 单局烟测验收（逐项通过）：seed 2000 / IRONCLAD / A10，DSH `0.2.2-alpha.2`；`summary.json` 为 `LOSS`、`completed=true`、`terminal=true`、`error=null`；470 decisions、471 tool calls、0 tool errors、0 invalid actions；`furthest_floor=43`、`final_floor=43`，与 `decisions.jsonl` 的 `after_total_floor` 最大值和末条 `total_floor`=43 一致；MCP 工具日志只出现 `observe`（1）与 `step`（470），DSH 事件流只出现 `mcp__spire__observe`（1）与 `mcp__spire__step`（470），参数仅 `action_index`；`unauthorized_tool_calls` 为空；`process.json` 的 `dsh_exit=0`，DSH 事件终态 `final.reason.kind=completed`，无 error 事件。
   - DSH 用量与墙钟：DSH 事件 472 个 usage step，input 664,661 / output 149,298 / reported total 17,532,039（`totalTokens` 含缓存读取口径）；MCP 会话墙钟 1,525.129 秒、DSH 进程墙钟 1,528.527 秒。汇总产物 `artifacts/p-group/m1-06-summary.json`，退出码 0。
   - 证据：`artifacts/p-group/m1-06/seed-2000/`（`summary.json`、`process.json`、`decisions.jsonl`、`tool_calls.jsonl`、`dsh-events.jsonl`、`dsh-stderr.log`）；`src/spire_rsi/p_group/`、`scripts/p_group_mcp_server.py`、`scripts/run_p_group_dsh.ps1`、`configs/dsh-spire-p.patch.yml`、`tests/test_p_group_mcp.py`、`docs/P-GROUP-COMPARISON.md`。
@@ -102,7 +102,7 @@
   - 结果：唯一可用产品 DSH `0.2.2-alpha.2`（`deepseek-v4.1-flash`、`reasoningEffort=medium`）30/30 终局、0 run error、30 `LOSS`；win rate 0.0（Wilson 95% CI [0.0, 0.1135]）；最高楼层均值 18.70、最大 40（seed 2005/2021）、最小 6；6,063 decisions；MCP 非法动作 0、未授权工具调用 0；MCP 工具错误 0。
   - 用量与延迟：DSH 报告 input 8,483,996 / output 2,223,589 / total 208,068,737（`totalTokens` 含缓存读取，与 B/C 记账口径不同）；平均进程墙钟 632.99 秒、MCP 墙钟 628.92 秒。
   - 对照（探索性，非确定性配对）：楼层均值 B 12.67 → P-DSH 18.70（配对均值差 +6.03，bootstrap 95% CI [+2.40, +9.77]，18 升/5 降/7 平，精确符号检验 p=0.0106）；C 12.40 → 18.70（+6.30，CI [+2.43, +10.43]，18/6/6，p=0.0227）。胜率均为 0，P-DSH 不并入 A–G 主表、不作为 RSI 训练/验证/晋级依据。
-  - 异常与限制：seed 2000 发生 MCP 连接关闭后 DSH 重连并从头发起最终局（3 个 DSH `tool_result` 错误；首个连接 22 decisions，最终局 125 decisions、floor 11）；最终摘要只计最终局，DSH 工具/ token 计入重连前消耗，故 MCP 与 DSH 事件工具数有 3 observe/21 step 差异；无未授权调用。DSH 同种子非确定性（seed 2000 烟测 43 层 vs 批次 11 层）。Codex、MiniMax 因本机未安装 `codex`/`minimax`/`codex-cli` 阻塞并单列，未伪造结果。
+  - 异常与限制：seed 2000 发生 MCP 连接关闭后 DSH 重连并从头发起最终局（3 个 DSH `tool_result` 错误；首个连接 22 decisions，最终局 125 decisions、floor 11）；最终摘要只计最终局，DSH 工具/ token 计入重连前消耗，故 MCP 与 DSH 事件工具数有 3 observe/21 step 差异；无未授权调用。DSH 同种子非确定性（seed 2000 烟测 43 层 vs 批次 11 层）。本批开始时 Codex/MiniMax 本机未安装，二者未进入本批结果；后续已补装并完成同模型连通性检查（Codex 非交互烟测通过；MiniMax provider test 通过但 agent 登录未完成），P 组对局仍未跑，未伪造结果。
   - 验收：30 份逐局摘要的终局、楼层、决策数、工具白名单/参数、DSH 终态均通过检查（`PER_SEED_BAD_CHECKS []`）；汇总为 `artifacts/p-group/m1-07-summary.json`，30 个 `dsh_exit=0`、`missing_seeds=[]`。
   - 报告与证据：`docs/M1-07-P-GROUP-REPORT.md`；`artifacts/p-group/m1-07/`（30 个种子目录）、`artifacts/p-group/m1-07-summary.json`、`artifacts/p-group/m1-07-batch.log`。
 - [x] **M1-08 B2 完整公开观测诊断臂**：在不加 notes、技能或派生摘要的前提下，补全模型可见的牌组与牌堆内容，隔离测量观测完整性。
@@ -155,11 +155,12 @@
   - 限制：单写者台账，无文件锁、外部签名或哈希链；结构与引用一致不等于报告防伪。实际候选生成、runner 消费、真实晋级和持久性复测仍待 M2-05/外环，不能用测试夹具代替。
   - 后续：进入 M2-05，把候选 artifact 接入实际 runner，运行 D/E 主实验臂并产出真实门控/复测记录。
 - [ ] **M2-05 主实验臂 D/E**：纯 harness RSI 与完整 harness RSI 对照。
-  - 状态：进行中（2026-12-27 10:33 +08:00）
+  - 状态：进行中（2026-12-27 11:10 +08:00）
   - 已完成：新增公开运行时编译与 D/E artifact 消费者；`run_llm_episode` 可加载 artifact 并记录版本、元数据与每步确定性工具输出；`eval_llm_val.py` 支持 `--harness-artifact/--harness-arm`、独立输出目录与恢复守卫；新增 D/E 种子 artifact（`configs/harness/`）。
-  - 验证：`tests/test_harness_runtime.py` 8 项通过，全量 `661 passed in 4.70s`，Ruff 通过；E 臂 seed 2000 / 3 决策短烟测 4 次请求、0 error、1 次非法回复修复，决策行记录公开工具块，结果 `INCOMPLETE`（不作为性能样本）。
-  - 待完成：真实 RSI 外环生成 D/E 候选、完整 30 个 `meta-val` 种子配对评测、门控选择与持久性复测记录；M2-00 仍需真实 `record_round()` 调用。
-  - 报告：[M2-05 运行时报告](M2-05-HARNESS-RUNTIME.md)；适配记录 ADAPT-006。
+  - 延迟优化（ADAPT-007）：新增 `inference` 预算区段与 `control_flow.bypass_forced_actions`；逐决策记录请求的 reasoning effort、max_tokens、timeout 与来源；语义强制动作可零 LLM 调用旁路。候选 `e-reflex-v5`（`h-5d08fb2d4be173f8`）30 决策烟测 76.96 秒、24,503 tokens、0 非法、floor 4；v3 30 决策 129.35 秒、4 次非法（已修复），v4 206.36 秒、3 次非法。短烟测不作为胜负或晋级证据。
+  - 验证：`tests/test_harness_runtime.py` 11 项通过，客户端新增 none 推理测试；全量 `665 passed in 4.07s`，Ruff 通过；E 种子 seed 2000 / 3 决策短烟测 4 次请求、0 error、1 次非法回复修复。
+  - 待完成：真实 RSI 外环生成 D/E 候选、完整 30 个 `meta-val` 种子配对评测、门控选择与持久性复测记录；决定是否采用 v5 及是否把规则树/选择器纳入下一候选；M2-00 仍需真实 `record_round()` 调用。
+  - 报告：[M2-05 运行时报告](M2-05-HARNESS-RUNTIME.md)；适配记录 ADAPT-006、ADAPT-007。
 
 ## M3：PPO 辅助与严格对照
 

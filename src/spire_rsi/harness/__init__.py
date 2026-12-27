@@ -11,6 +11,7 @@ from .edits import (
 from .runtime import (
     HarnessRuntime,
     HarnessRuntimeError,
+    InferenceBudget,
     compile_harness,
     load_harness_artifact,
     resolve_observation_mode,
@@ -24,6 +25,7 @@ __all__ = [
     "HarnessEditError",
     "HarnessRuntime",
     "HarnessRuntimeError",
+    "InferenceBudget",
     "apply_edit",
     "compile_harness",
     "harness_version",

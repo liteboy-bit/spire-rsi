@@ -1,8 +1,8 @@
 # M2-05 公开 Harness 运行时
 
 日期：2026-12-27（Asia/Shanghai）  
-适配记录：ADAPT-006  
-状态：runner 接入完成；真实 D/E RSI 候选与完整门控/复测待完成。
+适配记录：ADAPT-006、ADAPT-007  
+状态：runner 接入与延迟候选烟测完成；真实 D/E RSI 候选与完整门控/复测待完成。
 
 ## 目标
 
@@ -11,7 +11,7 @@
 | 臂 | 允许的 artifact 区段 | 运行时作用 |
 | --- | --- | --- |
 | D | `prompt`、`skills`、`memory`、`retrieval` | 追加系统指令；按决策类型提供公开技能/记忆指引 |
-| E | D 全部区段，加 `tool_policy`、`control_flow`、`serializer` | 追加公开状态确定性工具；当前控制流为单步决策；观测模式可由序列化器声明 |
+| E | D 全部区段，加 `tool_policy`、`control_flow`、`serializer`、`inference` | 追加公开状态确定性工具；控制流当前为单步决策，可启用语义强制动作旁路；按决策类型分配推理预算 |
 
 D 中出现 E 专属区段会被拒绝；未知区段、未知键、禁用泄漏键、超过预算、版本不一致都会在编译或加载时失败，不静默截断。
 
@@ -21,6 +21,7 @@ D 中出现 E 专属区段会被拒绝；未知区段、未知键、禁用泄漏
 - `src/spire_rsi/llm/spire_episode.py`：`run_llm_episode` 接受 `harness_artifact`/`harness_arm`；artifact 与 bounded notes 互斥；策略摘要记录 `llm_harness_d` 或 `llm_harness_e`、观测模式、artifact 版本与元数据。
 - `scripts/eval_llm_val.py`：新增 `--harness-artifact` 与 `--harness-arm`；输出目录为 `artifacts/llm-eval/m2-05-{arm}-{version}-{split}`；恢复时校验观测模式与 artifact 版本。
 - `configs/harness/d-seed.json`（`h-7bb56b27490b7ffb`）与 `configs/harness/e-seed.json`（`h-65181666de6f282b`）：D 种子只有空的 prompt/skills/memory 和 `retrieval.mode=all`；E 种子另含两个工具、`single_decision` 和默认序列化器。
+- `configs/harness/e-reflex-v1.json` 至 `e-reflex-v5.json`（ADAPT-007）：延迟候选，v5（`h-5d08fb2d4be173f8`）使用 default none/512/45、COMBAT low/2048，并启用语义强制动作旁路。
 
 ## 公开输入与预算
 
@@ -30,6 +31,13 @@ D 中出现 E 专属区段会被拒绝；未知区段、未知键、禁用泄漏
 - `combat_budget` 只解析公开文本中的玩家 HP/护甲/能量、可出牌数量与敌人 `dmg N xH` 意图，输出来袭伤害/次数和未格挡估算；非战斗时返回 `unavailable (not a COMBAT decision)`。
 - `action_inventory` 只统计已渲染合法动作的动词、数量和最大/结束回合索引。
 - 工具不读取种子、split、RNG、隐藏抽牌或 SpireNet 输出；没有任何网络或外部工具调用。
+
+## 推理预算与强制动作旁路（ADAPT-007）
+
+- `inference.default` 与 `inference.by_kind` 可覆盖 `reasoning_effort`、`max_tokens`、`timeout_seconds`；支持的 effort 为 `none/low/medium/high/xhigh`，`max_tokens` 64–8192，`timeout_seconds` 5–180。
+- `control_flow.bypass_forced_actions=true` 仅在合法动作标签只有一个，或所有标签完全相同时选择索引 0；记录为 `decision_source=harness_forced`、`finish_reason=harness_forced`、零 usage，不调用 LLM。其他状态必须交给模型。
+- 每步决策日志记录 `reasoning_effort_requested`、`max_tokens_requested`、`timeout_seconds_requested` 和 `decision_source`；摘要记录 `deterministic_decisions`。
+- 该设计只减少无信息量的决策开销，不声称产生了新的策略启发式。下一候选计划把规则树/选择器做成 artifact 可编辑、可回滚的确定性工具，再走同一门控与谱系流程。
 
 ## 使用
 
@@ -44,14 +52,15 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\with_dsh_gateway.p
 
 ## 验证证据
 
-- `python -m pytest --disable-warnings tests\test_harness_runtime.py`：`8 passed`，退出码 0。
-- 全量 `$env:PYTHONPATH='src'; python -m pytest --disable-warnings`：`661 passed in 4.70s`，退出码 0。
+- `python -m pytest --disable-warnings tests\test_harness_runtime.py`：`11 passed`，退出码 0。
+- 全量 `$env:PYTHONPATH='src'; python -m pytest --disable-warnings`：`665 passed in 4.07s`，退出码 0。
 - `python -m ruff check src tests scripts\evaluate_gate.py scripts\eval_llm_val.py`：`All checks passed!`，退出码 0。
 - E 种子短烟测（seed 2000，3 决策）：4 次请求、0 error、1 次回复长度截断后修复、结果 `INCOMPLETE`；3 条决策记录均含 artifact 版本与公开工具块。该运行不用于胜负、晋级或性能结论。
+- ADAPT-007 延迟候选（seed 2000，30 决策，全部为短烟测）：v3 `COMBAT medium/2048` 为 34,296 tokens / 129.35 秒 / 4 次非法（修复）；v4 `COMBAT medium/4096` 为 43,252 tokens / 206.36 秒 / 3 次非法；v5 `COMBAT low/2048` 为 24,503 tokens / 76.96 秒 / 0 非法 / 0 fallback / floor 4。它们是不同短路径，不能据此判定策略优劣。
 
 ## 限制与下一步
 
-- 当前只支持单步 `single_decision` 控制流；多步规划和工具动作控制留待后续候选。
-- 工具是对公开文本的确定性解析，格式变化时应先补测试，不能把解析失败当成策略信号。
+- 当前只支持单步 `single_decision` 控制流与语义强制动作旁路；多步规划、规则树和工具选择器的自演化留待下一候选。
+- 工具是对公开文本的确定性解析，格式变化时应先补测试，不能把解析失败当成策略信号。ADAPT-007 的预算候选必须经完整 30 种子配对门控后才能称为晋级；短烟测的楼层差异不作为质量证据。
 - 尚无真实 D/E RSI 候选的完整 30 个 `meta-val` 种子结果、门控选择与持久性复测；M2-05 仍为进行中。
 - M2-00 仍需真实外环在每个 round 调用 `AdaptationJournal.record_round()`，评审调用 `record_review()`。

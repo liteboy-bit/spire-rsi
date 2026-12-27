@@ -171,6 +171,72 @@ def test_serializer_mode_resolution_and_conflict() -> None:
         resolve_observation_mode(artifact, "default")
 
 
+def test_e_inference_budget_and_forced_action_are_public_controls() -> None:
+    artifact = _artifact(
+        {
+            "control_flow": {
+                "mode": "single_decision",
+                "bypass_forced_actions": True,
+            },
+            "inference": {
+                "default": {
+                    "reasoning_effort": "low",
+                    "max_tokens": 1024,
+                    "timeout_seconds": 60,
+                },
+                "by_kind": {
+                    "COMBAT": {"reasoning_effort": "medium", "max_tokens": 2048},
+                },
+            },
+        }
+    )
+    runtime = compile_harness(artifact, arm="E", base_system_prompt="BASE")
+    assert runtime.inference_budget("COMBAT").reasoning_effort == "medium"
+    assert runtime.inference_budget("COMBAT").max_tokens == 2048
+    fallback = runtime.inference_budget("EVENT")
+    assert fallback.reasoning_effort == "low"
+    assert fallback.max_tokens == 1024
+    assert fallback.timeout_seconds == 60.0
+    assert runtime.select_forced_action(["TRAVEL"]) == 0
+    assert runtime.select_forced_action(["TAKE", "TAKE"]) == 0
+    assert runtime.select_forced_action(["TAKE", "SKIP"]) is None
+    meta = runtime.metadata()
+    assert meta["bypass_forced_actions"] is True
+    assert meta["inference_by_kind"]["COMBAT"]["max_tokens"] == 2048
+
+
+def test_forced_action_control_is_off_by_default() -> None:
+    artifact = _artifact({"control_flow": {"mode": "single_decision"}})
+    runtime = compile_harness(artifact, arm="E", base_system_prompt="BASE")
+    assert runtime.select_forced_action(["TRAVEL"]) is None
+
+
+def test_inference_policy_is_e_only_and_bounded() -> None:
+    with pytest.raises(HarnessRuntimeError, match="does not allow"):
+        compile_harness(
+            _artifact({"inference": {"default": {"reasoning_effort": "low"}}}),
+            arm="D",
+            base_system_prompt="BASE",
+        )
+    for bad_default, pattern in [
+        ({"reasoning_effort": "turbo"}, "reasoning_effort"),
+        ({"max_tokens": 16}, "max_tokens"),
+        ({"timeout_seconds": 1}, "timeout_seconds"),
+    ]:
+        with pytest.raises(HarnessRuntimeError, match=pattern):
+            compile_harness(
+                _artifact({"inference": {"default": bad_default}}),
+                arm="E",
+                base_system_prompt="BASE",
+            )
+    with pytest.raises(HarnessRuntimeError, match="unknown inference decision kind"):
+        compile_harness(
+            _artifact({"inference": {"by_kind": {"NOT_A_KIND": {}}}}),
+            arm="E",
+            base_system_prompt="BASE",
+        )
+
+
 def test_loader_enforces_content_addressed_identity(tmp_path: Path) -> None:
     content = {
         "prompt": {"system": "A public instruction."},

@@ -1,0 +1,45 @@
+{
+  "version": "h-1a8e0e142d757ba4",
+  "parent": "h-65181666de6f282b",
+  "kind": "candidate",
+  "content": {
+    "prompt": {
+      "system": ""
+    },
+    "skills": {},
+    "memory": {
+      "notes": []
+    },
+    "retrieval": {
+      "mode": "all"
+    },
+    "tool_policy": {
+      "tools": [
+        "combat_budget",
+        "action_inventory"
+      ],
+      "max_output_chars": 1200
+    },
+    "control_flow": {
+      "mode": "single_decision",
+      "bypass_forced_actions": true
+    },
+    "serializer": {
+      "observation_mode": "default"
+    },
+    "inference": {
+      "default": {
+        "reasoning_effort": "none",
+        "max_tokens": 512,
+        "timeout_seconds": 45
+      },
+      "by_kind": {
+        "COMBAT": {
+          "reasoning_effort": "medium",
+          "max_tokens": 2048
+        }
+      }
+    }
+  },
+  "note": "ADAPT-007 latency candidate v3: no reasoning for routine noncombat decisions, medium for COMBAT, forced-action bypass."
+}

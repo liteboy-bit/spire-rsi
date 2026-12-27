@@ -33,6 +33,7 @@ class EditKind(StrEnum):
     TOOL_POLICY = "tool_policy"
     CONTROL_FLOW = "control_flow"
     SERIALIZER = "serializer"
+    INFERENCE = "inference"
     RETRIEVAL = "retrieval"
 
 
@@ -48,6 +49,7 @@ _SECTION_BY_KIND = {
     EditKind.TOOL_POLICY: "tool_policy",
     EditKind.CONTROL_FLOW: "control_flow",
     EditKind.SERIALIZER: "serializer",
+    EditKind.INFERENCE: "inference",
     EditKind.RETRIEVAL: "retrieval",
 }
 

@@ -1,0 +1,16 @@
+model = "deepseek-v4.1-flash"
+model_provider = "volc-gateway"
+model_reasoning_effort = "medium"
+approval_policy = "never"
+sandbox_mode = "read-only"
+web_search = "disabled"
+
+[model_providers.volc-gateway]
+name = "Volcano Gateway"
+base_url = "https://st8tp3ajl0df3n8b8l8qu.apigateway-cn-beijing.volceapi.com/v1"
+env_key = "VOLC_GATEWAY_API_KEY"
+wire_api = "responses"
+
+[tui]
+animations = false
+screen_reader_detection_done = true
