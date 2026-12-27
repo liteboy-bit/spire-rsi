@@ -879,3 +879,11 @@
 - GitHub issue：`scripts/sync_github_issues.ps1 -UpdateIssues` 退出码 0；输出 `OPEN=3 CLOSED=2 ISSUES=5`，#1/#2 closed、#3/#4/#5 open；`docs/GITHUB-ISSUES.md` 已刷新至 02:36。
 - 提交与推送：本轮规则代码、测试、v10 配置与文档已提交；直连 push 退出码 128（连接 github.com:443 超时），经本地代理重试退出码 128（`SSL_ERROR_SYSCALL`）；当前本地领先 `origin/main` 1 个提交，工作区 clean，未强推或 rebase，留待下一轮重试。
 - 下一步：仅监控同一 v10 job，30/30 后生成详细配对门控，若被拒绝且 `rounds_without_progress=3` 则按规则进入停滞评审，不提前启动下一轮评测；GitHub 推送继续重试。
+
+### 2026-12-28 02:55 +08:00 | 定时检查：v10 完成 2/30，远端已推送同步
+
+- 同步：`sync_github.ps1 -Merge` 退出码 3；`FETCH=ok`、`incoming_commits=0`、`MERGE=blocked_diverged`；`HEAD...origin/main=1 0`，原因是 v10 提交 `ce9d160` 尚未推送，不是远端分叉；工作区 clean，未 rebase 或强推。随后直连 `git push origin main` 退出码 0，推送 `9d9b3e2..ce9d160`，当前 `HEAD...origin/main=0 0`。
+- 当前唯一长任务：job `pwsh-a75fcaff703447ae` 仍为 running。02:55 检查输出目录有 2 个终局摘要：seed 2000 `LOSS`、floor 7、72 decisions、14 rule decisions；seed 2002 `LOSS`、floor 17、117 decisions、13 rule decisions；累计 2/30、0 error、0 胜；seed 2001/2003/2004/2005 在跑；日志无 HTTP 403、`Consumer is forbidden`、Traceback 或 `LLMRequestError` 匹配。未启动其他长任务。
+- 结果边界：当前仍是中间快照，未生成完整 aggregate，未运行详细门控或 `record-gate`；不以 2 局结果判断 v10 质量或成本。
+- GitHub issue：`scripts/sync_github_issues.ps1 -UpdateIssues` 退出码 0；输出 `OPEN=3 CLOSED=2 ISSUES=5`，#1/#2 closed、#3/#4/#5 open；`docs/GITHUB-ISSUES.md` 已刷新至 02:55。
+- 下一步：继续只监控同一 v10 job；30/30 后生成详细配对门控；若被拒绝且 `rounds_without_progress=3`，按规则进入停滞评审；本轮检查记录随后提交并推送。
