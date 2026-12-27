@@ -728,3 +728,12 @@
 - v7 候选（ADAPT-011）：创建 `configs/harness/e-rule-v7.json`，版本 `h-d20eab620a0c92da`、parent 为当前 incumbent seed `h-65181666de6f282b`。保留 v6 规则树/工具/强制旁路，仅重排预算：COMBAT/CARD_SELECT/EVENT `medium/4096/120`，CARD_REWARD/SHOP `low/2048/60`，REST/TREASURE `low/1024/45`，默认 `none/768/45`。`load_harness_artifact` 与 `compile_harness` 成功；`tests/test_harness_runtime.py + tests/test_harness_rules.py` 通过；`register-candidate` 返回 `registered=h-d20eab620a0c92da`、`lineage_events=6`。
 - 启动：v7 作为当前唯一长任务，job `pwsh-2486aabf908f48d4`，8 workers、`meta-val` 30 种子；输出 `artifacts/llm-eval/m2-05-v7-h-d20eab620a0c92da-meta-val`，日志 `artifacts/llm-eval/m2-05-v7-full.log`。已确认 job 仍在运行、尚无新输出；下一轮只检查同一任务，不重复启动。
 - 下一步：待 v7 30 局及 aggregate 完成后运行真实配对门控；若仍不晋级，`rounds_without_progress` 将到 3 并触发 REVIEW，届时必须先完成适配评审再生成下一轮。D 臂 30 种子、持久性复测、GitHub issue 刷新状态见本轮提交。
+
+### 2026-12-27 14:55 +08:00 | v7 运行中：15/30，部分指标未改善
+
+- 同步：`scripts\sync_github.ps1 -Merge` 返回 `worktree_clean=True`、`FETCH=ok`、`incoming_commits=0`、`MERGE=already_up_to_date`、`head=7873c5c`，退出码 0。
+- 长任务进度：job `pwsh-2486aabf908f48d4` 仍在运行，当前唯一长任务。输出目录已有 15 个终局摘要（seed-2000 至 seed-2022 范围内的完成项），全部 `LOSS`，`furthest_floor` 范围 7–17、均值 `9.53`；已完成局共 1,181 个决策，其中确定性决策 210，`usage.requests=1,048`，invalid replies 94（按请求约 `8.97%`），tokens/game 约 `113,134`，平均 LLM 调用 `8.47` 秒。
+- 协议诊断：对已有 `seed-*.jsonl`（含在跑局）检查到 1,557 条决策记录，其中 116 条 `invalid_attempts>0`；`first_finish_reason` 全为 `length`，按决策类型为 COMBAT 66、EVENT 31、CARD_SELECT 18、SHOP 1，前三类请求预算均为 `medium/4096`，SHOP 为 `low/2048`。这说明从 `low/2048` 提到 `medium/4096` 仍未消除长度截断；该结论来自部分运行日志，不用于门控统计。
+- 核对：E-seed/v5/v6 的 30 局聚合与门控结果未变；外环状态仍为 `incumbent=h-65181666de6f282b`、`lineage_events=6`、`rounds_without_progress=2`、`pending_trigger=none`。v7 尚未生成完整 `aggregate.json`，未运行门控。
+- 下一步：只检查同一 job，等 30/30 与 aggregate 后再运行真实配对门控；若 v7 仍不晋级，第 3 轮无进展将触发 REVIEW。本轮不启动第二个长任务，不改正在运行的 v7 artifact。
+- 限制：15/30 的部分均值、token 和 invalid 指标不是最终门控数据；运行中种子可能继续写入日志，协议诊断计数是部分观测。
