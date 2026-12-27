@@ -1,6 +1,6 @@
 # Spire RSI 任务清单
 
-最后更新：2026-12-27 15:55 +08:00
+最后更新：2026-12-27 16:25 +08:00
 
 ## 维护规则
 
@@ -170,7 +170,7 @@
   - v7 完成与真实门控（2026-12-27 15:16）：v7 `h-d20eab620a0c92da` 30/30、0 胜、30 负，平均 `furthest_floor=10.3333`（E-seed `14.40`），invalid `9.9958%`、fallback `1.4762%`，每局 tokens `130,483`、每局墙钟 `693.9` 秒，batch `2,814.415` 秒。配对门控写入 `lineage:evt-000007`：均值差 `-4.0667`，95% CI `[-6.4333,-1.6333]`，Holm p `0.0031`，拒绝原因含主指标不为正、CI 下界不为正、invalid 与 fallback 护栏超限；`selected=None`、`promoted=false`、`rounds_without_progress=3`、`trigger=review`。
   - 停滞评审（2026-12-27 15:16）：按 ADAPT-012 选择 `revise_harness`，停止推理预算压缩主轴；评审后 `rounds_without_progress=0`、`pending_trigger=none`。原因：三轮失败都伴随压缩预算后的质量与协议回退，继续同向调整无证据；下一轮只隔离公开规则树。
   - 当前长任务（2026-12-27 15:16 启动）：按 ADAPT-012 注册 v8 `h-18dac7a7ec9d5e32`（parent 为 incumbent E-seed `h-65181666de6f282b`，lineage_events=8），仅保留 `lethal-block`/`free-attack` 两条规则，移除 `inference` 覆盖和 `bypass_forced_actions`。job `pwsh-90bbef4a6e3a405e`，8 workers、30 个 `meta-val` 种子，输出 `artifacts/llm-eval/m2-05-v8-h-18dac7a7ec9d5e32-meta-val`，日志 `artifacts/llm-eval/m2-05-v8-full.log`。这是当前唯一长任务，下一轮只检查不重复启动。
-  - v8 进度（15:55 检查）：job 仍在运行，已完成 10/30 个终局摘要，`aggregate.json` 未生成。按已落盘的 10 个种子统计：0 胜、平均 floor `9.9`、943 次决策、invalid 27（`2.86%`）、fallback 1（`0.11%`）、规则决策 145、每局平均 tokens `164,030.6`、平均墙钟 `898.16` 秒；日志仍有 seed 2013/2015/2016/2017 在推进。以上为部分样本，不构成门控结论。
+  - v8 进度（16:25 检查）：job 仍在运行，已完成 21/30 个终局摘要，`aggregate.json` 未生成。按已落盘的 21 个种子统计：0 胜、21 负、平均 floor `11.2857`、2267 次决策、invalid 89（`3.9259%`）、fallback 6（`0.2647%`）、规则决策 361、每局平均 tokens `210,366.48`、平均墙钟 `1180.22` 秒；日志显示剩余 seed 2019/2023/2025/2027 等仍在推进。以上为部分样本，不构成门控结论。
   - 待完成：v8 30 种子聚合与真实门控；D 臂 30 种子对照、持久性复测；若 v8 仍不晋级，优先检查规则覆盖率与规则动作质量并设计更强的公开工具/决策树；M2-00 后续真实晋级分支待验证。
   - 报告：[M2-05 运行时报告](M2-05-HARNESS-RUNTIME.md)；适配记录 ADAPT-006、ADAPT-007、ADAPT-008、ADAPT-009、ADAPT-010、ADAPT-011、ADAPT-012。
 

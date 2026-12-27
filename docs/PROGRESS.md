@@ -770,3 +770,14 @@
 - GitHub issue：`scripts\sync_github_issues.ps1 -UpdateIssues` 退出码 0；输出 `OPEN=3 CLOSED=2 ISSUES=5`，#1/#2 closed、#3/#4/#5 open。
 - 本轮操作：没有重复启动任务、没有修改 v8 artifact 或运行参数；只核对产物、记录部分统计、刷新 issue 并更新文档。本地提交已创建；GitHub fetch 与 push 均因 TLS 连接错误失败，当前 `main` 相对 `origin/main` ahead 1，等待网络恢复后重试推送；未改动运行中的评测。
 - 下一步：继续只检查同一 v8 job；下一周期先重试远端同步与推送；待 30/30 与 aggregate 后生成 detailed gate 并写入真实 `record-gate`。同步故障不改变评测结论，也不重启评测。
+
+### 2026-12-27 16:25 +08:00 | v8 完成 21/30：仍为 0 胜，部分均值 11.29
+
+- 同步：`scripts\sync_github.ps1 -Merge` 退出码 3，输出 `worktree_clean=True`、`FETCH=ok`、`incoming_commits=0`、`MERGE=blocked_diverged`。进一步核对：`git rev-list --left-right --count HEAD...origin/main` 为 `1 0`，且 `git merge-base --is-ancestor origin/main HEAD` 退出码 0，即 `origin/main` 是本地 `6ec02a0` 的祖先，不存在远端分叉或远端新提交；脚本的 `blocked_diverged` 来自本地未推送提交领先 1 个。
+- 推送：对本地 `6ec02a0` 直接推送失败（connect github.com:443 超时），使用 `http://127.0.0.1:10808` 的 HTTP/1.1 代理重试失败（`TLS connect error`）。本轮未强推、未 rebase，本地领先继续保留等待网络恢复。
+- v8 当前唯一长任务：job `pwsh-90bbef4a6e3a405e` 仍在运行；输出目录已有 21 个 `seed-*.json` 终局摘要，`aggregate.json` 未生成；日志显示 seed 2019/2023/2025/2027 等仍在推进。
+- 部分统计（21 个已落盘种子）：全部 `result_name=LOSS`，0 胜、21 负；平均 `furthest_floor=11.2857`；共 2267 次决策，invalid 89（`3.9259%`）、fallback 6（`0.2647%`）；规则决策 361；每局平均 tokens `210,366.48`、平均墙钟 `1180.22` 秒。21/21 个种子 `completed=True`、`truncated=False`。
+- 判断：invalid 已靠近基线 `3.90%`，fallback 低于基线 `0.36%`，但当前仍 0 胜、部分平均 floor `11.29` 低于 E-seed `14.40`。完赛种子仍偏向较短的失败局，且尚未完成 30/30 配对，不能据此判定 v8 失败或成功；继续等待剩余 9 个种子。
+- GitHub issue：`scripts\sync_github_issues.ps1 -UpdateIssues` 退出码 0；输出 `OPEN=3 CLOSED=2 ISSUES=5`，#1/#2 closed、#3/#4/#5 open。
+- 本轮操作：没有启动第二个长任务、没有修改 v8 artifact 或运行参数；只核对同步状态、实际产物与日志、刷新 issue 并更新文档。
+- 下一步：继续只检查同一 v8 job；等 30/30 与 aggregate 后生成详细门控并执行真实 `record-gate`；网络恢复后先把本地领先的文档提交推送到 `origin/main`，再处理后续候选。
