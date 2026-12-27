@@ -1,8 +1,8 @@
 # M2-05 公开 Harness 运行时
 
-日期：2026-12-27（Asia/Shanghai）  
-适配记录：ADAPT-006、ADAPT-007、ADAPT-009、ADAPT-010、ADAPT-011、ADAPT-012
-状态：runner 接入、E-seed/v5/v6/v7 完整门控完成；三轮停滞评审已记录，v8 隔离规则树候选评测运行中；D 臂与持久性复测待完成。
+日期：2026-12-28（Asia/Shanghai）  
+适配记录：ADAPT-006、ADAPT-007、ADAPT-009、ADAPT-010、ADAPT-011、ADAPT-012、ADAPT-013、ADAPT-014、ADAPT-015
+状态：runner 接入、E-seed/v5/v6/v7/v8/v9/v10 完整门控完成；v10 第三次门控拒绝后已按 ADAPT-015 完成停滞评审，先启动 D 臂 30 种子对照；D 臂与持久性复测待完成。
 
 ## 目标
 
@@ -25,7 +25,7 @@ D 中出现 E 专属区段会被拒绝；未知区段、未知键、禁用泄漏
 - `configs/harness/e-rule-v6.json`（ADAPT-009，`h-accb89b91f9fb793`）：v5 预算加 `lethal-block`、`free-attack` 两条公开规则；30 种子门控已拒绝。
 - `configs/harness/e-rule-v7.json`（ADAPT-011，`h-d20eab620a0c92da`，parent 为 E-seed）：保留 v6 规则树，按决策类别重排预算：COMBAT/CARD_SELECT/EVENT medium/4096/120，CARD_REWARD/SHOP low/2048/60，REST/TREASURE low/1024/45，default none/768/45；30 种子门控已拒绝。
 - `configs/harness/e-rule-v8.json`（ADAPT-012，`h-18dac7a7ec9d5e32`，parent 为 E-seed）：仅保留 v6 规则树，删除 `inference` 覆盖与 `bypass_forced_actions`，用基线预算配对检验规则树本身；30 种子门控已拒绝。
-- `configs/harness/e-rule-v9.json`（ADAPT-013，`h-5e34a718f1a5b34d`，parent 为 E-seed）：保留 v8 两条规则，新增公开动作标签的 `max_damage`/`max_block` 排序选择和 `end-turn-no-playables` 规则；保持基线预算，不启用强制动作旁路；首轮 5/30 后遇 HTTP 403，现以 4 workers 续跑中（00:55 总完成 9/30，01:25 总完成 17/30，01:55 总完成 23/30，02:25 总完成 28/30，无新 403）。
+- `configs/harness/e-rule-v9.json`（ADAPT-013，`h-5e34a718f1a5b34d`，parent 为 E-seed）：保留 v8 两条规则，新增公开动作标签的 `max_damage`/`max_block` 排序选择和 `end-turn-no-playables` 规则；保持基线预算，不启用强制动作旁路；首轮 5/30 后遇 HTTP 403，续跑完成 30/30、0 error，门控已按 ADAPT-014 记录并拒绝。
 
 ## 公开输入与预算
 
@@ -52,7 +52,7 @@ D 中出现 E 专属区段会被拒绝；未知区段、未知键、禁用泄漏
 - v5 的 invalid/fallback 护栏方向已由 ADAPT-010 修正；v6 报告由修复后的门控代码生成。v6 的 invalid 增量 `+0.0467` 超过 0.02，即使主指标不降至负值也会被该护栏单独拦截；v7 的 invalid 增量 `+0.0610` 与 fallback 增量 `+0.0112` 同样超限。
 - v8（ADAPT-012）在 E-seed 上只加入同一规则树，推理预算恢复基线 `xhigh/8192/180`，不启用强制动作旁路，以隔离规则树贡献。30 种子完成：0 胜、平均 floor `12.3333`、invalid `4.9421%`、fallback `0.3836%`；配对均值差 `-2.0667`、95% CI `[-4.5333,0.3667]`、Holm p `0.1232`，因主指标/CI/p 值被拒（`lineage:evt-000009`），护栏全部通过。30 局 3,650 决策中规则命中 597 次（`free-attack=492`、`lethal-block=105`）。
 - v9（ADAPT-013）修正 v8 的首匹配问题：`ActionSelector` 新增 `max_damage`/`max_block`，从公开动作标签解析总攻击伤害（`Deal N damage`，含数字 `N times` 倍率）与格挡值，选择最高分动作；没有正分候选时回退 LLM。新增 `end-turn-no-playables` 规则（无可出牌、无药水且存在 END_TURN）。v9 已注册（`lineage_events=10`）并完成 30 种子评测：30/30、0 error，0 胜 30 负，平均 `furthest_floor=11.6667`，invalid `4.0888%`、fallback `0.2171%`，每局 tokens `195,101.13`、每局墙钟 `1,068.53` 秒。详细门控配对均值差 `-2.7333`、95% CI `[-5.6333,0.3000]`、Holm p `0.0960`，主指标未通过、护栏全部通过；`record-gate` 写入 `lineage:evt-000011`，`selected=None`、`promoted=false`、`rounds_without_progress=2`。
-- v10（ADAPT-014）修复 v9 的两类规则质量缺口：动态 `{HitCount:choose(2):twice|2 times}` 计入总攻击伤害；新增公开 `has_lethal_attack`/`can_full_block` 特征与 `lethal` selector，仅在单敌人且公开伤害覆盖 HP+格挡时强制致死攻击，`lethal-block` 仅在单张格挡足以完全防住 incoming 时触发。规则顺序为 `lethal-attack-single`、`lethal-block`、`free-attack`、`end-turn-no-playables`；候选 `configs/harness/e-rule-v10.json`（`h-3059eb30c6239d53`，parent 仍为 E-seed），已注册（`lineage_events=12`）并启动 30 种子评测，输出 `artifacts/llm-eval/m2-05-e-h-3059eb30c6239d53-meta-val`；当前唯一长任务 job `pwsh-a75fcaff703447ae`，全量 `706 passed`、Ruff 通过。
+- v10（ADAPT-014）修复 v9 的两类规则质量缺口：动态 `{HitCount:choose(2):twice|2 times}` 计入总攻击伤害；新增公开 `has_lethal_attack`/`can_full_block` 特征与 `lethal` selector，仅在单敌人且公开伤害覆盖 HP+格挡时强制致死攻击，`lethal-block` 仅在单张格挡足以完全防住 incoming 时触发。规则顺序为 `lethal-attack-single`、`lethal-block`、`free-attack`、`end-turn-no-playables`；候选 `configs/harness/e-rule-v10.json`（`h-3059eb30c6239d53`，parent 仍为 E-seed），已注册（`lineage_events=12`）。30 种子于 06:02 完成：30/30、0 error、0 胜 30 负，平均 `furthest_floor=13.1667`、invalid `4.8718%`、fallback `0.5330%`、每局 tokens `264,290.43`、每局墙钟 `1,442.26` 秒；3,940 个决策中规则命中 580（14.72%：`free-attack=455`、`lethal-attack-single=122`、`lethal-block=3`）。详细门控配对均值差 `-1.2333`、95% CI `[-3.6342,1.2333]`、Holm p `0.3502`，主指标/CI/p 拒绝、护栏全部通过；`record-gate` 写入 `lineage:evt-000013`，`selected=None`、`promoted=false`、`rounds_without_progress=3`、`trigger=review`。随后真实 review（ADAPT-015）记录 `choice=revise_harness`，评审后 `rounds_without_progress=0`、`pending_trigger=none`；D 臂 job `pwsh-3f28118d99ce422c` 已启动。全量 `706 passed`、Ruff 通过。
 
 ## 使用
 
@@ -75,7 +75,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\with_dsh_gateway.p
 
 ## 限制与下一步
 
-- 当前控制流仍以单步 `single_decision`、公开状态规则树为主；v10 正在做 30 种子 `meta-val` 评测，推理预算保持基线，未启用强制动作旁路。
-- 工具是对公开文本的确定性解析，格式变化时应先补测试，不能把解析失败当成策略信号。ADAPT-007/009/011/012/013/014 的候选必须经完整 30 种子配对门控后才能称为晋级；v5/v6/v7/v8/v9 已完成完整评测并被拒绝，不能把成本下降当成质量提升或把规则命中率当成收益证据。
-- E-seed、v5、v6、v7、v8、v9 已完成真实 30 种子 E 臂评测和门控；v10 评测中；D 臂 30 种子对照、持久性复测尚未完成，M2-05 仍为进行中。
-- M2-00 已写入真实 `record_round()`（v7 后曾为 `rounds_without_progress=3`、`trigger=review`；ADAPT-012 评审后清零）；v9 门控后状态为 `rounds_without_progress=2`、`pending_trigger=none`，incumbent 仍为 E-seed。真实晋级分支仍需后续验证。
+- 当前控制流仍以单步 `single_decision`、公开状态规则树为主；v10 已完成并被门控拒绝，D 臂（`d-seed`，`h-7bb56b27490b7ffb`）正在做 30 种子 `meta-val` 对照，推理预算保持基线，未启用强制动作旁路。
+- 工具是对公开文本的确定性解析，格式变化时应先补测试，不能把解析失败当成策略信号。ADAPT-007/009/011/012/013/014/015 的候选必须经完整 30 种子配对门控后才能称为晋级；v5/v6/v7/v8/v9/v10 已完成完整评测并被拒绝，不能把成本下降当成质量提升或把规则命中率当成收益证据。
+- E-seed、v5、v6、v7、v8、v9、v10 已完成真实 30 种子 E 臂评测和门控；D 臂 30 种子对照刚启动，持久性复测尚未完成，M2-05 仍为进行中。
+- M2-00 已写入真实 `record_round()`（v10 后曾为 `rounds_without_progress=3`、`trigger=review`；ADAPT-015 评审后清零），当前状态 `rounds_without_progress=0`、`pending_trigger=none`，incumbent 仍为 E-seed。真实晋级分支仍需后续验证。

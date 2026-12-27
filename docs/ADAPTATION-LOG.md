@@ -1,6 +1,6 @@
 # 适配与调整台账
 
-最后更新：2026-12-27 15:16 +08:00
+最后更新：2026-12-28 06:05 +08:00
 
 本台账记录**会改变决策行为、评分、候选去向、观测、评测口径或后续实验设计**的调整。进度和运行日志仍记录在 [PROGRESS.md](PROGRESS.md)，这里记录“为什么改、改了什么、怎么验证、结果如何”。
 
@@ -40,7 +40,10 @@
 | [ADAPT-009](#adapt-009-公开状态规则树与确定性动作选择器) | 已实施并通过单元与全量测试；v6 门控拒绝 | E 臂控制流 / 确定性工具 | artifact 可编辑的规则树在公开观测和合法动作上零 LLM 选择；未匹配回退模型 |
 | [ADAPT-010](#adapt-010-门控护栏方向修正) | 已修复；真实 v5 报告复算验证 | 统计门控 | invalid/fallback 护栏改为只拒绝超出阈值的上升；v5 复算仍不晋级 |
 | [ADAPT-011](#adapt-011-按决策类别的推理预算树) | 已完成 30 种子；门控拒绝 | E 臂推理预算 | 按公开决策类别分配推理/输出预算，纠正 v6 的 COMBAT 长度截断并恢复关键非战斗决策质量 |
-| [ADAPT-012](#adapt-012-三轮停滞评审停止预算压缩并隔离验证公开规则树) | REVIEW 已完成；v8 候选待评测 | 外环适配策略 / E 臂控制流 | 三轮无进展后改向：回到基线推理预算，仅以规则树对比 E-seed，隔离评估确定性工具 |
+| [ADAPT-012](#adapt-012-三轮停滞评审停止预算压缩并隔离验证公开规则树) | REVIEW 已完成；v8 门控拒绝 | 外环适配策略 / E 臂控制流 | 三轮无进展后改向：回到基线推理预算，仅以规则树对比 E-seed，隔离评估确定性工具 |
+| [ADAPT-013](#adapt-013-v8-门控拒绝改进规则动作质量而非继续调预算) | 已完成；v9 门控拒绝 | E 臂规则动作质量 | 规则选择改为最高伤害/最高格挡，新增无牌可出结束回合规则 |
+| [ADAPT-014](#adapt-014-v9-门控拒绝修正动态多段伤害解析与过度格挡) | 已完成；v10 门控拒绝 | E 臂公开特征与规则选择 | 动态 HitCount 计入伤害，致死攻击规则与单张足额格挡限制 |
+| [ADAPT-015](#adapt-015-v10-第三次门控拒绝停止窄规则迭代先完成-de-控制对照) | 评审完成；D 臂评测中 | 外环策略 / 实验顺序 | 停止继续堆叠局部致死规则，先完成 D/E 控制对照，再转向更广的公开规划工具 |
 
 ## ADAPT-001 B2 补全公开观测
 
@@ -263,6 +266,20 @@
 - 验收与结果：新增动态 HitCount、致死 selector 边界、单张足额格挡与 v9/v10 artifact 加载测试；全量 `706 passed in 4.23s`，Ruff `All checks passed!`。`register-candidate` 返回 `registered=h-3059eb30c6239d53`、`parent=h-65181666de6f282b`、`lineage_events=12`。v10 30 种子 job `pwsh-a75fcaff703447ae` 已启动，输出 `artifacts/llm-eval/m2-05-e-h-3059eb30c6239d53-meta-val`，日志 `artifacts/llm-eval/m2-05-v10.log`；尚未有终局聚合或门控。
 - 决定：v9 不晋级；v10 作为受控候选继续评测，不提前声称改进有效。下一步完整 30 种子聚合、真实门控；若 v10 仍不晋级，再检查剩余公开规划缺口与更强的确定性工具。
 - 关联：M2-00、M2-05、ADAPT-012、ADAPT-013、`configs/harness/e-rule-v10.json`、`artifacts/gates/m2-05-v9-detailed-gate.json`、`artifacts/rsi-loop/m2-05-v5-gate/lineage.jsonl`。
+
+## ADAPT-015 v10 第三次门控拒绝：停止窄规则迭代，先完成 D/E 控制对照
+
+- 日期：2026-12-28
+- 触发证据：v10 完成 30/30、0 error、0 胜 30 负，平均 `furthest_floor=13.1667`（E-seed `14.40`），max floor 29；invalid rate `4.8718%`、fallback rate `0.5330%`，每局 tokens `264,290.43`、每局墙钟 `1,442.26` 秒。详细门控 `artifacts/gates/m2-05-v10-detailed-gate.json` 配对均值差 `-1.2333`、95% CI `[-3.6342,1.2333]`、Holm p `0.3502`，拒绝原因为 `primary_difference_not_positive`、`primary_ci_lower_not_positive`、`holm_adjusted_p_above_alpha`；win/invalid/fallback/token/wall 护栏全部通过。真实 `record-gate` 写入 `lineage:evt-000013`（round `m2-05-v10-e-seed-paired-1`），`selected=None`、`promoted=false`、`rounds_without_progress=3`、`trigger=review`。
+- 规则行为证据：30 局共 3,940 个决策，日志中 `decision_source=harness_rule` 580 个（14.72%）：`free-attack=455`、`lethal-attack-single=122`、`lethal-block=3`；其余 3,360 个仍由 LLM 选择。v10 规则命中比 v9 更聚焦，缩小了与 E-seed 的均值差，但没有产生正配对收益或任何胜局。规则命中集中于局部攻击/格挡，未覆盖路径、资源和整套牌组规划。
+- 影响层：外环适配策略与 D/E 实验顺序；不改冻结模型、推理预算、公开观测、动作 schema、种子或门控阈值。不新增 E 规则候选 artifact。
+- 旧行为：连续沿 `lethal/free-attack` 局部规则迭代，在 3 个无进展轮次后仍缺少 D 臂对照与更广公开规划能力证据。
+- 改动：真实 `review` 记录 `choice=revise_harness`，理由为停止继续堆叠局部致死/免费攻击规则，先完成 D-seed（`h-7bb56b27490b7ffb`）30 种子对照以隔离 E 工具/控制流贡献，再设计面向路径、牌组与资源决策的更广公开状态规划工具/决策树。评审证据引用 `artifacts/gates/m2-05-v10-detailed-gate.json`、`artifacts/rsi-loop/m2-05-v5-gate/lineage.jsonl#evt-000013` 与 v10 aggregate；评审后状态 `rounds_without_progress=0`、`pending_trigger=none`。
+- 预期作用：建立 D/E 对照的可解释基线，确认 E 臂增益是否来自公开工具而非单纯 LLM 调用；下一候选应减少对局部规则的依赖，改为在公开状态上提供可验证的规划特征和动作排序依据。
+- 控制变量：D 臂使用同一冻结 `deepseek-v4.1-flash`、temperature=0.0、IRONCLAD/Standard/A10、30 个 `meta-val` 种子、默认推理 `xhigh/8192/180`、公开观测与动作 schema；D-seed 只含语言侧 harness 区段，不含 E 专属工具和控制流。
+- 验收与结果：D 臂评测 job `pwsh-3f28118d99ce422c` 已启动，输出 `artifacts/llm-eval/m2-05-d-h-7bb56b27490b7ffb-meta-val`，日志 `artifacts/llm-eval/m2-05-d-seed-full.log`；启动后尚未有终局摘要或聚合。v10 详细门控、`record-gate` 与 review 均已退出码 0 落盘。
+- 决定：v10 不晋级，E-seed 仍为 incumbent；评审已完成并解除 `pending_trigger=review`。等待 D 臂完整 30 局后再做 D/E 对照，不提前声称 D 臂结果或下一候选有效。
+- 关联：M2-00、M2-05、ADAPT-012、ADAPT-014、`configs/harness/e-rule-v10.json`、`configs/harness/d-seed.json`、`artifacts/gates/m2-05-v10-detailed-gate.json`、`artifacts/rsi-loop/m2-05-v5-gate/lineage.jsonl`。
 
 ## 模板
 

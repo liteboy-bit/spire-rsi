@@ -939,3 +939,14 @@
 - GitHub issue：`scripts/sync_github_issues.ps1 -UpdateIssues` 退出码 0；输出 `OPEN=3 CLOSED=2 ISSUES=5`，#1/#2 closed、#3/#4/#5 open；`docs/GITHUB-ISSUES.md` 已刷新至 05:55。
 - 提交与推送：本轮检查记录已提交；直连 push 退出码 128（连接超时），本地代理 push 退出码 128（TLS connect error）；当前本地领先 `origin/main` 4 个提交，工作区 clean，未强推或 rebase，留待下一轮重试。
 - 下一步：继续只监控同一 v10 job；2027 完成后读取完整 aggregate 并生成详细配对门控；若被拒绝且 `rounds_without_progress=3`，按规则进入停滞评审。
+
+### 2026-12-28 06:05 +08:00 | v10 完成并被门控拒绝；第三次停滞评审完成；D 臂启动
+
+- 同步：本轮开始时 `HEAD...origin/main=4 0`（前四轮 docs 提交未推送）；此前直连与本地代理均失败，未合并、未 rebase、未强推。D 臂启动与文档提交后的推送在文末另记。
+- v10 终态：30/30、0 error、0 胜 30 负，`mean_furthest_floor=13.1667`、`max=29`；invalid rate 4.8718%、fallback rate 0.5330%；每局 tokens 264,290.43、每局墙钟 1,442.26 秒，batch elapsed 12,397.09 秒；模型仅 `deepseek-v4-1-flash-261214`，artifact `h-3059eb30c6239d53`。规则决策日志计数 580/3,940（14.72%）：`free-attack=455`、`lethal-attack-single=122`、`lethal-block=3`。日志无 HTTP 403/Consumer is forbidden/Traceback/LLMRequestError。
+- 详细门控：`artifacts/gates/m2-05-v10-detailed-gate.json`，`decision=not_eligible`；配对均值差 -1.2333、95% CI [-3.6341666667, 1.2333333333]、raw/Holm p 0.3501649835；拒绝原因 `primary_difference_not_positive`、`primary_ci_lower_not_positive`、`holm_adjusted_p_above_alpha`；win/invalid/fallback/token/wall 护栏全部通过。与 E-seed 相比均值仍低，且 0 胜。
+- 真实外环：`record-gate` 退出码 0，写入 `lineage:evt-000013`（round `m2-05-v10-e-seed-paired-1`），`selected=None`、`promoted=false`、`rounds_without_progress=3`、`trigger=review`；incumbent 仍为 E-seed `h-65181666de6f282b`。随后执行 `review`，退出码 0，`choice=revise_harness`，记录停止窄致死规则迭代并转向 D/E 控制与更广公开规划工具，评审后 `rounds_without_progress=0`、`pending_trigger=none`（ADAPT-015）。
+- 新长任务：唯一长任务 D 臂 job `pwsh-3f28118d99ce422c` 已启动，命令使用 `eval_llm_val.py --harness-artifact configs\harness\d-seed.json --harness-arm D --limit 30 --workers 4`、输出 `artifacts/llm-eval/m2-05-d-h-7bb56b27490b7ffb-meta-val`、日志 `artifacts/llm-eval/m2-05-d-seed-full.log`；启动后尚未有终局结果。
+- GitHub issue：`sync_github_issues.ps1 -UpdateIssues` 退出码 0；`OPEN=3 CLOSED=2 ISSUES=5`，#1/#2 closed、#3/#4/#5 open；`docs/GITHUB-ISSUES.md` 刷新到 06:05。
+- 结果边界：v10 不晋级，成本下降只通过护栏，不代表质量提升；D 臂刚刚启动，不能提前判断 D/E 差异。持久性复测仍待做。
+- 下一步：只监控 D 臂同一 job；30/30 后聚合并与 E-seed/D-seed 做对照，再决定下一候选（更广公开规划工具/决策树）；继续定时刷新 issue、文档并重试推送。
