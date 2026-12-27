@@ -781,3 +781,13 @@
 - GitHub issue：`scripts\sync_github_issues.ps1 -UpdateIssues` 退出码 0；输出 `OPEN=3 CLOSED=2 ISSUES=5`，#1/#2 closed、#3/#4/#5 open。
 - 本轮操作：没有启动第二个长任务、没有修改 v8 artifact 或运行参数；只核对同步状态、实际产物与日志、刷新 issue 并更新文档。
 - 下一步：继续只检查同一 v8 job；等 30/30 与 aggregate 后生成详细门控并执行真实 `record-gate`；网络恢复后先把本地领先的文档提交推送到 `origin/main`，再处理后续候选。
+
+### 2026-12-27 16:55 +08:00 | v8 完成 29/30：最后一条仍在跑，推送恢复
+
+- 同步：`scripts\sync_github.ps1 -Merge` 退出码 3，输出 `worktree_clean=True`、`FETCH=ok`、`incoming_commits=0`、`MERGE=blocked_diverged`；此时本地 `0010d58` 比 `origin/main` 领先 2 个提交，`origin/main` 是本地 HEAD 的祖先，无远端分叉。随后直接 `git push origin main` 成功（退出码 0，`e752d91..0010d58`），当前 `main...origin/main` 已同步，此前网络阻塞解除。
+- v8 当前唯一长任务：job `pwsh-90bbef4a6e3a405e` 仍在运行。输出目录有 29 个 `seed-*.json` 终局摘要，`aggregate.json` 未生成；唯一剩余 seed 2027 的日志已到 step 150，仍有正常 LLM 请求。`job_output` 等待 120 秒后仍为 running。
+- 部分统计（29 个已落盘种子）：全部 `result_name=LOSS`，0 胜、29 负；平均 `furthest_floor=11.9310`；共 3367 次决策，invalid 130（`3.8610%`）、fallback 9（`0.2673%`）；规则决策 561；每局平均 tokens `220,500.14`、平均墙钟 `1232.33` 秒；29/29 个种子 `completed=True`、`truncated=False`。
+- 判断：invalid/fallback 已回到基线附近（E-seed `3.90%/0.36%`），但部分样本仍 0 胜、平均 floor 低于 E-seed `14.40`；由于最后 seed 2027 和 aggregate 尚缺，当前仍不能运行配对门控，也不能判定 v8 最终结果。
+- GitHub issue：`scripts\sync_github_issues.ps1 -UpdateIssues` 退出码 0；输出 `OPEN=3 CLOSED=2 ISSUES=5`，#1/#2 closed、#3/#4/#5 open。
+- 本轮操作：没有启动第二个长任务、没有修改 v8 artifact 或运行参数；只核对同步与状态、统计已落盘种子、刷新 issue、更新文档并推送。
+- 下一步：继续只检查同一 v8 job；待 seed 2027 完成并生成 aggregate 后运行 30 种子配对 detailed gate，再执行真实 `record-gate`。若 v8 不晋级，按 ADAPT-012 转向规则覆盖率、规则动作质量与更强的公开工具/决策树。
