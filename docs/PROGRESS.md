@@ -951,3 +951,11 @@
 - 结果边界：v10 不晋级，成本下降只通过护栏，不代表质量提升；D 臂刚刚启动，不能提前判断 D/E 差异。持久性复测仍待做。
 - 下一步：只监控 D 臂同一 job；30/30 后聚合并与 E-seed/D-seed 做对照，再决定下一候选（更广公开规划工具/决策树）；继续定时刷新 issue、文档并重试推送。
 - 提交与推送：本轮文档提交 `cfff9c8`（含 ADAPT-015、v10 门控/评审、D 臂启动记录）；直连 `git push origin main` 退出码 0，`origin/main` 已与本地同步（`rev-list` 0/0），此前四轮积压提交一并推送成功。
+
+### 2026-12-28 06:25 +08:00 | 定时检查：D 臂运行中，尚无终局摘要
+
+- 同步：`sync_github.ps1 -Merge` 退出码 0；`FETCH=ok`、`incoming_commits=0`、`MERGE=already_up_to_date`、`head=f91c91a`，工作区 clean，本地与远端一致。
+- 当前唯一长任务：job `pwsh-3f28118d99ce422c` 仍为 running；输出目录尚无 `seed-*.json` 终局摘要（0/30）。日志显示 seed 2000/2001/2002/2003 已分别推进到约 step 130/130/120/90，单步累计 tokens 约 19 万–23 万；日志无 HTTP 403、`Consumer is forbidden`、Traceback、`LLMRequestError` 或 `ERROR` 匹配。未启动其他长任务。
+- 结果边界：D 臂仍为进行中的中间快照，不能判断 D/E 差异或成本；等待完整 30 局聚合后再分析。
+- GitHub issue：`sync_github_issues.ps1 -UpdateIssues` 退出码 0；`OPEN=3 CLOSED=2 ISSUES=5`，#1/#2 closed、#3/#4/#5 open；`docs/GITHUB-ISSUES.md` 已刷新至 06:25。
+- 下一步：继续只监控同一 D 臂 job；完成 30/30 后生成 aggregate 并做 D/E 对照；本轮记录提交并推送。
