@@ -644,3 +644,4 @@
 - 文档与 Issue：更新 `docs/ADAPTATION-LOG.md`、`docs/TASKS.md`、`docs/M2-05-HARNESS-RUNTIME.md`；`scripts/sync_github_issues.ps1 -UpdateIssues` 退出码 0，Open 3 / Closed 2，#3 仍为进行中 4/6。
 - 未完成/阻塞：v5 仍需完整 30 个 `meta-val` 种子配对、M2-03 门控与 M2-04 谱系记录；真实 RSI 外环生成仍未接入；M2-00 仍待真实 `record_round()`；Codex/MiniMax 的 P 组对局适配器与 runner 未做；MiniMax Agent 登录未完成；M3/M4 待做。
 - 下一步：为 v5 与下一版规则树/工具选择器候选准备同一门控协议，并先补 M2-00 的真实调用点；不把短烟测直接晋级。
+- 同步与合并：推送前拉到远端 EX Round 4.5 两个提交（`f15fdd8`、`b17fbcf`），与本地 ADAPT-007 变更合并；解决 `docs/PROGRESS.md` 冲突并保留双方记录。合并后全量 `674 passed in 4.15s`，Ruff 通过，退出码 0。
