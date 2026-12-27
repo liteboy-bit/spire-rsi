@@ -23,6 +23,7 @@ from typing import Any
 
 from ..interfaces import HarnessArtifact
 from .edits import harness_version
+from .rules import HarnessRuleError, RuleDecision, RuleSet, parse_rules
 from .schema import validate_artifact
 
 HARNESS_ARMS = frozenset({"D", "E"})
@@ -113,6 +114,7 @@ class HarnessRuntime:
     bypass_forced_actions: bool
     inference_default: InferenceBudget
     inference_by_kind: dict[str, InferenceBudget]
+    rules: RuleSet
 
     def metadata(self) -> dict[str, Any]:
         """Small metadata block safe to place in episode summaries/aggregates."""
@@ -131,6 +133,8 @@ class HarnessRuntime:
             "tools": list(self.tools),
             "tool_max_chars": self.tool_max_chars,
             "bypass_forced_actions": self.bypass_forced_actions,
+            "rule_count": len(self.rules.rules),
+            "rule_ids": list(self.rules.rule_ids()),
             "inference_default": self.inference_default.as_dict(),
             "inference_by_kind": {
                 kind: budget.as_dict()
@@ -159,6 +163,18 @@ class HarnessRuntime:
         if len(labels) == 1 or all(label == labels[0] for label in labels):
             return 0
         return None
+
+    def select_rule_action(
+        self,
+        observation: str,
+        legal_actions: list[str],
+        kind_name: str,
+    ) -> RuleDecision | None:
+        """Apply the artifact's public-state rule tree, or defer to the model."""
+
+        if not self.rules.rules:
+            return None
+        return self.rules.decide(observation, legal_actions, kind_name)
 
     def guidance(self, kind_name: str) -> str:
         """Return the filtered language guidance for the current public kind."""
@@ -285,10 +301,11 @@ def compile_harness(
     tools, max_tool_chars = _tool_policy(content.get("tool_policy"))
     control_flow = content.get("control_flow")
     bypass_forced_actions = False
+    rules = RuleSet()
     if control_flow is not None:
         if not isinstance(control_flow, dict):
             raise HarnessRuntimeError("control_flow must be an object")
-        unknown = sorted(set(control_flow) - {"mode", "bypass_forced_actions"})
+        unknown = sorted(set(control_flow) - {"mode", "bypass_forced_actions", "rules"})
         if unknown:
             raise HarnessRuntimeError(f"unsupported control_flow keys: {unknown}")
         value = control_flow.get("mode", "single_decision")
@@ -300,6 +317,10 @@ def compile_harness(
         if not isinstance(raw_bypass, bool):
             raise HarnessRuntimeError("control_flow.bypass_forced_actions must be boolean")
         bypass_forced_actions = raw_bypass
+        try:
+            rules = parse_rules(control_flow.get("rules"))
+        except HarnessRuleError as exc:
+            raise HarnessRuntimeError(f"invalid control_flow.rules: {exc}") from exc
     inference_default, inference_by_kind = _inference_policy(content.get("inference"))
 
     effective_mode = resolve_observation_mode(artifact, observation_mode)
@@ -340,6 +361,7 @@ def compile_harness(
         bypass_forced_actions=bypass_forced_actions,
         inference_default=inference_default,
         inference_by_kind=inference_by_kind,
+        rules=rules,
     )
 
 

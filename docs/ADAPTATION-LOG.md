@@ -1,6 +1,6 @@
 # 适配与调整台账
 
-最后更新：2026-12-27 11:14 +08:00
+最后更新：2026-12-27 11:31 +08:00
 
 本台账记录**会改变决策行为、评分、候选去向、观测、评测口径或后续实验设计**的调整。进度和运行日志仍记录在 [PROGRESS.md](PROGRESS.md)，这里记录“为什么改、改了什么、怎么验证、结果如何”。
 
@@ -37,6 +37,7 @@
 | [ADAPT-006](#adapt-006-m2-05-公开-harness-运行时与-de-种子) | 已实施；待真实候选验证 | 模型输入 / 工具与控制流 | artifact 编译为 D/E 两臂；E 追加公开盘面工具；runner 消费与日志 |
 | [ADAPT-007](#adapt-007-逐决策推理预算与强制动作旁路) | 候选已验证；待完整门控 | 推理预算 / 控制流 | 按决策类型分配推理与输出预算；语义强制动作零 LLM 旁路；v5 30 决策烟测 77 秒 |
 | [ADAPT-008](#adapt-008-真实外环入口与耐久反馈接线) | 已实施并通过合成烟测；待真实门控轮 | 外环编排 / 归档 / 反馈 | 门控报告统一写入谱系与停滞日志；CLI 提供 init/record-gate/review/status |
+| [ADAPT-009](#adapt-009-公开状态规则树与确定性动作选择器) | 已实施并通过单元与全量测试；候选 v6 待门控 | E 臂控制流 / 确定性工具 | artifact 可编辑的规则树在公开观测和合法动作上零 LLM 选择；未匹配回退模型 |
 
 ## ADAPT-001 B2 补全公开观测
 
@@ -161,6 +162,24 @@
 - 实际结果：`tests/test_outer_loop.py` 3 passed；`python -m ruff check src/spire_rsi/outer_loop.py tests/test_outer_loop.py scripts/run_harness_rsi.py` 通过。合成 CLI 烟测：初始化 lineage 2 条事件，`record-gate` 写入 `evt-000003`、incumbent 更新为 `h-5d08fb2d4be173f8`，journal 轮次 1；另验证 `init` 后 `register-candidate` 可注册 parent=incumbent 的 v5；这些是接线烟测，不是实际策略晋级证据。
 - 决定：保留 ADAPT-008。真实 E-seed 对 v5 的完整 30 种子评测尚未运行，M2-00/M2-05 不标记完成；下一轮优先启动该配对评测（一个长任务），同时把规则树/选择器候选留给后续 ADAPT。
 - 关联：M2-00、M2-03、M2-04、M2-05、`src/spire_rsi/outer_loop.py`、`scripts/run_harness_rsi.py`、`tests/test_outer_loop.py`。
+
+## ADAPT-009 公开状态规则树与确定性动作选择器
+
+- 日期：2026-12-27
+- 触发证据：用户指出“3 个决策就耗时这么久，一场对局涉及上百场决策不能忍受”，要求优化每决策开销，并明确要“决策树一样的东西”和自优化出的工具，而不是纯 prompt 优化。ADAPT-007 的 v5 已降低推理预算，但除完全强制动作外仍逐步调用冻结 LLM；v5 完整 30 种子门控正在运行，尚无晋级结论。
+- 影响层：E 臂模型输入前的控制流、逐决策日志和摘要；D 臂、B/C 基线、冻结模型、采样参数、观测公开性、动作 schema、种子和统计门限不变。
+- 旧行为：除 `bypass_forced_actions` 的单一/同标签动作外，每个决策都调用 LLM；artifact 中没有规则树或确定性动作选择器。
+- 改动（先登记后实现）：
+  - 新增 `src/spire_rsi/harness/rules.py`：`control_flow.rules` 支持 `all` / `any` / `not` 组合和 `feature` / `op` / `value` 叶条件；特征只从公开观测文本和合法动作标签提取，包括 `kind`、HP/格挡/能量、手牌与可出牌数、敌人数、来袭伤害/次数、未格挡伤害、致死来袭、攻击/格挡/药水动作数等。未知特征、类型不匹配、重复规则 id、超深/超节点/超条数都在编译时拒绝。
+  - 动作选择器按 `verb`（首个词）、`prefix`、`contains` 约束合法标签，取第一个匹配索引；规则按声明顺序匹配，条件或选择器未命中就继续下落，最终由 LLM 决定。规则引擎不读取种子、隐藏抽牌、RNG、SpireNet 标签或未来信息。
+  - `HarnessRuntime` 编译规则并在模型调用前查询；`run_llm_episode` 仍先处理完全强制动作，再应用规则。命中时写入 `decision_source=harness_rule`、`rule_id`、零 usage 的占位记录，累加 `deterministic_decisions` 与 `rule_decisions`；未命中保持原有 LLM 路径。artifact 元数据暴露 `rule_count` / `rule_ids` 便于审计。
+  - E 专属 `control_flow.rules` 有上限保护（64 条规则、256 个条件节点、16 层深度）；D 臂继续拒绝控制流规则。未配置规则的现有 artifact 行为不变。
+  - 候选配置 `configs/harness/e-rule-v6.json`（`h-accb89b91f9fb793`）：沿用 v5 的推理预算、强制动作旁路和公开工具，增加 `lethal-block`（致死来袭且有格挡动作时选第一个 `Gain ... Block` 卡）与 `free-attack`（未格挡伤害为 0 且有攻击动作时选第一个 `[Attack]` 卡）。因 v5 尚待门控，v6 的 parent 仍为已注册种子 `h-65181666de6f282b`；若 v5 晋级，须以 v5 为父创建同内容后继，不能把未晋级 v5 当基线。
+- 预期作用：把高频、可公开判定的决策从模型调用改为可审计的确定性规则执行，降低每局延迟和 token；让策略工具本身成为外环可编辑、可门控、可回滚的 artifact 内容，而非提示词文本。
+- 控制变量：同一冻结 `deepseek-v4.1-flash`、temperature=0.0、动作协议、观测渲染器、IRONCLAD/Standard/A10、30 个 `meta-val` 种子、ADAPT-004 门限与 ADAPT-005 谱系口径；规则只对 E 生效，v6 未参与当前正在运行的 v5 评测。
+- 验收与结果：新增 `tests/test_harness_rules.py` 15 项，覆盖公开特征提取、规则顺序、首匹配索引、未命中回退、选择器未命中、默认无规则、D 臂拒绝、六类畸形规则、重复 id 与 v6 artifact 校验。目标 `tests/test_harness_rules.py + tests/test_harness_runtime.py` 为 `26 passed`，全量 `692 passed in 4.10s`，退出码 0，`ruff check .` 为 `All checks passed!`。本步没有新增模型调用；v6 尚未注册、未评测、未晋级。
+- 决定：保留规则引擎实现。v6 是待门控候选，不是策略收益证据；先等当前 E-seed/v5 的 30 种子配对结果与外环门控，再按 parent=incumbent 规则注册并评测。当前长任务 `pwsh-4e358b4fff3642fc` 继续运行，不并行启动第二个长评测。
+- 关联：M2-00、M2-05、ADAPT-007、ADAPT-008、`src/spire_rsi/harness/rules.py`、`src/spire_rsi/harness/runtime.py`、`src/spire_rsi/llm/spire_episode.py`、`tests/test_harness_rules.py`、`configs/harness/e-rule-v6.json`。
 
 ## 模板
 

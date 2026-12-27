@@ -226,6 +226,7 @@ def run_llm_episode(
     repair_requests = 0
     fallbacks = 0
     deterministic_decisions = 0
+    rule_decisions = 0
     first_action: int | None = None
     model_seen: str | None = None
     error: str | None = None
@@ -275,6 +276,7 @@ def run_llm_episode(
         "repair_requests": 0,
         "fallbacks": 0,
         "deterministic_decisions": 0,
+        "rule_decisions": 0,
         "error": None,
         "model_seen": None,
         "notes": notes_metadata(notes_text),
@@ -345,12 +347,26 @@ def run_llm_episode(
                 bad_for_this_decision = 0
                 decision_source = "llm"
                 fallback = False
-                if forced_action is not None:
-                    action = forced_action
-                    decision_source = "harness_forced"
+                rule_id: str | None = None
+                rule_decision = None
+                if forced_action is None and harness is not None:
+                    rule_decision = harness.select_rule_action(
+                        observation, action_labels, kind_name
+                    )
+                if forced_action is not None or rule_decision is not None:
+                    if forced_action is not None:
+                        action = forced_action
+                        decision_source = "harness_forced"
+                        first_finish = "harness_forced"
+                    else:
+                        assert rule_decision is not None
+                        action = rule_decision.index
+                        rule_id = rule_decision.rule_id
+                        decision_source = "harness_rule"
+                        first_finish = "harness_rule"
+                        rule_decisions += 1
                     deterministic_decisions += 1
                     first_text = ""
-                    first_finish = "harness_forced"
                     reply_text = ""
                     response = LLMResponse(
                         text="",
@@ -470,6 +486,8 @@ def run_llm_episode(
                     if harness is not None:
                         record["harness_version"] = harness.artifact_version
                         record["tool_output"] = tool_output
+                    if rule_id is not None:
+                        record["rule_id"] = rule_id
                     validate_decision_record(record)
                     with output_log.open("a", encoding="utf-8") as log_file:
                         log_file.write(json.dumps(record, ensure_ascii=False) + "\n")
@@ -494,6 +512,7 @@ def run_llm_episode(
         summary["repair_requests"] = repair_requests
         summary["fallbacks"] = fallbacks
         summary["deterministic_decisions"] = deterministic_decisions
+        summary["rule_decisions"] = rule_decisions
         summary["model_seen"] = model_seen
     except (LLMRequestError, Exception) as exc:  # noqa: BLE001 - retain partial accounting
         error = f"{type(exc).__name__}: {exc}"
@@ -504,6 +523,7 @@ def run_llm_episode(
         summary["repair_requests"] = repair_requests
         summary["fallbacks"] = fallbacks
         summary["deterministic_decisions"] = deterministic_decisions
+        summary["rule_decisions"] = rule_decisions
         summary["model_seen"] = model_seen
         summary["host_log_tail"] = (
             log_path.read_text(encoding="utf-8", errors="replace").splitlines()[-20:]

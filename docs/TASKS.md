@@ -1,6 +1,6 @@
 # Spire RSI 任务清单
 
-最后更新：2026-12-27 11:17 +08:00
+最后更新：2026-12-27 11:31 +08:00
 
 ## 维护规则
 
@@ -51,7 +51,7 @@
 
 ## M1：LLM 协议与基线
 
-> 当前执行顺序（覆盖条目编号）：M1 已全部完成（M1-06/07/08 均有终态证据）。M2-01 已完成最小可观测失败挖掘（ADAPT-003 实跑验证公开状态与合法动作证据）；M2-02 的原子化编辑核心已完成并有测试；M2-03 的配对评测与统计门控已实现并用历史 aggregate 复核；M2-04 的谱系归档与复测记录核心已完成；当前执行 M2-05：D/E artifact 已接入实际评测 runner，真实外环入口已接通（ADAPT-008），尚待完整 30 种子门控/复测。M2-00 状态机、运行 JSON/JSONL 台账与真实外环入口已实现，待首个真实门控轮写入。
+> 当前执行顺序（覆盖条目编号）：M1 已全部完成（M1-06/07/08 均有终态证据）。M2-01 已完成最小可观测失败挖掘（ADAPT-003 实跑验证公开状态与合法动作证据）；M2-02 的原子化编辑核心已完成并有测试；M2-03 的配对评测与统计门控已实现并用历史 aggregate 复核；M2-04 的谱系归档与复测记录核心已完成；当前执行 M2-05：D/E artifact 已接入实际评测 runner，真实外环入口已接通（ADAPT-008），规则树/确定性动作选择器已实现并产生待门控候选 v6（ADAPT-009），尚待完整 30 种子门控/复测。M2-00 状态机、运行 JSON/JSONL 台账与真实外环入口已实现，待首个真实门控轮写入。
 
 - [x] **M1-01 数据划分**：确定并落盘 `meta-train` / `meta-val` / `test` 种子范围，封存 `test`。
   - 状态：已完成（2026-12-26 16:37 +08:00）
@@ -156,14 +156,15 @@
   - 限制：单写者台账，无文件锁、外部签名或哈希链；结构与引用一致不等于报告防伪。实际候选生成、runner 消费、真实晋级和持久性复测仍待 M2-05/外环，不能用测试夹具代替。
   - 后续：进入 M2-05，把候选 artifact 接入实际 runner，运行 D/E 主实验臂并产出真实门控/复测记录。
 - [ ] **M2-05 主实验臂 D/E**：纯 harness RSI 与完整 harness RSI 对照。
-  - 状态：进行中（2026-12-27 11:17 +08:00；完整配对评测已启动）
+  - 状态：进行中（2026-12-27 11:31 +08:00；E-seed/v5 完整配对评测运行中，规则树 v6 已实现待门控）
   - 已完成：新增公开运行时编译与 D/E artifact 消费者；`run_llm_episode` 可加载 artifact 并记录版本、元数据与每步确定性工具输出；`eval_llm_val.py` 支持 `--harness-artifact/--harness-arm`、独立输出目录与恢复守卫；新增 D/E 种子 artifact（`configs/harness/`）。
   - 延迟优化（ADAPT-007）：新增 `inference` 预算区段与 `control_flow.bypass_forced_actions`；逐决策记录请求的 reasoning effort、max_tokens、timeout 与来源；语义强制动作可零 LLM 调用旁路。候选 `e-reflex-v5`（`h-5d08fb2d4be173f8`）30 决策烟测 76.96 秒、24,503 tokens、0 非法、floor 4；v3 30 决策 129.35 秒、4 次非法（已修复），v4 206.36 秒、3 次非法。短烟测不作为胜负或晋级证据。
   - 验证：`tests/test_harness_runtime.py` 11 项通过，客户端新增 none 推理测试；ADAPT-007 全量 `665 passed in 4.07s`，Ruff 通过；E 种子 seed 2000 / 3 决策短烟测 4 次请求、0 error、1 次非法回复修复。
   - 外环接线（ADAPT-008）：新增 `src/spire_rsi/outer_loop.py`、`scripts/run_harness_rsi.py` 与 `tests/test_outer_loop.py`；真实 lineage run 目录 `artifacts/rsi-loop/m2-05-v5-gate` 已初始化（root `h-65181666de6f282b`，candidate `h-5d08fb2d4be173f8`），合成 CLI 烟测完成“门控→谱系→晋级→`record_round()`”全链路。
+  - 确定性规则树（ADAPT-009）：新增 `src/spire_rsi/harness/rules.py`，artifact 的 `control_flow.rules` 用公开特征和合法动作标签匹配，命中则零 LLM 选首个匹配动作并记录 `harness_rule`/`rule_id`，未命中回退模型；E 专属并有限深、节点数、规则数和类型校验。新增候选 `configs/harness/e-rule-v6.json`（`h-accb89b91f9fb793`，parent 仍为种子 `h-65181666de6f282b`），含 `lethal-block` 与 `free-attack` 两条规则。验证：规则/运行时目标 26 passed，全量 692 passed，Ruff 通过；v6 未注册、未评测、未晋级。
   - 长任务：2026-12-27 11:17 +08:00 启动 job `pwsh-4e358b4fff3642fc`，按序运行 E-seed（`h-65181666de6f282b`）与 v5（`h-5d08fb2d4be173f8`）的 30 个 `meta-val` 种子，各 8 workers；输出 `artifacts/llm-eval/m2-05-e-h-65181666de6f282b-meta-val` 与 `artifacts/llm-eval/m2-05-v5-h-5d08fb2d4be173f8-meta-val`，日志 `artifacts/llm-eval/m2-05-e-seed-full.log` 与 `artifacts/llm-eval/m2-05-v5-full.log`。仅保留这一个长任务；下一轮只检查进度，不重复启动。
-  - 待完成：真实 RSI 外环生成 D/E 候选、完整 30 个 `meta-val` 种子配对评测、门控选择与持久性复测记录；决定是否采用 v5 及是否把规则树/选择器纳入下一候选；M2-00 仍需首个真实 `record_round()` 轮次。
-  - 报告：[M2-05 运行时报告](M2-05-HARNESS-RUNTIME.md)；适配记录 ADAPT-006、ADAPT-007、ADAPT-008。
+  - 待完成：E-seed/v5 完整 30 个 `meta-val` 种子聚合和真实门控；D 臂 30 种子对照、持久性复测；按 v5 是否晋级决定 v6 的合法父版本（若 v5 晋级，创建 parent=v5 的同内容后继）并评测；M2-00 首个真实 `record_round()`。
+  - 报告：[M2-05 运行时报告](M2-05-HARNESS-RUNTIME.md)；适配记录 ADAPT-006、ADAPT-007、ADAPT-008、ADAPT-009。
 
 ## M3：PPO 辅助与严格对照
 

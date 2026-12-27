@@ -1,0 +1,104 @@
+{
+  "version": "h-accb89b91f9fb793",
+  "parent": "h-65181666de6f282b",
+  "kind": "candidate",
+  "content": {
+    "prompt": {
+      "system": ""
+    },
+    "skills": {},
+    "memory": {
+      "notes": []
+    },
+    "retrieval": {
+      "mode": "all"
+    },
+    "tool_policy": {
+      "tools": [
+        "combat_budget",
+        "action_inventory"
+      ],
+      "max_output_chars": 1200
+    },
+    "control_flow": {
+      "mode": "single_decision",
+      "bypass_forced_actions": true,
+      "rules": [
+        {
+          "id": "lethal-block",
+          "when": {
+            "all": [
+              {
+                "feature": "kind",
+                "op": "eq",
+                "value": "COMBAT"
+              },
+              {
+                "feature": "lethal_incoming",
+                "op": "eq",
+                "value": true
+              },
+              {
+                "feature": "block_actions",
+                "op": "ge",
+                "value": 1
+              }
+            ]
+          },
+          "action": {
+            "verb": "PLAY_CARD",
+            "contains": [
+              "Gain",
+              "Block"
+            ]
+          }
+        },
+        {
+          "id": "free-attack",
+          "when": {
+            "all": [
+              {
+                "feature": "kind",
+                "op": "eq",
+                "value": "COMBAT"
+              },
+              {
+                "feature": "unblocked_damage",
+                "op": "eq",
+                "value": 0
+              },
+              {
+                "feature": "attack_actions",
+                "op": "ge",
+                "value": 1
+              }
+            ]
+          },
+          "action": {
+            "verb": "PLAY_CARD",
+            "contains": [
+              "[Attack]"
+            ]
+          }
+        }
+      ]
+    },
+    "serializer": {
+      "observation_mode": "default"
+    },
+    "inference": {
+      "default": {
+        "reasoning_effort": "none",
+        "max_tokens": 512,
+        "timeout_seconds": 45
+      },
+      "by_kind": {
+        "COMBAT": {
+          "reasoning_effort": "low",
+          "max_tokens": 2048
+        }
+      }
+    }
+  },
+  "note": "ADAPT-009 deterministic rule-tree candidate v6: v5 controls plus lethal-block and free-attack rules; parent remains the registered seed until v5 gate resolves."
+}

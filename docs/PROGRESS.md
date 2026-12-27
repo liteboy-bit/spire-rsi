@@ -661,3 +661,12 @@
 - 长任务：job `pwsh-4e358b4fff3642fc`，顺序执行 E-seed（`h-65181666de6f282b`）和 v5（`h-5d08fb2d4be173f8`）的 `meta-val` 30 种子评测，各 `--workers 8`，`IRONCLAD` / `ascension 10`；基线已有 seed 2000 的短记录，runner 会因其非终局而重跑。
 - 输出：基线 `artifacts/llm-eval/m2-05-e-h-65181666de6f282b-meta-val`，候选 `artifacts/llm-eval/m2-05-v5-h-5d08fb2d4be173f8-meta-val`；日志 `artifacts/llm-eval/m2-05-e-seed-full.log`、`artifacts/llm-eval/m2-05-v5-full.log`。
 - 约束：下一轮只检查该 job 与日志，不重复启动；完整 aggregate 产出后再用 `scripts/run_harness_rsi.py record-gate` 写入 ADAPT-008 的真实门控/谱系记录。
+
+### 2026-12-27 11:31 +08:00 | ADAPT-009 公开状态规则树与确定性动作选择器
+
+- 同步与现场：本轮 11:25 同步结果 `incoming_commits=0`、`MERGE=already_up_to_date`，基线 `d8775b5`，工作树干净；长任务 `pwsh-4e358b4fff3642fc` 仍在运行，11:29 日志显示 E-seed 的 seeds 2000–2007 仍在推进（step 约 60–80），只有 seed-2000 的非终局短摘要，v5 日志尚未生成。未重复启动任何长任务。
+- 适配登记：实现前已写入 ADAPT-009，记录“每决策太慢、需要决策树式自优化工具而非纯 prompt”的触发证据、公开特征边界、E 专属规则、候选 v6 和待门控状态。
+- 实施：新增 `src/spire_rsi/harness/rules.py`，实现 `all/any/not` 规则树、公开观测/合法动作特征提取、`verb/prefix/contains` 动作选择器、首匹配和未命中回退；规则数量/节点/深度/类型/重复 id 均有编译期拒绝。`HarnessRuntime` 编译并暴露规则元数据；`spire_episode.py` 在强制动作旁路之后、LLM 调用之前应用规则，命中记录 `decision_source=harness_rule`、`rule_id`、`deterministic_decisions` 与 `rule_decisions`，未配置规则的 artifact 走原路径。E 臂专属，D 臂拒绝规则。
+- 候选：新增 `configs/harness/e-rule-v6.json`（`h-accb89b91f9fb793`），在 v5 预算/强制旁路基础上加入 `lethal-block` 和 `free-attack` 两条保守规则。因 v5 尚未门控，v6 的 parent 保持种子 `h-65181666de6f282b`；v6 尚未注册或运行评测。
+- 验证：`tests/test_harness_rules.py` 新增 15 项，目标 `tests/test_harness_rules.py + tests/test_harness_runtime.py` 为 `26 passed`；全量 `692 passed in 4.10s`，退出码 0；`ruff check .` 为 `All checks passed!`。本步没有新增模型调用，也没有把规则/候选写成已晋级收益。
+- 决定与下一步：保留 ADAPT-009 引擎和待门控 v6。继续等待当前 E-seed→v5 的 30 种子顺序评测（基线仍在跑）；聚合后先运行真实 `record-gate`，再根据 v5 是否晋级选择 v6 的合法父版本并安排下一轮评测；M2-00/M2-05 仍保持未完成。
