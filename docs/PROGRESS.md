@@ -559,3 +559,13 @@
 - 产物：`artifacts/m2-01/meta-train-c-bounded-notes.json`（本地，不提交）。
 - 下一步：为未来 `meta-train` 逐决策日志补充公开状态快照/摘要与合法动作集合后重跑 M2-01；该扩展实施前登记 `ADAPT`，以免在无状态证据时把假设升级为行为结论。M2-00 仍待真实外环调用，Codex/MiniMax P 组臂仍阻塞。
 - Issue 与交付：`scripts\sync_github_issues.ps1 -UpdateIssues` 退出码 0，Open 3、Closed 2（#2 已关闭；#3 M2 仍显示待办 0/6，M2-01 已在进行中但未勾选完成）。提交 `8bb79f5`（`Add M2-01 train failure signal mining`），直接 `git push origin main` 成功（`e64de7e..8bb79f5`，`PUSH_EXIT=0`）；推送后 `scripts\sync_github.ps1 -Merge` → `worktree_clean=True`、`FETCH=ok`、`incoming_commits=0`、`MERGE=already_up_to_date`、退出码 0，head `8bb79f5`。
+
+### 2026-12-27 08:55 +08:00 | ADAPT-003：决策日志保存公开观测与合法动作
+- 同步与运行核验：本轮开始 `scripts\sync_github.ps1 -Merge` → `worktree_clean=True`、`FETCH=ok`、`incoming_commits=0`、`MERGE=already_up_to_date`、退出码 0，head `899578b`；`job_list` 中无仍在运行的模型批次。
+- 适配登记：新增 `ADAPT-003`（诊断日志，非模型输入）。触发证据是 M2-01 的 10 局 / 1,127 decisions 中状态证据为 0；本次不改 prompt、动作 JSON schema、观测模式、模型或采样参数。
+- 实施：`spire-decision-log-v2` 增加必填 `public_observation`（该步实际渲染给模型的公开 user 消息）与 `legal_actions`（合法动作标签列表），写入前校验；`failure_mining` 将 `public_observation` 计为状态证据。旧 `spire-decision-log-v1` 产物保留原样。
+- 验证：`python -m pytest -q tests\test_protocol.py tests\test_failure_mining.py` → `21 passed`，退出码 0；`python -m ruff check` 目标文件 → `All checks passed!`，退出码 0；全量 `python -m pytest -q` → 退出码 0（614 项，无失败）。
+- 文档与 Issue：更新 `docs/ADAPTATION-LOG.md`、`docs/LLM-PROTOCOL.md`、`docs/TASKS.md`、`docs/M2-01-FAILURE-MINING.md`；`scripts\sync_github_issues.ps1 -UpdateIssues` 退出码 0，Open 3、Closed 2（#3 仍为 M2 0/6；M2-01 进行中）。
+- 诊断实跑：已启动 job `pwsh-0e8e126f93ff45a1`，用 `scripts\eval_llm_val.py --split meta-train --limit 1` 在独立目录 `artifacts/m2-01/state-diagnostic/` 运行 seed 1000；日志 `artifacts/m2-01/state-diagnostic.log`。这是一次诊断轨迹，未作为新的策略对照或晋级证据。
+- 交付：提交 `95ef322`（`Capture public state in decision logs`），直接推送 `899578b..95ef322` 成功、`PUSH_EXIT=0`。
+- 下一步：等该单局结束后读取摘要与决策 JSONL，确认 `public_observation`/`legal_actions` 存在，重跑 M2-01 挖掘并把结果回填；随后按 ADAPT-003 结论决定是否继续扩充 `meta-train` 诊断样本。M2-00 仍待真实外环调用；Codex/MiniMax 本机不可用，P 组对照臂继续单列阻塞。
