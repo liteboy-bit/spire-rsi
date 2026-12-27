@@ -685,3 +685,10 @@
 - 长任务：`pwsh-4e358b4fff3642fc` 仍为 running，未重复启动。E-seed（`h-65181666de6f282b`）已有 16 个终局摘要：种子 2000–2014、2017，结果全部 `LOSS`；`furthest_floor` 8–27，均值 15.63；token 约 10.0 万–63.7 万/局。日志显示 2015、2016、2018–2023 等种子仍在推进；v5 输出目录尚无摘要，顺序评测尚未进入 v5。
 - 记录与判断：更新 `docs/TASKS.md` 的 M2-05 状态和长任务进度；本轮没有新代码变更或新模型调用。E-seed 仍是未完成聚合的运行中观测，不用于门控、晋级或性能收益结论。
 - 下一步：继续只检查同一长任务；等 E-seed 30 局和 v5 30 局聚合后运行真实 `record-gate`。GitHub issue 已刷新（`OPEN=3 CLOSED=2`，#1/#2 closed，#3/#4/#5 open）。
+
+### 2026-12-27 12:55 +08:00 | 定时检查：E-seed 26 个终局全 LOSS，v5 尚未开始
+
+- 同步：`scripts\sync_github.ps1 -Merge` 返回 `worktree_clean=True`、`FETCH=ok`、`incoming_commits=0`、`MERGE=already_up_to_date`，`head=32fd878`，退出码 0。
+- 长任务：`pwsh-4e358b4fff3642fc` 仍为 running，未重复启动。E-seed（`h-65181666de6f282b`）已有 26 个终局摘要，结果全部为 `LOSS`；`furthest_floor` 6–27，均值 13.54；每局 token 约 100,290–636,824。剩余 4 个种子仍在跑；v5 输出目录尚无摘要。
+- 记录与判断：更新 `docs/TASKS.md` 的 M2-05 状态和长任务进度；本轮没有新代码变更或新模型调用。E-seed 仍未完成 30 局聚合，当前结果不用于门控或晋级。
+- 下一步：继续只检查同一长任务；等 E-seed 和 v5 各完成 30 局并生成聚合后运行真实 `record-gate`。GitHub issue 已刷新（`OPEN=3 CLOSED=2`，#1/#2 closed，#3/#4/#5 open）。
