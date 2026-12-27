@@ -619,3 +619,11 @@
 - Issue：`scripts\sync_github_issues.ps1 -UpdateIssues` 退出码 0；Open 3、Closed 2；#3 仍为 `进行中 4/6`（M2-05 尚未完成，不改变计数/关闭状态），#1/#2 已关闭，#4/#5 待办。
 - 未完成/阻塞：真实 RSI 外环生成 D/E 候选、完整 30 个 `meta-val` 种子配对、门控选择与持久性复测记录仍待完成；M2-00 仍待真实 `AdaptationJournal.record_round()` 调用；Codex/MiniMax P 组臂因本机缺少 provider 单列阻塞；M3/M4 待做。
 - 下一步：补真实外环候选生成入口，并把 `record_round()` 接到每个候选 round；先以 D/E 种子及公开运行时跑完整配对或登记首轮无进展，再按 ADAPT-004 门控和 ADAPT-005 账本处理。
+
+### 2026-12-27 10:55 +08:00 | EX Round 4.5：校准盲测与原版锚定侧栏 2×2 实测完成（50 次真实调用）
+- **同步与隔离**：先 fast-forward 合并远端至 `901b8ec`（完整保留合作者 M1-04/07/08 及 M2-00～05 全部改动）；新增独立模块 `src/spire_rsi/explain/round45_eval.py`、`scripts/run_ex_round45.py`、`tests/explain/w6/test_round45_eval.py`，扩展 `general_knowledge.py` 的自伤/多段/首领开场回血/营火遗物标签，不改动合作者主线及旧 Round 4 逻辑。
+- **样本与修复**：在排除 5 个 Round 3 开发局及 Round 4 已曝光 18 屏后的 97 个全新自然屏中抽取 12 屏 `B1` 盲测 + 6 屏 `B3` 原版锚定侧栏（另隔离 2 屏 `REG` 做 Round 4 典型错误定点回归）。彻底修复 `SKIP SKIP`、加入互斥单选声明、补全全部已持有遗物与药水的一行图鉴及营火升级参考，将 `max_tokens` 校准为 `low=4096` / `high=6144`。
+- **真实实跑（DeepSeek 官方 `deepseek-flash`，50/50 HTTP 200，0 重试，共 126,865 tokens）**：
+  - **B3 原版锚定侧栏（24/24 完整交付，0 截断，0 多选误读，0 遗物漏看）**：`R45-A`（`low/EX0`）TTFT P50 `2.01s`（`<=3s` 5/6）、`R45-B`（`low/EX2`）`2.47s`（4/6），但 `low` 档仍有 7 处轻度数值/机制口误（多为数错牌组总张数或漏看血量）；`R45-C`（`high/EX0`）`4.98s`、5/6 零错；**`R45-D`（`high/EX2`）TTFT P50 `4.41s`、全文 `5.34s`、6/6（100%）零机制/零战术/零遗漏错误**。两屏隔离回归 `REG-01`（`1.30s`）与 `REG-02` 均完全根除 Round 4 缺陷。
+  - **B1 全新陌生盲测（20/24 有效交付，9 屏共同有效配对）**：诚实结果显示无附加手写规则的完整底稿 `EX0`（共同有效 Top-1 `55.6%`、Pairwise `68.2%`、Regret `1.245`）优于手写 L2 `EX2`（Top-1 `44.4%`、Pairwise `56.8%`、Regret `1.956`）；`L1` 幕次压力在 `B1-03` 带来正向纠偏，但手写谨慎型 L2 在 `B1-09` 把模型吓离 `欺凌`、在 `B1-12` 古神遗物事件误触发卡牌规则。
+- **决策与验证**：确立 **侧栏 GO（将原版锚定紧凑协议 + 全遗物图鉴 + L0/L1 宏观知识 + 快/稳思考切换回流 `LLMAdvisor`）** 与 **手写 L2 进盲测 NO-GO（待多局自然反事实复现替代）**；详见 [ROUND45-EVAL-REPORT-2026-12-27.md](ex/ROUND45-EVAL-REPORT-2026-12-27.md)。无 Torch CI 匹配环境 `ruff check --no-cache .` 通过，全仓 `pytest -q` 669 项通过。

@@ -488,3 +488,65 @@ def round4_trackb(argv=None):
             result = r4.execute(plan, args.approved_digest, real, client)
     _print(result)
     return 0
+
+
+def round45(argv=None):
+    """Round 4.5 CLI: calibrated B1 blind + anchored B3 sidebar 2x2 + R4 regression."""
+    import os
+
+    import httpx
+    import yaml
+
+    from . import blind_benchmark as bench
+    from . import round45_eval as r45
+    from . import streaming_eval as r4
+
+    parser = argparse.ArgumentParser(prog="run_ex_round45")
+    sub = parser.add_subparsers(dest="stage", required=True)
+    sub.add_parser("preflight")
+    sub.add_parser("score")
+    real_p = sub.add_parser("real")
+    real_p.add_argument("--approved-digest", required=True)
+    real_p.add_argument("--use-wincred", action="store_true")
+    args = parser.parse_args(argv)
+    repo = Path(__file__).resolve().parents[3]
+    artifacts = repo / "artifacts/explain"
+    pre = artifacts / "r45-preflight"
+    real = artifacts / "r45-real"
+    if args.stage == "preflight":
+        result = r45.preflight_r45(repo.parent / "data", artifacts, pre)
+    elif args.stage == "score":
+        result = r45.evaluate_r45(pre, real)
+    else:
+        cfg = yaml.safe_load((repo / "configs/deepseek.local.yaml").read_bytes())["llm"]
+        if (cfg["model"], cfg["base_url"], cfg["api_key_env"]) != (
+            r4.MODEL,
+            r4.BASE,
+            "SPIRE_LLM_API_KEY",
+        ):
+            raise ValueError("unplanned_provider")
+        key = os.environ.get(cfg["api_key_env"])
+        if not key and args.use_wincred:
+            sys.path.insert(0, str(repo.parent))
+            from src.integration.wincred import WindowsCredential, wipe  # type: ignore
+
+            raw = WindowsCredential().read()
+            if raw:
+                key = raw.decode("ascii")
+                wipe(raw)
+        if not key:
+            raise ValueError("missing_official_credential")
+        plan = bench.read(pre / "public/plan.json")
+        with httpx.Client(
+            proxy=r4.PROXY,
+            trust_env=False,
+            timeout=180,
+            follow_redirects=False,
+            headers={
+                "Authorization": "Bearer " + key,
+                "Content-Type": "application/json",
+            },
+        ) as client:
+            result = r45.execute_r45(plan, args.approved_digest, real, client)
+    _print(result)
+    return 0
