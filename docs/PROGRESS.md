@@ -760,3 +760,13 @@
 - GitHub issue：执行 `scripts\sync_github_issues.ps1 -UpdateIssues`，退出码 0；输出 `OPEN=3 CLOSED=2 ISSUES=5`，#1/#2 closed、#3/#4/#5 open。
 - 本轮操作：没有新代码或配置变更，没有重复启动评测，也没有改动正在运行的 v8 artifact；只同步、核对实际进度、更新文档与 issue。
 - 下一步：继续只检查同一 v8 job，待 30/30 和 aggregate 后再生成 detailed gate 并执行真实 `record-gate`；若仍不晋级，按 ADAPT-012 检查规则覆盖率、规则动作质量与更广的公开工具/决策树，不重复预算压缩。
+
+### 2026-12-27 15:55 +08:00 | v8 完成 10/30：部分样本 0 胜，仍无门控
+
+- 同步：`scripts\sync_github.ps1 -Merge` 退出码 1；输出 `worktree_clean=True`、`direct_fetch=failed; retrying_with_local_proxy`、`FETCH=failed`。随后用 SOCKS5 和 HTTP 代理分别重试 `git fetch origin --prune`，均以退出码 128 失败（`TLS connect error: error:00000000:lib(0)::reason(0)`）。`git rev-list --left-right --count HEAD...origin/main` 为 `0 0`，但 `origin/main` 本次未刷新，不能据此确认远端没有新提交。
+- v8 当前唯一长任务：job `pwsh-90bbef4a6e3a405e` 仍在运行。输出目录已有 10 个 `seed-*.json` 终局摘要（seed 2000、2001、2002、2004、2005、2006、2007、2008、2009、2012），最高完成 seed 为 2012；`aggregate.json` 未生成。
+- 部分统计（仅已落盘 10 个种子）：全部 `result_name=LOSS`、0 胜；平均 `furthest_floor=9.9`；共 943 次决策，invalid replies 27（`2.8632%`）、fallback 1（`0.1060%`）、规则决策 145；每局平均 tokens `164,030.6`、平均墙钟 `898.16` 秒。10/10 个种子 `completed=True`、`truncated=False`。
+- 判断：协议指标目前接近基线（E-seed invalid `3.90%`、fallback `0.36%`），但样本仍是较早完成的较短对局，0 胜且平均 floor 低于 E-seed `14.40`；这些数字只反映部分进度，不能作为质量、成本或门控结论。v8 使用基线预算，确认比 v7 慢，继续等待剩余 20 个种子。
+- GitHub issue：`scripts\sync_github_issues.ps1 -UpdateIssues` 退出码 0；输出 `OPEN=3 CLOSED=2 ISSUES=5`，#1/#2 closed、#3/#4/#5 open。
+- 本轮操作：没有重复启动任务、没有修改 v8 artifact 或运行参数；只核对产物、记录部分统计、刷新 issue 并更新文档。本地提交已创建；GitHub fetch 与 push 均因 TLS 连接错误失败，当前 `main` 相对 `origin/main` ahead 1，等待网络恢复后重试推送；未改动运行中的评测。
+- 下一步：继续只检查同一 v8 job；下一周期先重试远端同步与推送；待 30/30 与 aggregate 后生成 detailed gate 并写入真实 `record-gate`。同步故障不改变评测结论，也不重启评测。
