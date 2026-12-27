@@ -1,6 +1,6 @@
 # Spire RSI 任务清单
 
-最后更新：2026-12-27 07:56 +08:00
+最后更新：2026-12-27 08:25 +08:00
 
 ## 维护规则
 
@@ -51,7 +51,7 @@
 
 ## M1：LLM 协议与基线
 
-> 当前执行顺序（覆盖条目编号）：M1-06 已完成；M1-07 运行中；M1-08 已完成并判定不晋级（负结果见报告）。
+> 当前执行顺序（覆盖条目编号）：M1 已全部完成（M1-06/07/08 均有终态证据）；下一步进入 M2-00 外环接入，随后做 M2-01 失败轨迹挖掘。
 
 - [x] **M1-01 数据划分**：确定并落盘 `meta-train` / `meta-val` / `test` 种子范围，封存 `test`。
   - 状态：已完成（2026-12-26 16:37 +08:00）
@@ -97,11 +97,14 @@
   - 单局烟测验收（逐项通过）：seed 2000 / IRONCLAD / A10，DSH `0.2.2-alpha.2`；`summary.json` 为 `LOSS`、`completed=true`、`terminal=true`、`error=null`；470 decisions、471 tool calls、0 tool errors、0 invalid actions；`furthest_floor=43`、`final_floor=43`，与 `decisions.jsonl` 的 `after_total_floor` 最大值和末条 `total_floor`=43 一致；MCP 工具日志只出现 `observe`（1）与 `step`（470），DSH 事件流只出现 `mcp__spire__observe`（1）与 `mcp__spire__step`（470），参数仅 `action_index`；`unauthorized_tool_calls` 为空；`process.json` 的 `dsh_exit=0`，DSH 事件终态 `final.reason.kind=completed`，无 error 事件。
   - DSH 用量与墙钟：DSH 事件 472 个 usage step，input 664,661 / output 149,298 / reported total 17,532,039（`totalTokens` 含缓存读取口径）；MCP 会话墙钟 1,525.129 秒、DSH 进程墙钟 1,528.527 秒。汇总产物 `artifacts/p-group/m1-06-summary.json`，退出码 0。
   - 证据：`artifacts/p-group/m1-06/seed-2000/`（`summary.json`、`process.json`、`decisions.jsonl`、`tool_calls.jsonl`、`dsh-events.jsonl`、`dsh-stderr.log`）；`src/spire_rsi/p_group/`、`scripts/p_group_mcp_server.py`、`scripts/run_p_group_dsh.ps1`、`configs/dsh-spire-p.patch.yml`、`tests/test_p_group_mcp.py`、`docs/P-GROUP-COMPARISON.md`。
-- [ ] **M1-07 P 组现成 harness 产品对照**：在 `meta-val` 配对种子上运行 DSH、Codex、MiniMax（各自默认模型；支持时附加同一 `deepseek-v4.1-flash` 子臂），与 B/C 分表比较。
-  - 状态：运行中（2026-12-27 07:56 +08:00 复查：job `pwsh-4125ec614ebc4216` 仍 running；`artifacts/p-group/m1-07` 有 25 个种子目录，21 个完成、4 个进行中；已完成局全部 `LOSS`、0 tool error、0 invalid，interim 楼层合计 391、均值 18.62、最高 40；无失败归档；Codex/MiniMax 因本机未安装单列阻塞）
-  - 随机性观察：同种子 seed 2000 的 M1-06 烟测为 43 层/470 decisions，M1-07 批次为 11 层/125 decisions；P-DSH 不是确定性策略，单种子 rollout 不能当作确定性配对估计，需在对照中报告此限制。
-  - 验收：每个可用产品报告 30 个种子的胜率、Wilson 95% CI、非法动作、工具调用/失败、token/费用、延迟和产品版本；P 组不并入 A–G 主表，不作为 RSI 训练/验证材料；阻塞产品单列。
-  - 证据：进行中（DSH 21/30 完成）；终态后生成 `artifacts/p-group/m1-07-summary.json` 与配对比较。
+- [x] **M1-07 P 组现成 harness 产品对照**：在 `meta-val` 配对种子上运行 DSH、Codex、MiniMax（各自默认模型；支持时附加同一 `deepseek-v4.1-flash` 子臂），与 B/C 分表比较。
+  - 状态：已完成（2026-12-27 08:23 +08:00，后台 job `pwsh-4125ec614ebc4216` 退出码 0，`batch complete: 30/30 failed=0`）
+  - 结果：唯一可用产品 DSH `0.2.2-alpha.2`（`deepseek-v4.1-flash`、`reasoningEffort=medium`）30/30 终局、0 run error、30 `LOSS`；win rate 0.0（Wilson 95% CI [0.0, 0.1135]）；最高楼层均值 18.70、最大 40（seed 2005/2021）、最小 6；6,063 decisions；MCP 非法动作 0、未授权工具调用 0；MCP 工具错误 0。
+  - 用量与延迟：DSH 报告 input 8,483,996 / output 2,223,589 / total 208,068,737（`totalTokens` 含缓存读取，与 B/C 记账口径不同）；平均进程墙钟 632.99 秒、MCP 墙钟 628.92 秒。
+  - 对照（探索性，非确定性配对）：楼层均值 B 12.67 → P-DSH 18.70（配对均值差 +6.03，bootstrap 95% CI [+2.40, +9.77]，18 升/5 降/7 平，精确符号检验 p=0.0106）；C 12.40 → 18.70（+6.30，CI [+2.43, +10.43]，18/6/6，p=0.0227）。胜率均为 0，P-DSH 不并入 A–G 主表、不作为 RSI 训练/验证/晋级依据。
+  - 异常与限制：seed 2000 发生 MCP 连接关闭后 DSH 重连并从头发起最终局（3 个 DSH `tool_result` 错误；首个连接 22 decisions，最终局 125 decisions、floor 11）；最终摘要只计最终局，DSH 工具/ token 计入重连前消耗，故 MCP 与 DSH 事件工具数有 3 observe/21 step 差异；无未授权调用。DSH 同种子非确定性（seed 2000 烟测 43 层 vs 批次 11 层）。Codex、MiniMax 因本机未安装 `codex`/`minimax`/`codex-cli` 阻塞并单列，未伪造结果。
+  - 验收：30 份逐局摘要的终局、楼层、决策数、工具白名单/参数、DSH 终态均通过检查（`PER_SEED_BAD_CHECKS []`）；汇总为 `artifacts/p-group/m1-07-summary.json`，30 个 `dsh_exit=0`、`missing_seeds=[]`。
+  - 报告与证据：`docs/M1-07-P-GROUP-REPORT.md`；`artifacts/p-group/m1-07/`（30 个种子目录）、`artifacts/p-group/m1-07-summary.json`、`artifacts/p-group/m1-07-batch.log`。
 - [x] **M1-08 B2 完整公开观测诊断臂**：在不加 notes、技能或派生摘要的前提下，补全模型可见的牌组与牌堆内容，隔离测量观测完整性。
   - 状态：已完成（2026-12-27 06:30 +08:00，后台 job `pwsh-dd158afa08714ff8` 退出码 0）；**负结果，不晋级**。
   - 结果：30/30 completed、0 error、30 `LOSS`；win rate 0.0，Wilson 95% CI [0.0, 0.1135]；最高楼层均值 12.73、最大 33（seed 2021）；3,523 decisions、3,708 requests、invalid 200（5.39%）、repairs 185、fallbacks 15；总 token 9,158,811；平均单次 12.86 s、平均单局墙钟 1,591.29 s。

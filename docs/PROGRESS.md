@@ -525,3 +525,14 @@
 - 完成局：21/21 `LOSS`、0 tool error、0 invalid actions；interim 楼层合计 391、均值 18.62、最高 40（seed 2005；seed 2013/2016 为 33）；此结果仍不能替代 30 局终态聚合。
 - Issue：`scripts/sync_github_issues.ps1 -UpdateIssues` 退出码 0；状态无变化，Open 4、Closed 1，M1 7/8 进行中。
 - 下一步：继续等待同一批次 job 终态后核对 30/30 验收；P-DSH 随机性限制保持记录，未重复启动其他长时间任务。
+
+### 2026-12-27 08:25 +08:00 | M1-07 终态：DSH 30/30，全部 LOSS，完成验收
+- 终态：job `pwsh-4125ec614ebc4216` 完成（exit 0），输出 `batch complete: 30/30 failed=0`；同步 `scripts\sync_github.ps1 -Merge` 为 `FETCH=ok`、`incoming_commits=0`、`MERGE=already_up_to_date`，head `4e8d5df`。
+- 聚合：`python scripts\summarize_p_group.py ... --output artifacts\p-group\m1-07-summary.json` 退出码 0；`n_attempted=30`、`n_completed=30`、`n_valid=30`、`n_errors=0`、`missing_seeds=[]`。DSH `0.2.2-alpha.2` / `deepseek-v4.1-flash` / `medium`；30 LOSS，胜率 0.0，Wilson 95% CI [0.0, 0.1135]；最高楼层均值 18.70、最大 40（seed 2005/2021）；6,063 decisions。
+- 资源：DSH 事件 input 8,483,996 / output 2,223,589 / reported total 208,068,737（含缓存读取，口径不同于 B/C）；平均进程墙钟 632.99 秒、MCP 墙钟 628.92 秒；MCP 非法动作 0、未授权工具调用 0、MCP 工具错误 0。
+- 逐局校验：30 份摘要的 completed/terminal、终局类型、decisions、`furthest_floor`（decisions 的 `after_total_floor` 最大值）、末条 `total_floor`、工具/参数白名单与 DSH 终态全部通过，`PER_SEED_BAD_CHECKS []`；汇总中全部 `dsh_exit=0`。
+- 对照：P-DSH − B 楼层均值差 +6.03（bootstrap 95% CI [+2.40,+9.77]，18 升/5 降/7 平，精确符号检验 p=0.0106）；P-DSH − C +6.30（CI [+2.43,+10.43]，18/6/6，p=0.0227）。胜率全部为 0；因 P-DSH 非确定性且未独立复测，只作探索性说明，不并入 A–G，不作为 RSI 晋级依据。
+- 异常：seed 2000 的 MCP 连接关闭（3 个 DSH `tool_result` 错误），DSH 重连并从头重开，最终 125 decisions / floor 11；host 日志首个连接 22 decisions。最终摘要只计最终局，DSH 工具/token 计入重连前消耗（MCP 与 DSH 工具数差 3 observe/21 step）；无未授权调用。
+- 文档：新增 `docs/M1-07-P-GROUP-REPORT.md`；`docs/TASKS.md` 将 M1-07 标为完成并记录 Codex/MiniMax 阻塞；P-DSH 随机性限制（seed 2000 烟测 43 层 vs 批次 11 层）保留。
+- Issue：`sync_github_issues.ps1 -UpdateIssues` 将 M1 标为已完成 8/8 并关闭 #2；首次刷新写出的计数是更新前的旧快照，第二次刷新后确认 Open 3、Closed 2，#2 为 closed。
+- 下一步：M1 完成，进入 M2-00 外环停滞反馈接入（已有策略状态机与单测，待接入运行产物）；Codex/MiniMax 仍阻塞并单列。

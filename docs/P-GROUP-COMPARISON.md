@@ -65,6 +65,12 @@ python .\scripts\summarize_p_group.py `
   --output artifacts\p-group\m1-07-summary.json
 ```
 
+### 30 种子结果（2026-12-27 08:25 +08:00，已完成）
+
+DSH 30/30 终局、30 `LOSS`、0 run error；最高楼层均值 18.70、最大 40；胜率 0.0，Wilson 95% CI [0.0, 0.1135]；6,063 decisions，MCP 非法动作 0、未授权工具调用 0。相对 B/C 的探索性楼层均值差为 +6.03/+6.30，完整统计、异常与限制见 [M1-07 报告](M1-07-P-GROUP-REPORT.md)。终态聚合在 `artifacts/p-group/m1-07-summary.json`（不提交产物）。
+
+seed 2000 在批次中发生一次 MCP 连接断开（3 个 DSH `tool_result` 错误），DSH 重连后从头重开并最终以 125 decisions、floor 11 终局；DSH 事件工具/token 计入重连前消耗，最终 `summary.json` 只计最终局。该局因此不是无异常的干净 rollout，但最终终局合法性检查通过。
+
 ## 指标
 
 - 胜率与 Wilson 95% 置信区间；按种子列出 `furthest_floor`，报告均值、最大值和逐种子值。
