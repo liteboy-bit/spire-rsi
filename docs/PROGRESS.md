@@ -930,3 +930,12 @@
 - GitHub issue：`scripts/sync_github_issues.ps1 -UpdateIssues` 退出码 0；输出 `OPEN=3 CLOSED=2 ISSUES=5`，#1/#2 closed、#3/#4/#5 open；`docs/GITHUB-ISSUES.md` 已刷新至 05:25。
 - 提交与推送：本轮检查记录已提交；直连 push 退出码 128（Recv failure: Connection was reset），本地代理 push 退出码 128（TLS connect error）；当前本地领先 `origin/main` 3 个提交，工作区 clean，未强推或 rebase，留待下一轮重试。
 - 下一步：继续只监控同一 v10 job；30/30 后生成详细配对门控；若被拒绝且 `rounds_without_progress=3`，按规则进入停滞评审。
+
+### 2026-12-28 05:55 +08:00 | 定时检查：v10 完成 29/30，等待最后一个种子
+
+- 同步：`sync_github.ps1 -Merge` 退出码 3；`FETCH=ok`、`incoming_commits=0`、`MERGE=blocked_diverged`；同步前工作区 clean、`HEAD...origin/main=3 0`（此前三轮提交未推送），远端无新增提交，未合并、未 rebase、未强推。随后直连 push 退出码 128（Recv failure: Connection was reset），本地代理 push 退出码 128（TLS connect error），当前本地仍领先 3 个提交。
+- 当前唯一长任务：job `pwsh-a75fcaff703447ae` 仍为 running。05:55 检查输出目录有 29 个终局摘要：seed 2000–2026、2028、2029 全部 `LOSS`，floor 范围 6–29（seed 2026 floor 29），中间平均 12.8276；累计 29/30、0 error、0 胜；合计 3,648 decisions、542 rule decisions；仅 seed 2027 在跑，日志到 step 270；日志无 HTTP 403、`Consumer is forbidden`、Traceback 或 `LLMRequestError` 匹配。未启动其他长任务。
+- 结果边界：仍为中间快照，未见完整 aggregate，未运行详细门控或 `record-gate`；不以 29 局结果判断 v10 质量或成本。
+- GitHub issue：`scripts/sync_github_issues.ps1 -UpdateIssues` 退出码 0；输出 `OPEN=3 CLOSED=2 ISSUES=5`，#1/#2 closed、#3/#4/#5 open；`docs/GITHUB-ISSUES.md` 已刷新至 05:55。
+- 提交与推送：本轮检查记录已提交；直连 push 退出码 128（连接超时），本地代理 push 退出码 128（TLS connect error）；当前本地领先 `origin/main` 4 个提交，工作区 clean，未强推或 rebase，留待下一轮重试。
+- 下一步：继续只监控同一 v10 job；2027 完成后读取完整 aggregate 并生成详细配对门控；若被拒绝且 `rounds_without_progress=3`，按规则进入停滞评审。
