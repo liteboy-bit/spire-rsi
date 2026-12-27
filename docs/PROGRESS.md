@@ -866,3 +866,16 @@
 - 结果边界：首轮 `aggregate.json` 仍为 5/30、25 error 的失败快照，修改时间 2026-12-27 17:48:32；续跑尚未结束，未生成完整聚合，未运行门控或 `record-gate`。
 - GitHub issue：`scripts/sync_github_issues.ps1 -UpdateIssues` 退出码 0；输出 `OPEN=3 CLOSED=2 ISSUES=5`，#1/#2 closed、#3/#4/#5 open；`docs/GITHUB-ISSUES.md` 已刷新至 02:25。
 - 下一步：继续只检查同一 v9 job；等最后两个种子和完整 aggregate 后立即运行详细配对门控，并执行真实 `record-gate` 与谱系记录。推送重试继续保留。
+
+### 2026-12-28 02:36 +08:00 | v9 完成并被门控拒绝；v10 规则质量候选已注册启动
+
+- 同步：`sync_github.ps1 -Merge` 退出码 1；直接 fetch 失败，经本地代理重试仍为 `FETCH=failed`；`worktree_clean=False`（本轮规则代码、测试与 v10 配置尚未提交），未改动远端，同步前 `HEAD...origin/main=0 0`。
+- v9 终态：续跑 job `pwsh-83e0a3b1546b471e` 已完成，退出码 0；30/30、0 error、0 胜 30 负；平均 `furthest_floor=11.6667`（E-seed `14.40`），最大 28；invalid 116（4.0888%）、fallback 7（0.2171%）；3,225 decisions、2,837 requests；每局 tokens `195,101.13`、每局墙钟 `1,068.53` 秒，batch `7,393.08` 秒。
+- v9 门控：详细门控 `artifacts/gates/m2-05-v9-detailed-gate.json` 配对均值差 `-2.7333`、95% CI `[-5.6333,0.3000]`、Holm p `0.0960`，拒绝原因为主指标差不为正、CI 下界不为正、Holm p 超阈值；invalid/fallback/token/wall 护栏全部通过。真实 `record-gate` 写入 `lineage:evt-000011`（round `m2-05-v9-e-seed-paired-1`），`selected=None`、`promoted=false`、`rounds_without_progress=2`、`pending_trigger=none`，incumbent 仍为 E-seed `h-65181666de6f282b`。
+- v9 规则分析：COMBAT 2,192 决策中 `free-attack=373`、`lethal-block=124`、LLM=1,695；124 次强制格挡仅 4 次能用单张牌覆盖 incoming，120 次不足。3,225 决策中 174 个含动态 `{HitCount:choose(2):twice|2 times}` 标签（232 次），旧解析低估多段伤害。
+- v10 实施（ADAPT-014）：补齐动态 HitCount 总伤害解析；新增 `has_lethal_attack`/`can_full_block` 与 `lethal` selector，仅在单敌人且公开伤害覆盖 HP+格挡时强制致死攻击；`lethal-block` 仅在单张格挡完全覆盖 incoming 时触发。规则顺序 `lethal-attack-single`、`lethal-block`、`free-attack`、`end-turn-no-playables`；`configs/harness/e-rule-v10.json` 版本 `h-3059eb30c6239d53`，parent 为 E-seed，注册返回 `lineage_events=12`。
+- 验证：`python -m ruff check src tests` → `All checks passed!`、退出码 0；`$env:PYTHONPATH='src'; python -m pytest` → `706 passed in 4.23s`、退出码 0。v10 日志回放：规则命中 `lethal-attack-single=134`、`lethal-block=4`、`free-attack=349`、LLM=1,705；仅用于检查作用面，不作质量结论。
+- 当前唯一长任务：v10 30 种子评测 job `pwsh-a75fcaff703447ae` 已启动；输出 `artifacts/llm-eval/m2-05-e-h-3059eb30c6239d53-meta-val`，日志 `artifacts/llm-eval/m2-05-v10.log`；启动后已看到 seed 2000–2003 的 start 记录。未启动其他长任务。
+- GitHub issue：`scripts/sync_github_issues.ps1 -UpdateIssues` 退出码 0；输出 `OPEN=3 CLOSED=2 ISSUES=5`，#1/#2 closed、#3/#4/#5 open；`docs/GITHUB-ISSUES.md` 已刷新至 02:36。
+- 提交与推送：本轮规则代码、测试、v10 配置与文档已提交；直连 push 退出码 128（连接 github.com:443 超时），经本地代理重试退出码 128（`SSL_ERROR_SYSCALL`）；当前本地领先 `origin/main` 1 个提交，工作区 clean，未强推或 rebase，留待下一轮重试。
+- 下一步：仅监控同一 v10 job，30/30 后生成详细配对门控，若被拒绝且 `rounds_without_progress=3` 则按规则进入停滞评审，不提前启动下一轮评测；GitHub 推送继续重试。

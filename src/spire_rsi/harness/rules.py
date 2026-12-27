@@ -5,7 +5,8 @@ features derived only from the public observation and legal action labels, and
 used before a model call.  A matched rule selects a legal label that satisfies
 its action selector, optionally choosing the highest public damage or block
 value; ties keep host order.  An unmatched condition or selector falls through
-to the next rule and finally to the language model.
+to the next rule and finally to the language model.  A lethal selector filters
+to attacks whose public damage covers the target's public HP and block.
 """
 
 from __future__ import annotations
@@ -40,6 +41,8 @@ FEATURE_TYPES: dict[str, str] = {
     "action_count": "number",
     "end_turn_index": "number",
     "lethal_incoming": "bool",
+    "has_lethal_attack": "bool",
+    "can_full_block": "bool",
     "has_end_turn": "bool",
     "has_potion_action": "bool",
 }
@@ -48,6 +51,11 @@ BOOL_OPS = frozenset({"eq", "ne"})
 STRING_OPS = frozenset({"eq", "ne", "contains"})
 _DAMAGE_RE = re.compile(r"\bDeal (\d+) damage\b(?:\s+(\d+)\s+times)?", re.IGNORECASE)
 _BLOCK_RE = re.compile(r"\bGain (\d+) Block\b", re.IGNORECASE)
+_HITCOUNT_RE = re.compile(r"\{HitCount:choose\((\d+)\):[^}]*\}", re.IGNORECASE)
+_TARGET_RE = re.compile(
+    r"->\s+creature#\d+.*?\bHP (\d+)/(\d+)(?:\s+block (\d+))?",
+    re.IGNORECASE,
+)
 
 
 def _damage_value(label: str) -> int:
@@ -57,7 +65,23 @@ def _damage_value(label: str) -> int:
     value = int(match.group(1))
     if match.group(2) is not None:
         value *= int(match.group(2))
+    else:
+        hitcount = _HITCOUNT_RE.match(label[match.end() :].lstrip())
+        if hitcount:
+            value *= int(hitcount.group(1))
     return value
+
+
+def _is_lethal_attack(label: str) -> bool:
+    if not label.startswith("PLAY_CARD ") or "[Attack]" not in label:
+        return False
+    damage = _damage_value(label)
+    target = _TARGET_RE.search(label)
+    if damage <= 0 or not target:
+        return False
+    hp = int(target.group(1))
+    target_block = int(target.group(3) or 0)
+    return damage >= hp + target_block
 
 
 def _block_value(label: str) -> int:
@@ -130,6 +154,7 @@ class ActionSelector:
     contains: tuple[str, ...]
     max_damage: bool = False
     max_block: bool = False
+    lethal: bool = False
 
     def first_match(self, labels: list[str]) -> int | None:
         matches: list[int] = []
@@ -139,6 +164,8 @@ class ActionSelector:
             if self.prefix is not None and not label.startswith(self.prefix):
                 continue
             if any(term not in label for term in self.contains):
+                continue
+            if self.lethal and not _is_lethal_attack(label):
                 continue
             matches.append(index)
         if not matches:
@@ -303,7 +330,9 @@ def _parse_condition(raw: Any, *, depth: int, state: _ParseState) -> Condition:
 def _parse_selector(raw: Any, position: int) -> ActionSelector:
     if not isinstance(raw, dict) or not raw:
         raise HarnessRuleError(f"rule[{position}].action must be a non-empty object")
-    unknown = sorted(set(raw) - {"verb", "prefix", "contains", "max_damage", "max_block"})
+    unknown = sorted(
+        set(raw) - {"verb", "prefix", "contains", "max_damage", "max_block", "lethal"}
+    )
     if unknown:
         raise HarnessRuleError(f"rule[{position}].action has unsupported keys: {unknown}")
     verb = raw.get("verb")
@@ -311,13 +340,20 @@ def _parse_selector(raw: Any, position: int) -> ActionSelector:
     contains_raw = raw.get("contains", [])
     max_damage = raw.get("max_damage", False)
     max_block = raw.get("max_block", False)
+    lethal = raw.get("lethal", False)
     if not isinstance(max_damage, bool) or not isinstance(max_block, bool):
         raise HarnessRuleError(
             f"rule[{position}].action max_damage/max_block must be boolean"
         )
+    if not isinstance(lethal, bool):
+        raise HarnessRuleError(f"rule[{position}].action lethal must be boolean")
     if max_damage and max_block:
         raise HarnessRuleError(
             f"rule[{position}].action cannot combine max_damage and max_block"
+        )
+    if lethal and max_block:
+        raise HarnessRuleError(
+            f"rule[{position}].action cannot combine lethal and max_block"
         )
     if verb is not None and (
         not isinstance(verb, str) or not verb or len(verb) > MAX_TERM_CHARS
@@ -345,6 +381,7 @@ def _parse_selector(raw: Any, position: int) -> ActionSelector:
         and not contains
         and not max_damage
         and not max_block
+        and not lethal
     ):
         raise HarnessRuleError(f"rule[{position}].action must constrain at least one term")
     return ActionSelector(
@@ -353,6 +390,7 @@ def _parse_selector(raw: Any, position: int) -> ActionSelector:
         contains=tuple(contains),
         max_damage=max_damage,
         max_block=max_block,
+        lethal=lethal,
     )
 
 
@@ -413,6 +451,11 @@ def public_features(
         for label in legal_actions
         if label.startswith("PLAY_CARD ") and "Gain" in label and "Block" in label
     )
+    block_values = [
+        _block_value(label)
+        for label in legal_actions
+        if label.startswith("PLAY_CARD ") and "Gain" in label and "Block" in label
+    ]
     potion_actions = sum(1 for label in legal_actions if label.startswith("USE_POTION "))
     end_turn_index = next(
         (index for index, label in enumerate(legal_actions) if label == "END_TURN"), -1
@@ -437,6 +480,9 @@ def public_features(
         "action_count": len(legal_actions),
         "end_turn_index": end_turn_index,
         "lethal_incoming": hp > 0 and unblocked_damage >= hp,
+        "has_lethal_attack": any(_is_lethal_attack(label) for label in legal_actions),
+        "can_full_block": unblocked_damage > 0
+        and any(value >= unblocked_damage for value in block_values),
         "has_end_turn": end_turn_index >= 0,
         "has_potion_action": potion_actions > 0,
     }

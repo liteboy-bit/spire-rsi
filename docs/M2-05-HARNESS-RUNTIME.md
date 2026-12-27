@@ -51,7 +51,8 @@ D 中出现 E 专属区段会被拒绝；未知区段、未知键、禁用泄漏
 - v7 保持 v6 规则树和工具不变，只把预算按决策类别重排：COMBAT/CARD_SELECT/EVENT 用 `medium/4096/120`，SHOP/CARD_REWARD 用 `low/2048/60`，REST/TREASURE 用 `low/1024/45`，默认 `none/768/45`。30 种子结果：0 胜、平均 floor `10.33`、invalid `9.9958%`、fallback `1.4762%`；配对均值差 `-4.0667`、95% CI `[-6.4333,-1.6333]`、Holm p `0.0031`，因主指标/CI、invalid 和 fallback 护栏被拒（`lineage:evt-000007`）。提高输出预算没有消除长度截断，继续压缩预算的方向已由 ADAPT-012 停止。
 - v5 的 invalid/fallback 护栏方向已由 ADAPT-010 修正；v6 报告由修复后的门控代码生成。v6 的 invalid 增量 `+0.0467` 超过 0.02，即使主指标不降至负值也会被该护栏单独拦截；v7 的 invalid 增量 `+0.0610` 与 fallback 增量 `+0.0112` 同样超限。
 - v8（ADAPT-012）在 E-seed 上只加入同一规则树，推理预算恢复基线 `xhigh/8192/180`，不启用强制动作旁路，以隔离规则树贡献。30 种子完成：0 胜、平均 floor `12.3333`、invalid `4.9421%`、fallback `0.3836%`；配对均值差 `-2.0667`、95% CI `[-4.5333,0.3667]`、Holm p `0.1232`，因主指标/CI/p 值被拒（`lineage:evt-000009`），护栏全部通过。30 局 3,650 决策中规则命中 597 次（`free-attack=492`、`lethal-block=105`）。
-- v9（ADAPT-013）修正 v8 的首匹配问题：`ActionSelector` 新增 `max_damage`/`max_block`，从公开动作标签解析总攻击伤害（`Deal N damage`，含 `N times` 倍率）与格挡值，选择最高分动作；没有正分候选时回退 LLM。新增 `end-turn-no-playables` 规则（无可出牌、无药水且存在 END_TURN）。v9 已注册（`lineage_events=10`）并启动 30 种子评测，推理预算保持基线、未启用强制动作旁路；首轮 5/30 后 25 局遇 HTTP 403（`Consumer is forbidden`），00:26 以 4 workers 续跑同一输出目录，结果待完整 aggregate 后回填。全量测试 `700 passed`，Ruff 通过。
+- v9（ADAPT-013）修正 v8 的首匹配问题：`ActionSelector` 新增 `max_damage`/`max_block`，从公开动作标签解析总攻击伤害（`Deal N damage`，含数字 `N times` 倍率）与格挡值，选择最高分动作；没有正分候选时回退 LLM。新增 `end-turn-no-playables` 规则（无可出牌、无药水且存在 END_TURN）。v9 已注册（`lineage_events=10`）并完成 30 种子评测：30/30、0 error，0 胜 30 负，平均 `furthest_floor=11.6667`，invalid `4.0888%`、fallback `0.2171%`，每局 tokens `195,101.13`、每局墙钟 `1,068.53` 秒。详细门控配对均值差 `-2.7333`、95% CI `[-5.6333,0.3000]`、Holm p `0.0960`，主指标未通过、护栏全部通过；`record-gate` 写入 `lineage:evt-000011`，`selected=None`、`promoted=false`、`rounds_without_progress=2`。
+- v10（ADAPT-014）修复 v9 的两类规则质量缺口：动态 `{HitCount:choose(2):twice|2 times}` 计入总攻击伤害；新增公开 `has_lethal_attack`/`can_full_block` 特征与 `lethal` selector，仅在单敌人且公开伤害覆盖 HP+格挡时强制致死攻击，`lethal-block` 仅在单张格挡足以完全防住 incoming 时触发。规则顺序为 `lethal-attack-single`、`lethal-block`、`free-attack`、`end-turn-no-playables`；候选 `configs/harness/e-rule-v10.json`（`h-3059eb30c6239d53`，parent 仍为 E-seed），已注册（`lineage_events=12`）并启动 30 种子评测，输出 `artifacts/llm-eval/m2-05-e-h-3059eb30c6239d53-meta-val`；当前唯一长任务 job `pwsh-a75fcaff703447ae`，全量 `706 passed`、Ruff 通过。
 
 ## 使用
 
@@ -74,7 +75,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\with_dsh_gateway.p
 
 ## 限制与下一步
 
-- 当前控制流仍以单步 `single_decision`、公开状态规则树为主；v8 正在做 30 种子 `meta-val` 评测，v8 不启用语义强制动作旁路。
-- 工具是对公开文本的确定性解析，格式变化时应先补测试，不能把解析失败当成策略信号。ADAPT-007/009/011/012 的候选必须经完整 30 种子配对门控后才能称为晋级；v5/v6/v7 已完成完整评测并被拒绝，不能把成本下降当成质量提升。
-- E-seed、v5、v6、v7 已完成真实 30 种子 E 臂评测和门控；D 臂 30 种子对照、v8 门控与持久性复测尚未完成，M2-05 仍为进行中。
-- M2-00 已写入三轮真实 `record_round()`（v7 后 `rounds_without_progress=3`、`trigger=review`）；ADAPT-012 真实评审已完成并写回 `reviews.jsonl`，状态恢复为 `rounds_without_progress=0`、`pending_trigger=none`。真实晋级分支仍需后续验证。
+- 当前控制流仍以单步 `single_decision`、公开状态规则树为主；v10 正在做 30 种子 `meta-val` 评测，推理预算保持基线，未启用强制动作旁路。
+- 工具是对公开文本的确定性解析，格式变化时应先补测试，不能把解析失败当成策略信号。ADAPT-007/009/011/012/013/014 的候选必须经完整 30 种子配对门控后才能称为晋级；v5/v6/v7/v8/v9 已完成完整评测并被拒绝，不能把成本下降当成质量提升或把规则命中率当成收益证据。
+- E-seed、v5、v6、v7、v8、v9 已完成真实 30 种子 E 臂评测和门控；v10 评测中；D 臂 30 种子对照、持久性复测尚未完成，M2-05 仍为进行中。
+- M2-00 已写入真实 `record_round()`（v7 后曾为 `rounds_without_progress=3`、`trigger=review`；ADAPT-012 评审后清零）；v9 门控后状态为 `rounds_without_progress=2`、`pending_trigger=none`，incumbent 仍为 E-seed。真实晋级分支仍需后续验证。

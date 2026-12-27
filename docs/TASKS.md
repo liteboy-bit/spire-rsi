@@ -51,7 +51,7 @@
 
 ## M1：LLM 协议与基线
 
-> 当前执行顺序（覆盖条目编号）：M1 已全部完成（M1-06/07/08 均有终态证据）。M2-01 已完成最小可观测失败挖掘（ADAPT-003 实跑验证公开状态与合法动作证据）；M2-02 的原子化编辑核心已完成并有测试；M2-03 的配对评测与统计门控已实现并用历史 aggregate 复核，真实 v5 门控暴露的 invalid/fallback 护栏方向错误已按 ADAPT-010 修正；M2-04 的谱系归档与复测记录核心已完成；当前执行 M2-05：D/E artifact 已接入实际评测 runner，真实外环入口已接通（ADAPT-008），E-seed 与 v5/v6/v7/v8 的 30 种子配对门控已写入（v5/v6/v7/v8 不晋级；三轮停滞评审已按 ADAPT-012 完成）；v9 规则动作排序候选已注册并启动；首轮完成 5/30 后 25 局遇 HTTP 403；4 workers 续跑中，当前总完成 28/30、无新 403（ADAPT-013）；D 臂与持久性复测待做。M2-00 状态机、运行 JSON/JSONL 台账与真实外环入口已实现，最近一次记录后 rounds_without_progress=1、pending_trigger=none，尚无真实晋级。
+> 当前执行顺序（覆盖条目编号）：M1 已全部完成（M1-06/07/08 均有终态证据）。M2-01 已完成最小可观测失败挖掘（ADAPT-003 实跑验证公开状态与合法动作证据）；M2-02 的原子化编辑核心已完成并有测试；M2-03 的配对评测与统计门控已实现并用历史 aggregate 复核，真实 v5 门控暴露的 invalid/fallback 护栏方向错误已按 ADAPT-010 修正；M2-04 的谱系归档与复测记录核心已完成；当前执行 M2-05：D/E artifact 已接入实际评测 runner，真实外环入口已接通（ADAPT-008），E-seed 与 v5/v6/v7/v8/v9 的 30 种子配对门控已写入（v5/v6/v7/v8/v9 均不晋级；三轮停滞评审已按 ADAPT-012 完成）；v9 30/30 完成后被门控拒绝，`rounds_without_progress=2`；v10 规则动作质量候选已注册并启动 30 种子评测（ADAPT-014）；D 臂与持久性复测待做。M2-00 状态机、运行 JSON/JSONL 台账与真实外环入口已实现，最近一次记录后 `rounds_without_progress=2`、`pending_trigger=none`，尚无真实晋级。
 
 - [x] **M1-01 数据划分**：确定并落盘 `meta-train` / `meta-val` / `test` 种子范围，封存 `test`。
   - 状态：已完成（2026-12-26 16:37 +08:00）
@@ -122,13 +122,14 @@
 ## M2：最小 RSI 闭环
 
 - [ ] **M2-00 停滞反馈与适配评审**：连续无晋级时强制评审并修改适配，禁止无限重复同类失败编辑。
-  - 状态：进行中（2026-12-27 17:35 +08:00；v5/v6/v7/v8 四轮真实门控均未晋级；三轮停滞评审已按 ADAPT-012 完成 `revise_harness`，评审后 `rounds_without_progress=0`；v8 新门控记录后为 `rounds_without_progress=1`、`pending_trigger=none`；v9 已注册并评测中；真实晋级分支仍待验证）
+  - 状态：进行中（2026-12-28 02:36 +08:00；v5/v6/v7/v8/v9 五轮真实门控均未晋级；三轮停滞评审已按 ADAPT-012 完成 `revise_harness`，评审后 `rounds_without_progress=0`；v8 门控后为 1，v9 门控后为 `rounds_without_progress=2`、`pending_trigger=none`；v10 已注册并评测中；真实晋级分支仍待验证）
   - 规则：连续 3 轮无晋级触发普通评审，连续 5 轮触发强制评审；评审未完成时不得生成新 round；真正修改后清零，`CONTINUE` 保留计数，强制评审不得原样继续。阈值、评审选择和台账规则见 [ADAPTATION-LOG.md](ADAPTATION-LOG.md)。
   - 实施：新增 `src/spire_rsi/adaptation.py`（`StagnationPolicy`、`StagnationTracker`、审计快照）与 `tests/test_adaptation.py`；新增 `src/spire_rsi/adaptation_journal.py`（`AdaptationJournal`：原子写入运行 JSON、逐事件追加 JSONL 台账、重启恢复、前缀崩溃修复、策略/run_id 不一致拒绝）与 `tests/test_adaptation_journal.py`。
   - 外环接线（ADAPT-008）：新增 `src/spire_rsi/outer_loop.py` 与 `scripts/run_harness_rsi.py`。`record_gate()` 校验 incumbent 与 pending review，先写 `LineageArchive.record_gate()`，仅谱系接受时晋级，再调用 `AdaptationJournal.record_round()`；`record_review()` 转发真实评审写入。CLI 提供 `init/register-candidate/record-gate/review/status`。
   - 验证：`tests/test_outer_loop.py` 3 passed（3 轮触发 REVIEW、pending 重启保留、评审清除阻塞、晋级清零 streak、非法选择不写 journal）；全量 pytest 与 Ruff 结果见 PROGRESS。合成 30 种子 CLI 烟测写入 `evt-000003` 并更新 incumbent，仅验证接线，不是实际策略晋级。
   - 真实首轮（ADAPT-008）：E-seed 对 v5 的完整 30 种子配对门控已写入 `lineage:evt-000003`，`selected=None`、`promoted=false`、`rounds_without_progress=1`、`trigger=none`；v5 主指标与护栏均不合格（见 M2-05/ADAPT-010）。尚未触发 3/5 轮评审阈值，也尚无真实晋级。
   - 真实后续（ADAPT-013）：ADAPT-012 评审后 v8 完成 30 种子；真实门控写入 `lineage:evt-000009`，`selected=None`、`promoted=false`、`rounds_without_progress=1`、`pending_trigger=none`。v8 护栏全部通过但主指标配对差为负（见 M2-05 与 ADAPTATION-LOG）。
+  - 真实后续（ADAPT-014）：v9 完成 30 种子并被门控拒绝，真实 `record-gate` 写入 `lineage:evt-000011`，`selected=None`、`promoted=false`、`rounds_without_progress=2`、`pending_trigger=none`，incumbent 仍为 E-seed；v10 已注册（`lineage_events=12`）并启动 30 种子，尚未门控。
   - 验收：首个真实 E-seed 对 v5 的 30 种子配对门控已写入，activation、rounds 与 trigger 已复核；真实晋级/评审分支仍待后续轮次验证，当前不勾选完成。
 - [x] **M2-01 失败轨迹挖掘**：从 `meta-train` 采集失败模式。
   - 状态：已完成最小可观测闭环（10 局 v1 信号挖掘 + 1 局 v2 诊断验证）
@@ -159,7 +160,7 @@
   - 限制：单写者台账，无文件锁、外部签名或哈希链；结构与引用一致不等于报告防伪。实际候选生成、runner 消费、真实晋级和持久性复测仍待 M2-05/外环，不能用测试夹具代替。
   - 后续：进入 M2-05，把候选 artifact 接入实际 runner，运行 D/E 主实验臂并产出真实门控/复测记录。
 - [ ] **M2-05 主实验臂 D/E**：纯 harness RSI 与完整 harness RSI 对照。
-  - 状态：进行中（2026-12-28 02:25 +08:00；E-seed 与 v5/v6/v7/v8 均已完成 30 局；v5/v6/v7/v8 的门控均不晋级；第 3 轮停滞评审已按 ADAPT-012 完成；v9 规则动作排序候选已注册；首轮 5/30 后 25 局遇 HTTP 403，00:26 以 4 workers 续跑；02:25 总完成 28/30，续跑已完成 23 个原失败种子，2 个在跑，无新 403）
+  - 状态：进行中（2026-12-28 02:36 +08:00；E-seed 与 v5/v6/v7/v8/v9 均已完成 30 局；v5/v6/v7/v8/v9 的门控均不晋级；第 3 轮停滞评审已按 ADAPT-012 完成；v9 于 02:30 左右完成 30/30、门控拒绝、`rounds_without_progress=2`；v10 规则动作质量候选已注册并启动 30 种子评测，当前唯一长任务为 job `pwsh-a75fcaff703447ae`）
   - 已完成：新增公开运行时编译与 D/E artifact 消费者；`run_llm_episode` 可加载 artifact 并记录版本、元数据与每步确定性工具输出；`eval_llm_val.py` 支持 `--harness-artifact/--harness-arm`、独立输出目录与恢复守卫；新增 D/E 种子 artifact（`configs/harness/`）。
   - 延迟优化（ADAPT-007）：新增 `inference` 预算区段与 `control_flow.bypass_forced_actions`；逐决策记录请求的 reasoning effort、max_tokens、timeout 与来源；语义强制动作可零 LLM 调用旁路。候选 `e-reflex-v5`（`h-5d08fb2d4be173f8`）30 决策烟测 76.96 秒、24,503 tokens、0 非法、floor 4；v3 30 决策 129.35 秒、4 次非法（已修复），v4 206.36 秒、3 次非法。短烟测不作为胜负或晋级证据。
   - 验证：`tests/test_harness_runtime.py` 11 项通过，客户端新增 none 推理测试；ADAPT-007 全量 `665 passed in 4.07s`，Ruff 通过；E 种子 seed 2000 / 3 决策短烟测 4 次请求、0 error、1 次非法回复修复。
@@ -172,9 +173,11 @@
   - 停滞评审（2026-12-27 15:16）：按 ADAPT-012 选择 `revise_harness`，停止推理预算压缩主轴；评审后 `rounds_without_progress=0`、`pending_trigger=none`。原因：三轮失败都伴随压缩预算后的质量与协议回退，继续同向调整无证据；下一轮只隔离公开规则树。
   - v8 隔离规则树完成与真实门控（2026-12-27 17:30）：job `pwsh-90bbef4a6e3a405e` 退出码 0；v8 `h-18dac7a7ec9d5e32` 30/30、0 胜、30 负，平均 `furthest_floor=12.3333`（E-seed `14.40`），最大 24，invalid `4.9421%`、fallback `0.3836%`，每局 tokens `238,792.53`、每局墙钟 `1,340.84` 秒，batch `7,944.72` 秒。详细门控 `artifacts/gates/m2-05-v8-detailed-gate.json`：配对均值差 `-2.0667`、95% CI `[-4.5333, 0.3667]`、Holm p `0.1232`；拒绝原因 `primary_difference_not_positive`、`primary_ci_lower_not_positive`、`holm_adjusted_p_above_alpha`；invalid/fallback/token/wall 护栏全部通过。真实 `record-gate` 写入 `lineage:evt-000009`，round `m2-05-v8-e-seed-paired-1`，`selected=None`、`promoted=false`、`rounds_without_progress=1`、`pending_trigger=none`，incumbent 仍为 E-seed `h-65181666de6f282b`。
   - v8 规则行为分析（2026-12-27 17:32）：30 局共 3,650 决策，`harness_rule=597`（16.36%；`lethal-block=105`、`free-attack=492`），LLM=3,053；全部 30 个种子均至少命中一次规则。规则命中数与逐种子 floor 差的 Pearson r 为 0.209（n=30，仅描述性相关，不作因果结论）。首匹配按动作列表顺序选择，攻击/格挡动作未按公开标签中的伤害或格挡数值排序，是 ADAPT-013 的直接改进点。
-  - v9 首轮与续跑（2026-12-27 17:35 / 2026-12-28 00:26）：按 ADAPT-013 注册 v9 `h-5e34a718f1a5b34d`（parent `h-65181666de6f282b`，lineage_events=10），保留基线推理 `xhigh/8192/180`、不开强制动作旁路；规则动作按公开标签的伤害/格挡值排序，并新增“无可出牌、无药水时 END_TURN”。首轮 job `pwsh-d41ecd23239945fd` 在 5/30 完成后 25 局报 `LLMRequestError: LLM request returned HTTP 403: Consumer is forbidden`，退出码 1；`aggregate.json` 为 `n_completed=5`、`n_errors=25`、`mean_furthest_floor=8.8`，仅作失败记录、不得用于门控。00:26 用同一 artifact 与输出目录以 4 workers 续跑，job `pwsh-83e0a3b1546b471e`，输出 `artifacts/llm-eval/m2-05-e-h-5e34a718f1a5b34d-meta-val`，日志 `artifacts/llm-eval/m2-05-v9-resume.log`；续跑跳过 5 个成功种子。02:25 检查：续跑已新增完成 2003–2005、2008–2023、2025–2027、2029 共 23 个原失败种子（全 LOSS），总完成 28/30；2024/2028 仍在跑；日志无新 403；仍未形成新的完整 aggregate，当前 `aggregate.json` 仍是首轮 5/30 的失败快照。当前这是唯一长任务，下一轮只检查进度、不重复启动。
-  - 待完成：v9 续跑至 30/30、聚合与真实门控；D 臂 30 种子对照、持久性复测；若 v9 仍不晋级，继续检查公开规则覆盖率与动作质量，优先补齐 `{HitCount:...}` 动态多段攻击解析，再考虑目标感知的致死攻击/足额格挡判定或更强的公开规划工具；M2-00 后续真实晋级分支待验证。
-  - 报告：[M2-05 运行时报告](M2-05-HARNESS-RUNTIME.md)；适配记录 ADAPT-006、ADAPT-007、ADAPT-008、ADAPT-009、ADAPT-010、ADAPT-011、ADAPT-012、ADAPT-013。
+  - v9 完成与门控拒绝（2026-12-28 02:30）：续跑 job `pwsh-83e0a3b1546b471e` 退出码 0，30/30、0 error，0 胜 30 负，平均 `furthest_floor=11.6667`（E-seed `14.40`），最大 28，invalid 116（4.0888%）、fallback 7（0.2171%），3,225 decisions、2,837 requests，每局 tokens `195,101.13`、每局墙钟 `1,068.53` 秒。详细门控 `artifacts/gates/m2-05-v9-detailed-gate.json`：配对均值差 `-2.7333`、95% CI `[-5.6333, 0.3000]`、Holm p `0.0960`；拒绝原因 `primary_difference_not_positive`、`primary_ci_lower_not_positive`、`holm_adjusted_p_above_alpha`，护栏全部通过。真实 `record-gate` 写入 `lineage:evt-000011`，round `m2-05-v9-e-seed-paired-1`，`selected=None`、`promoted=false`、`rounds_without_progress=2`、`pending_trigger=none`，incumbent 仍为 E-seed `h-65181666de6f282b`。
+  - v9 规则行为分析（2026-12-28 02:32）：3,225 决策中 174 个含动态 `{HitCount:choose(2):twice|2 times}` 标签（232 次），旧解析按单段伤害计分。COMBAT 2,192 决策中 `free-attack=373`、`lethal-block=124`、LLM=1,695；`lethal-block` 触发的 124 次中仅 4 次单张格挡足以覆盖 incoming，120 次不足，说明规则过度强制格挡是 v9 质量回退的直接候选原因。按 v10 更保守条件在 v9 日志上回放：`lethal-attack-single=134`、`lethal-block=4`、`free-attack=349`、LLM=1,705；原 `lethal-block` 106 次回退 LLM、14 次改走致死攻击、4 次保留，24 次原 `free-attack` 升级为致死攻击，96 次原 LLM 决策新增致死攻击。
+  - v10 规则动作质量候选（2026-12-28 02:36；ADAPT-014）：补齐动态 `HitCount` 总伤害解析；新增公开 `has_lethal_attack`/`can_full_block` 特征与 `lethal` selector，要求单敌人、公开伤害覆盖目标 HP+格挡才走致死攻击；`lethal-block` 仅在单张格挡足以完全覆盖 incoming 时强制。规则顺序 `lethal-attack-single`、`lethal-block`、`free-attack`、`end-turn-no-playables`；`configs/harness/e-rule-v10.json` 版本 `h-3059eb30c6239d53`，parent 仍为 E-seed，`register-candidate` 返回 `lineage_events=12`。验证：全量 `706 passed in 4.23s`，Ruff `All checks passed!`。评测 job `pwsh-a75fcaff703447ae` 已启动，输出 `artifacts/llm-eval/m2-05-e-h-3059eb30c6239d53-meta-val`，日志 `artifacts/llm-eval/m2-05-v10.log`；当前为唯一长任务，下一轮只检查进度、不重复启动。
+  - 待完成：等待 v10 30/30、聚合与真实门控；D 臂 30 种子对照、持久性复测；若 v10 仍不晋级，再检查规则选择与剩余公开规划缺口；M2-00 后续真实晋级分支待验证。
+  - 报告：[M2-05 运行时报告](M2-05-HARNESS-RUNTIME.md)；适配记录 ADAPT-006、ADAPT-007、ADAPT-008、ADAPT-009、ADAPT-010、ADAPT-011、ADAPT-012、ADAPT-013、ADAPT-014。
 
 ## M3：PPO 辅助与严格对照
 

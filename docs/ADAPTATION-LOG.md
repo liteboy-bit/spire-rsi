@@ -250,6 +250,20 @@
 - 决定：v8 不晋级；继续以规则动作质量为当前适配方向，等待 v9 完整门控，不在结果出来前声称改进有效。
 - 关联：M2-00、M2-05、ADAPT-007、ADAPT-009、ADAPT-012、`configs/harness/e-rule-v8.json`、`configs/harness/e-rule-v9.json`、`artifacts/gates/m2-05-v8-detailed-gate.json`、`artifacts/rsi-loop/m2-05-v5-gate/lineage.jsonl`。
 
+## ADAPT-014 v9 门控拒绝：修正动态多段伤害解析与过度格挡
+
+- 日期：2026-12-28
+- 触发证据：v9 完成 30/30（0 error、0 胜 30 负），平均 `furthest_floor=11.6667`（E-seed `14.40`），invalid `4.0888%`、fallback `0.2171%`，每局 tokens `195,101.13`、每局墙钟 `1,068.53` 秒。详细门控 `artifacts/gates/m2-05-v9-detailed-gate.json` 配对均值差 `-2.7333`、95% CI `[-5.6333,0.3000]`、Holm p `0.0960`，拒绝原因为 `primary_difference_not_positive`、`primary_ci_lower_not_positive`、`holm_adjusted_p_above_alpha`；护栏全部通过。真实 `record-gate` 写入 `lineage:evt-000011`（round `m2-05-v9-e-seed-paired-1`），`selected=None`、`promoted=false`、`rounds_without_progress=2`、`pending_trigger=none`。
+- 规则行为证据：v9 的 3,225 个决策中 174 个含动态 `{HitCount:choose(2):twice|2 times}` 标签（232 次），旧解析把 `Twin Strike`、`Dismantle` 等误按首段伤害计分。COMBAT 2,192 决策中 `free-attack=373`、`lethal-block=124`、LLM=1,695；`lethal-block` 的 124 次触发仅 4 次能用单张格挡覆盖 incoming，120 次不足以完全防住，强制格挡会牺牲反击/击杀机会。
+- 影响层：E 臂公开规则解析与动作选择（`src/spire_rsi/harness/rules.py`）及规则候选 artifact；不改推理预算、模型、观测、schema、数据或门控。
+- 旧行为：`_damage_value` 只识别数字 `N times`，动态 HitCount 被低估；`lethal-block` 一见致死 incoming 就强制出最高格挡牌，即使单张无法防住；没有基于公开伤害的致死攻击规则。
+- 改动：新增 `_HITCOUNT_RE` 并在 `Deal N damage` 后遇到 `{HitCount:choose(k):...}` 时把总伤害乘以 k；新增 `_TARGET_RE`、`_is_lethal_attack`、`has_lethal_attack`/`can_full_block` 公开特征和 `lethal` selector（不可与 `max_block` 同用，且必须为布尔值）。v10 候选 `configs/harness/e-rule-v10.json`（`h-3059eb30c6239d53`，parent 仍为 incumbent E-seed `h-65181666de6f282b`）规则顺序为 `lethal-attack-single`（COMBAT、单敌人、公开致死攻击）→ `lethal-block`（COMBAT、incoming 致死、单张牌可完全格挡）→ `free-attack` → `end-turn-no-playables`。保持基线推理 `xhigh/8192/180`，不开强制动作旁路。
+- 预期作用：把动态多段攻击计分修正，把强制动作限制在有充分公开证据能立即击杀或完全防住的决策上；其余情况交回 LLM，避免 v9 的规则过度触发。
+- v9 日志回放：按 v10 条件在 v9 COMBAT 决策上回放，命中 `lethal-attack-single=134`、`lethal-block=4`、`free-attack=349`、LLM=1,705（规则覆盖 487/2,192=22.2%）；原 `lethal-block` 的 124 次中 106 次回退 LLM、14 次改走致死攻击、4 次保留；24 次原 `free-attack` 升级为致死攻击，96 次原 LLM 决策新增致死攻击。回放仅用于检查规则作用面，不等同于胜率证据。
+- 验收与结果：新增动态 HitCount、致死 selector 边界、单张足额格挡与 v9/v10 artifact 加载测试；全量 `706 passed in 4.23s`，Ruff `All checks passed!`。`register-candidate` 返回 `registered=h-3059eb30c6239d53`、`parent=h-65181666de6f282b`、`lineage_events=12`。v10 30 种子 job `pwsh-a75fcaff703447ae` 已启动，输出 `artifacts/llm-eval/m2-05-e-h-3059eb30c6239d53-meta-val`，日志 `artifacts/llm-eval/m2-05-v10.log`；尚未有终局聚合或门控。
+- 决定：v9 不晋级；v10 作为受控候选继续评测，不提前声称改进有效。下一步完整 30 种子聚合、真实门控；若 v10 仍不晋级，再检查剩余公开规划缺口与更强的确定性工具。
+- 关联：M2-00、M2-05、ADAPT-012、ADAPT-013、`configs/harness/e-rule-v10.json`、`artifacts/gates/m2-05-v9-detailed-gate.json`、`artifacts/rsi-loop/m2-05-v5-gate/lineage.jsonl`。
+
 ## 模板
 
 ```markdown

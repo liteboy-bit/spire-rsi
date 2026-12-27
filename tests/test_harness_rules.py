@@ -94,6 +94,8 @@ def test_public_features_come_only_from_observation_and_labels() -> None:
     assert features["lethal_incoming"] is True
     assert features["attack_actions"] == 1
     assert features["block_actions"] == 1
+    assert features["has_lethal_attack"] is False
+    assert features["can_full_block"] is False
     assert features["end_turn_index"] == 0
     assert features["action_count"] == 3
 
@@ -240,6 +242,14 @@ def test_ranked_selector_falls_through_when_no_label_has_a_positive_value() -> N
             {"max_damage": True, "max_block": True},
             "cannot combine max_damage and max_block",
         ),
+        (
+            {"lethal": True, "max_block": True},
+            "cannot combine lethal and max_block",
+        ),
+        (
+            {"lethal": "yes"},
+            "lethal must be boolean",
+        ),
     ],
 )
 def test_malformed_ranking_selectors_are_rejected(action: dict, pattern: str) -> None:
@@ -270,19 +280,106 @@ def test_rule_candidate_artifact_loads_with_two_rules() -> None:
     assert runtime.metadata()["rule_ids"] == ["lethal-block", "free-attack"]
 
 
-def test_v9_ranked_rule_candidate_loads() -> None:
+@pytest.mark.parametrize(
+    "name, version, rule_ids",
+    [
+        (
+            "e-rule-v9.json",
+            "h-5e34a718f1a5b34d",
+            ["lethal-block", "free-attack", "end-turn-no-playables"],
+        ),
+        (
+            "e-rule-v10.json",
+            "h-3059eb30c6239d53",
+            [
+                "lethal-attack-single",
+                "lethal-block",
+                "free-attack",
+                "end-turn-no-playables",
+            ],
+        ),
+    ],
+)
+def test_ranked_rule_candidates_load(
+    name: str, version: str, rule_ids: list[str]
+) -> None:
     path = (
         Path(__file__).resolve().parents[1]
         / "configs"
         / "harness"
-        / "e-rule-v9.json"
+        / name
     )
     artifact = load_harness_artifact(path)
     runtime = compile_harness(artifact, arm="E", base_system_prompt="BASE")
-    assert artifact.version == "h-5e34a718f1a5b34d"
+    assert artifact.version == version
     assert artifact.parent == "h-65181666de6f282b"
-    assert runtime.metadata()["rule_ids"] == [
-        "lethal-block",
-        "free-attack",
-        "end-turn-no-playables",
+    assert runtime.metadata()["rule_ids"] == rule_ids
+
+
+def test_dynamic_hit_count_contributes_to_total_attack_damage() -> None:
+    labels = [
+        "END_TURN",
+        "PLAY_CARD Bash Ironclad [Attack] cost 2 Deal 8 damage. Apply 2 Vulnerable. "
+        "-> creature#1 Vine Shambler HP 40/40",
+        "PLAY_CARD Twin Strike Ironclad [Attack] cost 1 Deal 5 damage "
+        "{HitCount:choose(2):twice|2 times}. -> creature#1 Vine Shambler HP 40/40",
+        "PLAY_CARD Strike Ironclad [Attack] cost 1 Deal 6 damage. "
+        "-> creature#1 Vine Shambler HP 40/40",
     ]
+    rule = _rule(
+        "ranked-attack",
+        when={"feature": "kind", "op": "eq", "value": "COMBAT"},
+        action={"verb": "PLAY_CARD", "contains": ["[Attack]"], "max_damage": True},
+    )
+    runtime = compile_harness(_artifact([rule]), arm="E", base_system_prompt="BASE")
+    decision = runtime.select_rule_action(LETHAL_OBSERVATION, labels, "COMBAT")
+    assert decision is not None
+    assert decision.index == 2
+
+
+def test_lethal_selector_requires_public_damage_to_cover_hp_and_block() -> None:
+    rule = _rule(
+        "lethal-attack",
+        when={
+            "all": [
+                {"feature": "kind", "op": "eq", "value": "COMBAT"},
+                {"feature": "has_lethal_attack", "op": "eq", "value": True},
+            ]
+        },
+        action={"verb": "PLAY_CARD", "lethal": True, "max_damage": True},
+    )
+    runtime = compile_harness(_artifact([rule]), arm="E", base_system_prompt="BASE")
+    lethal_labels = [
+        "END_TURN",
+        "PLAY_CARD Defend Ironclad [Skill] cost 1 Gain 5 Block.",
+        "PLAY_CARD Strike Ironclad [Attack] cost 1 Deal 6 damage. "
+        "-> creature#1 Vine Shambler HP 6/64 block 0",
+    ]
+    decision = runtime.select_rule_action(LETHAL_OBSERVATION, lethal_labels, "COMBAT")
+    assert decision is not None
+    assert decision.index == 2
+    assert public_features(LETHAL_OBSERVATION, lethal_labels, "COMBAT")[
+        "has_lethal_attack"
+    ]
+
+    blocked_labels = [
+        "END_TURN",
+        "PLAY_CARD Defend Ironclad [Skill] cost 1 Gain 5 Block.",
+        "PLAY_CARD Strike Ironclad [Attack] cost 1 Deal 6 damage. "
+        "-> creature#1 Vine Shambler HP 5/64 block 2",
+    ]
+    assert runtime.select_rule_action(LETHAL_OBSERVATION, blocked_labels, "COMBAT") is None
+    assert public_features(LETHAL_OBSERVATION, blocked_labels, "COMBAT")[
+        "has_lethal_attack"
+    ] is False
+
+
+def test_can_full_block_uses_one_public_block_action() -> None:
+    observation = LETHAL_OBSERVATION.replace("dmg 7 x2", "dmg 4")
+    features = public_features(observation, LETHAL_LABELS, "COMBAT")
+    assert features["incoming_damage"] == 4
+    assert features["unblocked_damage"] == 4
+    assert features["can_full_block"] is True
+    assert public_features(LETHAL_OBSERVATION, LETHAL_LABELS, "COMBAT")[
+        "can_full_block"
+    ] is False
