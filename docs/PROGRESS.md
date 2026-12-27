@@ -544,5 +544,6 @@
 - 全量与 lint：`python -m pytest --disable-warnings` → `608 passed`，退出码 0；`python -m ruff check src\spire_rsi\adaptation_journal.py tests\test_adaptation_journal.py` → `All checks passed!`，退出码 0。
 - 文档：`docs/TASKS.md`、`docs/ADAPTATION-LOG.md` 已同步；`ADAPT-002` 更新为“策略模块与持久化已实施，待实际外环调用”。这不改变模型、观测、动作协议或当前基线得分，不新增行为适配编号。
 - Issue：`scripts\sync_github_issues.ps1 -UpdateIssues` 退出码 0；Open 3、Closed 2（#2 已关闭，#3 M2 仍为 0/6 待办）。
+- 交付：提交 `e44f6bf`（`Persist adaptation feedback state and audit ledger`），代理 HTTPS/1.1 推送 `8a080ab..e44f6bf` 成功、`PUSH_EXIT=0`；推送后 `scripts\sync_github.ps1 -Merge` → `worktree_clean=True`、`FETCH=ok`、`incoming_commits=0`、`MERGE=already_up_to_date`、退出码 0，head `e44f6bf` 与 `origin/main` 一致。
 - 结论/阻塞：M2-00 的持久化层可复用，但项目尚无真实 RSI 外环 runner，无法验证“每个真实 round 自动进入 tracker”；因此 M2-00 保持进行中、不勾完成，也不虚构运行产物。
 - 下一步：推进 M2-01 失败轨迹挖掘，先读取 `meta-train` 既有的 10 个 bounded-notes 轨迹与逐局摘要；真实 RSI 外环形成后补接 `AdaptationJournal` 的 round/review 调用点并回填 M2-00 验收。Codex/MiniMax 产品对照臂仍因本机缺少 `codex`/`minimax` 而单列阻塞。
