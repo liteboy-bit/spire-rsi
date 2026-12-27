@@ -895,3 +895,11 @@
 - 结果边界：仍为中间快照，未生成完整 aggregate，未运行详细门控或 `record-gate`；不以 7 局结果判断 v10 质量或成本。
 - GitHub issue：`scripts/sync_github_issues.ps1 -UpdateIssues` 退出码 0；输出 `OPEN=3 CLOSED=2 ISSUES=5`，#1/#2 closed、#3/#4/#5 open；`docs/GITHUB-ISSUES.md` 已刷新至 03:25。
 - 下一步：继续只监控同一 v10 job；30/30 后生成详细配对门控；若被拒绝且 `rounds_without_progress=3`，按规则进入停滞评审；本轮检查记录将提交并尝试推送。
+
+### 2026-12-28 03:55 +08:00 | 定时检查：v10 完成 14/30，仍 0 error
+
+- 同步：`sync_github.ps1 -Merge` 退出码 0；`FETCH=ok`、`incoming_commits=0`、`MERGE=already_up_to_date`、`head=01a880c`，工作区 clean，本地与远端一致。
+- 当前唯一长任务：job `pwsh-a75fcaff703447ae` 仍为 running。03:55 检查输出目录有 14 个终局摘要：seed 2000–2012 除 2013 外及 2014 全部 `LOSS`，floor 范围 7–17、中间平均 12.2143；累计 14/30、0 error、0 胜；合计 1,694 decisions、235 rule decisions；seed 2013/2015/2016/2017 在跑（日志显示 2013 已到 step 80）；日志无 HTTP 403、`Consumer is forbidden`、Traceback 或 `LLMRequestError` 匹配。未启动其他长任务。
+- 结果边界：仍为中间快照，未生成完整 aggregate，未运行详细门控或 `record-gate`；不以 14 局结果判断 v10 质量或成本。
+- GitHub issue：`scripts/sync_github_issues.ps1 -UpdateIssues` 退出码 0；输出 `OPEN=3 CLOSED=2 ISSUES=5`，#1/#2 closed、#3/#4/#5 open；`docs/GITHUB-ISSUES.md` 已刷新至 03:55。
+- 下一步：继续只监控同一 v10 job；30/30 后生成详细配对门控；若被拒绝且 `rounds_without_progress=3`，按规则进入停滞评审；本轮检查记录将提交并尝试推送。
