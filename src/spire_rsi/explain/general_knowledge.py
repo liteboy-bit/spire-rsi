@@ -13,7 +13,38 @@ TAGS = {
     "growth": {"DEMON_FORM", "BARRICADE", "CORRUPTION"},
     "wall": {"STONE_ARMOR", "METALLICIZE", "IMPERVIOUS", "SHRUG_IT_OFF"},
     "sustain": {"BURNING_BLOOD", "MEAT_ON_THE_BONE", "BLACK_BLOOD"},
-    "camp": {"STONE_HUMIDIFIER", "REGAL_PILLOW"},
+    "camp": {"STONE_HUMIDIFIER", "REGAL_PILLOW", "TINY_MAILBOX", "PEACE_PIPE", "SHOVEL", "GIRYA"},
+    "boss_heal": {"PANTOGRAPH"},
+    "self_hp": {
+        "SPITE",
+        "BLOODLETTING",
+        "OFFERING",
+        "BRAND",
+        "HEMORRHAGE",
+        "HEMOKINESIS",
+        "RUPTURE",
+        "COMBUST",
+        "BRUTALITY",
+    },
+    "strength": {
+        "INFLAME",
+        "SPOT_WEAKNESS",
+        "DEMON_FORM",
+        "DOMINATE",
+        "LIMIT_BREAK",
+        "FLEX",
+        "RED_SKULL",
+        "VAJRA",
+        "STRENGTH_POTION",
+    },
+    "multi_hit": {
+        "SWORD_BOOMERANG",
+        "PUMMEL",
+        "TWIN_STRIKE",
+        "WHIRLWIND",
+        "SPITE",
+        "POMMEL_STRIKE",
+    },
     "buff": {"DEXTERITY_POTION", "STRENGTH_POTION", "HEART_OF_IRON"},
     "once": {"DROPLET_OF_PRECOGNITION", "ATTACK_POTION", "SKILL_POTION", "COLORLESS_POTION"},
 }
@@ -55,6 +86,9 @@ RULES = {
     "L2.mid": "半血附近比较下一战最坏损血、救急药和升级能省的血，别只按比例休息。",
     "L2.healthy": "血量充裕先算休息溢出和升级收益，下一场高压时仍要留安全量。",
     "L2.camp": "有营火加成时把额外收益计入休息，即使治疗会溢出也要比较。",
+    "L2.boss_heal": "有首领开场回血遗物（如缩放仪）时，幕末营火先计入开场回复再权衡休息锻造。",
+    "L2.self_hp": "自伤触发收益牌须核对牌组主动失血源，易伤不触发失血，同时评估额外血线代价。",
+    "L2.multi_str": "多段攻击吃力量放大；缺力量成长时先按面板总伤与随机目标稳定性评估。",
     "L2.sustain": "战后续航可降低休息需求，前提是先活过下一战。",
     "L2.poor": "金币紧，比较便宜补强与留金，别把未列出的删牌当作可选。",
     "L2.rich": "比较删牌的循环收益、买牌的即时收益和下店预算，只执行可选项。",
@@ -93,9 +127,15 @@ def check_pool():
             raise ValueError("non_general_material")
 
 
-def retrieve(public, budget=800):
-    """Rank applicable rules. Count every UTF-8 byte including the heading as a token."""
+def retrieve(public, budget=800, *, mode="full"):
+    """Rank applicable rules. Count every UTF-8 byte including the heading as a token.
+
+    ``mode="safe_macro"`` returns only objective L0/L1 pressure and verified resource/relic
+    conditions, omitting uncalibrated hand-written card-draft L2 heuristics.
+    """
     check_pool()
+    if mode not in ("full", "safe_macro"):
+        raise ValueError(f"unsupported_retrieval_mode:{mode}")
     scene = public["scene"]
     player = public.get("player", {})
     hp = public.get("hp_ratio")
@@ -105,9 +145,14 @@ def retrieve(public, budget=800):
     inv = public.get("inventory", public)
     relics = tags(inv.get("relics", [])) | set(public.get("relic_tags", []))
     pots = tags(inv.get("potions", []))
-    candidates = tags(a.get("source") for a in public.get("actions", []))
+    actions = public.get("actions", [])
+    candidates = tags(a.get("source") for a in actions)
     candidates |= tags(public.get("candidates", [])) | set(public.get("candidate_tags", []))
     all_tags = deck | relics | candidates
+    # Relic-only EVENT screens (e.g. Ancient gifts) must not trigger card-draft L2 rules.
+    event_has_card_offer = scene != "EVENT" or any(
+        str(a.get("source") or "").startswith("card:") for a in actions
+    ) or any(str(c).startswith("card:") for c in public.get("candidates", []))
     matches = []
 
     def add(key, text=None):
@@ -129,9 +174,11 @@ def retrieve(public, budget=800):
     elif hp is not None and (hp < 0.45 or scene in {"REST", "MAP"}):
         add("L2.danger" if hp < 0.45 else "L2.mid" if hp < 0.7 else "L2.healthy")
     if scene == "REST":
+        if "boss_heal" in relics:
+            add("L2.boss_heal")
         if "camp" in relics:
             add("L2.camp")
-    if scene in {"CARD_REWARD", "SHOP", "EVENT"}:
+    if mode == "full" and scene in {"CARD_REWARD", "SHOP", "EVENT"} and event_has_card_offer:
         if candidates & {"exhaust", "engine"} or {"exhaust", "engine"} <= deck:
             add("L2.exhaust")
         if candidates & {"growth", "wall"} or "growth" in deck:
@@ -143,6 +190,12 @@ def retrieve(public, budget=800):
                 add("L2.first")
             else:
                 add("L2.need" if "payoff" in all_tags else "L2.source")
+        if "self_hp" in candidates:
+            add("L2.self_hp")
+        if "multi_hit" in candidates and (
+            "strength" in all_tags or "self_hp" not in candidates
+        ):
+            add("L2.multi_str")
     if act + int(post) in ACTS:
         macro = ACTS[act + int(post)]
         if post:
