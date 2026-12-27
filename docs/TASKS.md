@@ -1,6 +1,6 @@
 # Spire RSI 任务清单
 
-最后更新：2026-12-27 08:34 +08:00
+最后更新：2026-12-27 11:14 +08:00
 
 ## 维护规则
 
@@ -51,7 +51,7 @@
 
 ## M1：LLM 协议与基线
 
-> 当前执行顺序（覆盖条目编号）：M1 已全部完成（M1-06/07/08 均有终态证据）。M2-01 已完成最小可观测失败挖掘（ADAPT-003 实跑验证公开状态与合法动作证据）；M2-02 的原子化编辑核心已完成并有测试；M2-03 的配对评测与统计门控已实现并用历史 aggregate 复核；M2-04 的谱系归档与复测记录核心已完成；当前执行 M2-05：D/E artifact 已接入实际评测 runner，尚待真实 RSI 候选与完整 30 种子门控/复测。M2-00 状态机与运行 JSON/JSONL 台账持久化已实现并有测试，尚待真实 RSI 外环调用。
+> 当前执行顺序（覆盖条目编号）：M1 已全部完成（M1-06/07/08 均有终态证据）。M2-01 已完成最小可观测失败挖掘（ADAPT-003 实跑验证公开状态与合法动作证据）；M2-02 的原子化编辑核心已完成并有测试；M2-03 的配对评测与统计门控已实现并用历史 aggregate 复核；M2-04 的谱系归档与复测记录核心已完成；当前执行 M2-05：D/E artifact 已接入实际评测 runner，真实外环入口已接通（ADAPT-008），尚待完整 30 种子门控/复测。M2-00 状态机、运行 JSON/JSONL 台账与真实外环入口已实现，待首个真实门控轮写入。
 
 - [x] **M1-01 数据划分**：确定并落盘 `meta-train` / `meta-val` / `test` 种子范围，封存 `test`。
   - 状态：已完成（2026-12-26 16:37 +08:00）
@@ -122,11 +122,12 @@
 ## M2：最小 RSI 闭环
 
 - [ ] **M2-00 停滞反馈与适配评审**：连续无晋级时强制评审并修改适配，禁止无限重复同类失败编辑。
-  - 状态：进行中（策略状态机与持久化已实现并有单测；真实 RSI 外环尚无调用点）
+  - 状态：进行中（2026-12-27 11:14 +08:00；外环控制器与 CLI 已接通，待首个真实 30 种子门控轮写入）
   - 规则：连续 3 轮无晋级触发普通评审，连续 5 轮触发强制评审；评审未完成时不得生成新 round；真正修改后清零，`CONTINUE` 保留计数，强制评审不得原样继续。阈值、评审选择和台账规则见 [ADAPTATION-LOG.md](ADAPTATION-LOG.md)。
   - 实施：新增 `src/spire_rsi/adaptation.py`（`StagnationPolicy`、`StagnationTracker`、审计快照）与 `tests/test_adaptation.py`；新增 `src/spire_rsi/adaptation_journal.py`（`AdaptationJournal`：原子写入运行 JSON、逐事件追加 JSONL 台账、重启恢复、前缀崩溃修复、策略/run_id 不一致拒绝）与 `tests/test_adaptation_journal.py`。
-  - 验证：`$env:PYTHONPATH='src'; python -m pytest --disable-warnings tests/test_adaptation.py tests/test_adaptation_journal.py` → `12 passed`，退出码 0；全量测试 `608 passed`，退出码 0；目标 Ruff 通过。
-  - 验收：持久化层可把每个 round 的晋级结果、触发器和评审/改动写入运行 JSON 与 JSONL 台账，测试覆盖 3/5 轮阈值、pending 阻塞、继续/修改/停止及重启恢复。真实 RSI 外环运行的调用点仍未建立，因此暂不勾选完成。
+  - 外环接线（ADAPT-008）：新增 `src/spire_rsi/outer_loop.py` 与 `scripts/run_harness_rsi.py`。`record_gate()` 校验 incumbent 与 pending review，先写 `LineageArchive.record_gate()`，仅谱系接受时晋级，再调用 `AdaptationJournal.record_round()`；`record_review()` 转发真实评审写入。CLI 提供 `init/register-candidate/record-gate/review/status`。
+  - 验证：`tests/test_outer_loop.py` 3 passed（3 轮触发 REVIEW、pending 重启保留、评审清除阻塞、晋级清零 streak、非法选择不写 journal）；全量 pytest 与 Ruff 结果见 PROGRESS。合成 30 种子 CLI 烟测写入 `evt-000003` 并更新 incumbent，仅验证接线，不是实际策略晋级。
+  - 验收：首个真实 E-seed vs v5/下一候选的 30 种子配对门控写入后，复核对 activation、review 与晋级记录；当前不勾选完成。
 - [x] **M2-01 失败轨迹挖掘**：从 `meta-train` 采集失败模式。
   - 状态：已完成最小可观测闭环（10 局 v1 信号挖掘 + 1 局 v2 诊断验证）
   - 实施：新增 `src/spire_rsi/failure_mining.py`、`scripts/mine_failures.py` 与 `tests/test_failure_mining.py`；只读 `meta-train`（加载器拒绝其他划分），校验种子范围、摘要/日志配对和 JSON 格式，提取终局、幕/楼层、协议修复、动作分布、同层停滞候选及状态证据可用性。
@@ -158,9 +159,10 @@
   - 状态：进行中（2026-12-27 11:10 +08:00）
   - 已完成：新增公开运行时编译与 D/E artifact 消费者；`run_llm_episode` 可加载 artifact 并记录版本、元数据与每步确定性工具输出；`eval_llm_val.py` 支持 `--harness-artifact/--harness-arm`、独立输出目录与恢复守卫；新增 D/E 种子 artifact（`configs/harness/`）。
   - 延迟优化（ADAPT-007）：新增 `inference` 预算区段与 `control_flow.bypass_forced_actions`；逐决策记录请求的 reasoning effort、max_tokens、timeout 与来源；语义强制动作可零 LLM 调用旁路。候选 `e-reflex-v5`（`h-5d08fb2d4be173f8`）30 决策烟测 76.96 秒、24,503 tokens、0 非法、floor 4；v3 30 决策 129.35 秒、4 次非法（已修复），v4 206.36 秒、3 次非法。短烟测不作为胜负或晋级证据。
-  - 验证：`tests/test_harness_runtime.py` 11 项通过，客户端新增 none 推理测试；全量 `665 passed in 4.07s`，Ruff 通过；E 种子 seed 2000 / 3 决策短烟测 4 次请求、0 error、1 次非法回复修复。
-  - 待完成：真实 RSI 外环生成 D/E 候选、完整 30 个 `meta-val` 种子配对评测、门控选择与持久性复测记录；决定是否采用 v5 及是否把规则树/选择器纳入下一候选；M2-00 仍需真实 `record_round()` 调用。
-  - 报告：[M2-05 运行时报告](M2-05-HARNESS-RUNTIME.md)；适配记录 ADAPT-006、ADAPT-007。
+  - 验证：`tests/test_harness_runtime.py` 11 项通过，客户端新增 none 推理测试；ADAPT-007 全量 `665 passed in 4.07s`，Ruff 通过；E 种子 seed 2000 / 3 决策短烟测 4 次请求、0 error、1 次非法回复修复。
+  - 外环接线（ADAPT-008）：新增 `src/spire_rsi/outer_loop.py`、`scripts/run_harness_rsi.py` 与 `tests/test_outer_loop.py`；真实 lineage run 目录 `artifacts/rsi-loop/m2-05-v5-gate` 已初始化（root `h-65181666de6f282b`，candidate `h-5d08fb2d4be173f8`），合成 CLI 烟测完成“门控→谱系→晋级→`record_round()`”全链路。
+  - 待完成：真实 RSI 外环生成 D/E 候选、完整 30 个 `meta-val` 种子配对评测、门控选择与持久性复测记录；决定是否采用 v5 及是否把规则树/选择器纳入下一候选；M2-00 仍需首个真实 `record_round()` 轮次。
+  - 报告：[M2-05 运行时报告](M2-05-HARNESS-RUNTIME.md)；适配记录 ADAPT-006、ADAPT-007、ADAPT-008。
 
 ## M3：PPO 辅助与严格对照
 

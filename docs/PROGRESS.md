@@ -645,3 +645,13 @@
 - 未完成/阻塞：v5 仍需完整 30 个 `meta-val` 种子配对、M2-03 门控与 M2-04 谱系记录；真实 RSI 外环生成仍未接入；M2-00 仍待真实 `record_round()`；Codex/MiniMax 的 P 组对局适配器与 runner 未做；MiniMax Agent 登录未完成；M3/M4 待做。
 - 下一步：为 v5 与下一版规则树/工具选择器候选准备同一门控协议，并先补 M2-00 的真实调用点；不把短烟测直接晋级。
 - 同步与合并：推送前拉到远端 EX Round 4.5 两个提交（`f15fdd8`、`b17fbcf`），与本地 ADAPT-007 变更合并；解决 `docs/PROGRESS.md` 冲突并保留双方记录。合并后全量 `674 passed in 4.15s`，Ruff 通过，退出码 0。
+
+### 2026-12-27 11:14 +08:00 | ADAPT-008 真实外环入口：门控→谱系→`record_round()` 接线
+
+- 同步：本轮开始 `scripts/sync_github.ps1 -Merge` 退出码 0，工作区干净，`incoming_commits=0`，`MERGE=already_up_to_date`，HEAD `1c2d698`；无远端分叉。
+- 适配登记：新增 ADAPT-008（影响层：外环编排/归档/反馈），明确外环不改变模型输入、动作选择、评分口径、门限与候选策略；所有门控轮次必须真实调用 `LineageArchive` 与 `AdaptationJournal`。
+- 实施：新增 `src/spire_rsi/outer_loop.py`——`OuterLoop.record_gate()` 校验 pending review 与 stale baseline，先写谱系门控事件，仅谱系接受时晋级，再调用 `AdaptationJournal.record_round()`；`record_review()` 转发真实评审写入；`status()` 汇总 incumbent、无进展轮数、pending trigger 与 stopped。新增 `scripts/run_harness_rsi.py` 子命令 `init / register-candidate / record-gate / review / status`，从 artifact 与完整 aggregate 生成门控报告，拒绝把短烟测当门控。
+- 验证：`tests/test_outer_loop.py` 3 passed；`python -m ruff check src/spire_rsi/outer_loop.py tests/test_outer_loop.py scripts/run_harness_rsi.py` 通过（All checks passed!，退出码 0）。真实 lineage run `artifacts/rsi-loop/m2-05-v5-gate` 已初始化：root `h-65181666de6f282b`，candidate `h-5d08fb2d4be173f8`，lineage_events=2，status pending=none。另行验证 `init` 后 `register-candidate` 能注册 parent=incumbent 的 v5（退出码 0）。
+- 烟测（合成数据，仅接线）：用 30 个合成种子 aggregate 跑 `record-gate`，写入 `evt-000003`，incumbent 更新为 v5，journal rounds=1、trigger=none。明确不作为策略/门控证据。
+- 全量回归：`python -m pytest --disable-warnings` → `677 passed in 4.12s`，退出码 0；`python -m ruff check src tests scripts\evaluate_gate.py scripts\eval_llm_val.py scripts\run_ex_round45.py scripts\run_harness_rsi.py` → `All checks passed!`，退出码 0。
+- 文档与下一步：更新 `docs/ADAPTATION-LOG.md`（ADAPT-008）、`docs/TASKS.md`（M2-00/M2-05 状态与真实外环入口）；下一轮优先启动真实 E-seed 对 v5 的完整 30 种子配对评测（一个长任务），产出完整 aggregate 后调用 `record-gate`，再决定是否晋级；若仍不足则按停滞评审规则修改候选。

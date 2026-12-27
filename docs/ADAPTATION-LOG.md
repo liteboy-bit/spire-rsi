@@ -1,6 +1,6 @@
 # 适配与调整台账
 
-最后更新：2026-12-27 11:10 +08:00
+最后更新：2026-12-27 11:14 +08:00
 
 本台账记录**会改变决策行为、评分、候选去向、观测、评测口径或后续实验设计**的调整。进度和运行日志仍记录在 [PROGRESS.md](PROGRESS.md)，这里记录“为什么改、改了什么、怎么验证、结果如何”。
 
@@ -36,6 +36,7 @@
 | [ADAPT-005](#adapt-005-m2-04-谱系归档与持久性复测口径) | 已实施并通过验证 | 归档/复测口径 | 候选快照与理由、门控证据、晋级约束、至少一次后续晋级后复测 |
 | [ADAPT-006](#adapt-006-m2-05-公开-harness-运行时与-de-种子) | 已实施；待真实候选验证 | 模型输入 / 工具与控制流 | artifact 编译为 D/E 两臂；E 追加公开盘面工具；runner 消费与日志 |
 | [ADAPT-007](#adapt-007-逐决策推理预算与强制动作旁路) | 候选已验证；待完整门控 | 推理预算 / 控制流 | 按决策类型分配推理与输出预算；语义强制动作零 LLM 旁路；v5 30 决策烟测 77 秒 |
+| [ADAPT-008](#adapt-008-真实外环入口与耐久反馈接线) | 已实施并通过合成烟测；待真实门控轮 | 外环编排 / 归档 / 反馈 | 门控报告统一写入谱系与停滞日志；CLI 提供 init/record-gate/review/status |
 
 ## ADAPT-001 B2 补全公开观测
 
@@ -144,6 +145,22 @@
   - 这些是同一 seed 的短烟测，楼层差异不能归因于策略质量；相对 v4，v5 明显更快且无非法；相对 v3，v5 更快且无非法但短局 floor 更低，需完整配对门控裁决。
 - 决定：保留 ADAPT-007 实现。v1–v4 保留为失败/探索记录，不用于后续基线；v5 只作为待完整 30 种子配对的候选，不宣称已晋级或已超过任何 incumbent。下一步另立 ADAPT 候选，把规则树/选择器做成 artifact 可编辑的确定性工具与可学习控制流，并纳入同一门控与谱系流程；本轮不把它假称为已实现。
 - 关联：M2-05、`configs/harness/e-reflex-v5.json`、`src/spire_rsi/harness/runtime.py`、`src/spire_rsi/llm/spire_episode.py`；Codex/MiniMax CLI 安装配置见 PROGRESS。
+
+## ADAPT-008 真实外环入口与耐久反馈接线
+
+- 日期：2026-12-27
+- 触发证据：M2-00/M2-05 的状态已具备门控、谱系与停滞日志模块，但代码中尚无调用点把“门控结果→谱系→晋级→`record_round()`→评审”串成一条真实外环；用户要求框架必须具备反馈修改机制，并把所有调整记录在案。
+- 影响层：外环编排、归档引用与反馈日志；不改变模型输入、动作选择、评分口径、统计门限或候选策略。
+- 旧行为：`StagnationTracker`、`AdaptationJournal`、`LineageArchive` 主要由单元测试直接调用；没有统一入口消费门控报告，也没有把晋级后的 incumbent 变化与下一轮基线绑定。
+- 改动：
+  - 新增 `src/spire_rsi/outer_loop.py`：`OuterLoop.record_gate()` 先校验 stale baseline/待评审阻塞，再调用 `LineageArchive.record_gate()`，只有谱系接受时才 `record_promotion()`，最后调用 `AdaptationJournal.record_round()`；`record_review()` 转发为真实 `record_review()` 调用；`status()` 输出 incumbent、无进展轮数、pending trigger 与停止状态。
+  - 新增 `scripts/run_harness_rsi.py` 子命令 `init / register-candidate / record-gate / review / status`；它从真实 artifact 与 30 种子 aggregate 生成配对门控报告并写入统一 run 目录，不把短烟测打包成门控。
+  - lineage 作为晋级权威；门控报告的 baseline 必须等于当前 incumbent，错误候选选择会在写 journal 前被拒绝，避免“先记晋级、后发现非法”的伪记录。
+- 控制变量：外环本身不进入模型可见内容，不改 ADAPT-004 门限与 ADAPT-005 谱系规则；候选 artifact 仍须满足 parent=incumbent，真实评测种子仍为 `meta-val` 30 个。
+- 验收计划：单元测试覆盖无进展 3 轮触发 REVIEW、pending 阻塞、重启后阻塞保留、review 清除阻塞、成功晋级更新 incumbent 并清零连续无进展、非法选择不写 journal；CLI 用合成 30 种子 aggregate 验证全链路；真实 E seed vs v5 的 60 局配对门控作为下一项长任务。
+- 实际结果：`tests/test_outer_loop.py` 3 passed；`python -m ruff check src/spire_rsi/outer_loop.py tests/test_outer_loop.py scripts/run_harness_rsi.py` 通过。合成 CLI 烟测：初始化 lineage 2 条事件，`record-gate` 写入 `evt-000003`、incumbent 更新为 `h-5d08fb2d4be173f8`，journal 轮次 1；另验证 `init` 后 `register-candidate` 可注册 parent=incumbent 的 v5；这些是接线烟测，不是实际策略晋级证据。
+- 决定：保留 ADAPT-008。真实 E-seed 对 v5 的完整 30 种子评测尚未运行，M2-00/M2-05 不标记完成；下一轮优先启动该配对评测（一个长任务），同时把规则树/选择器候选留给后续 ADAPT。
+- 关联：M2-00、M2-03、M2-04、M2-05、`src/spire_rsi/outer_loop.py`、`scripts/run_harness_rsi.py`、`tests/test_outer_loop.py`。
 
 ## 模板
 
