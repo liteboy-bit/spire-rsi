@@ -22,7 +22,7 @@ from spire_rsi.splits import load_data_splits
 SCHEMA_VERSION = "spire-failure-mining-v1"
 COMBAT_ACTION_PREFIXES = frozenset({"PLAY_CARD", "END_TURN"})
 STATE_EVIDENCE_FIELDS = frozenset(
-    {"observation", "prompt", "public_state", "state", "legal_actions"}
+    {"observation", "public_observation", "prompt", "public_state", "state", "legal_actions"}
 )
 
 

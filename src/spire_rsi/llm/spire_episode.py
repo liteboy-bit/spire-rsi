@@ -340,6 +340,8 @@ def run_llm_episode(
                         "total_floor": total_floor,
                         "action": int(action),
                         "label": label,
+                        "public_observation": observation,
+                        "legal_actions": list(action_labels),
                         "response": reply_text,
                         "invalid_attempts": bad_for_this_decision,
                         "invalid_texts": invalid_texts,

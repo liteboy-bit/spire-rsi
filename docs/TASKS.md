@@ -51,7 +51,7 @@
 
 ## M1：LLM 协议与基线
 
-> 当前执行顺序（覆盖条目编号）：M1 已全部完成（M1-06/07/08 均有终态证据）。M2-00 状态机与运行 JSON/JSONL 台账持久化已实现并有测试，尚待真实 RSI 外环调用；M2-01 已建立只读失败信号挖掘器并产出 `meta-train` 报告，语义失败诊断因日志缺少公开状态尚未闭合，下一步补诊断证据后再挖掘，并在外环形成时补上 M2-00 调用点。
+> 当前执行顺序（覆盖条目编号）：M1 已全部完成（M1-06/07/08 均有终态证据）。M2-00 状态机与运行 JSON/JSONL 台账持久化已实现并有测试，尚待真实 RSI 外环调用；M2-01 已建立只读失败信号挖掘器并产出 `meta-train` 报告，语义失败诊断因既有日志缺少公开状态尚未闭合；已按 ADAPT-003 为后续轨迹加入公开观测/合法动作诊断日志，待单局实跑验证后再挖掘，并在外环形成时补上 M2-00 调用点。
 
 - [x] **M1-01 数据划分**：确定并落盘 `meta-train` / `meta-val` / `test` 种子范围，封存 `test`。
   - 状态：已完成（2026-12-26 16:37 +08:00）
@@ -134,7 +134,8 @@
   - 限制：没有渲染给模型的公开状态、合法动作或敌人/玩家数值，伤害/目标/资源/路线/奖励/构筑/规则理解/随机性错误均不能从现有日志证实；同层连续决策只作排查候选，不当作循环或根因。自反思笔记也不作为客观失败标签。
   - 验证：`$env:PYTHONPATH='src'; python scripts\mine_failures.py --input-dir artifacts\llm-eval\m1-04-bounded-notes\train --output artifacts\m2-01\meta-train-c-bounded-notes.json` → `episodes=10 losses=10 mean_floor=12.30 invalid_replies=50 state_evidence=0`，退出码 0；目标测试 6 passed；全量 `614 passed`；目标 Ruff 通过。
   - 报告与证据：`docs/M2-01-FAILURE-MINING.md`；本地产物 `artifacts/m2-01/meta-train-c-bounded-notes.json`（不提交）。
-  - 下一步：给未来 `meta-train` 逐决策日志补充公开状态快照/摘要与合法动作集合后重跑挖掘；该日志扩展实施前登记 `ADAPT`，不改变当前模型可见内容、动作协议或策略行为。
+  - 诊断日志：按 ADAPT-003 将决策日志升级为 `spire-decision-log-v2`，每步保存实际公开观测与合法动作标签；模型输入和动作协议不变。协议与失败挖掘目标测试 `21 passed`，Ruff 通过，待独立 `meta-train` 单局实跑验证。
+  - 下一步：用新日志跑一条独立 `meta-train` 轨迹，确认逐步状态证据后重新挖掘并把可证实失败与假设分开；该日志扩展不改变当前模型可见内容、动作协议或策略行为。
 - [ ] **M2-02 原子化 harness 编辑**：prompt、skill、memory、工具策略可版本化地小步修改。
   - 状态：待办
 - [ ] **M2-03 候选评测与统计门控**：`meta-val` 配对种子、置信区间、多重比较控制。

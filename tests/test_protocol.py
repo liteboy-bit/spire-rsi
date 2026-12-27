@@ -33,6 +33,8 @@ def _decision() -> dict:
         "total_floor": 3,
         "action": 0,
         "label": "END_TURN",
+        "public_observation": "ACTIONS\n[0] END_TURN",
+        "legal_actions": ["END_TURN"],
         "response": _action(0),
         "invalid_attempts": 0,
         "invalid_texts": [],
@@ -126,6 +128,16 @@ def test_decision_and_summary_schemas_validate_fixed_fields() -> None:
     bad_decision = dict(decision)
     del bad_decision["schema_version"]
     with pytest.raises(ValueError, match="missing fields"):
+        validate_decision_record(bad_decision)
+
+    bad_decision = dict(decision)
+    del bad_decision["public_observation"]
+    with pytest.raises(ValueError, match="missing fields"):
+        validate_decision_record(bad_decision)
+
+    bad_decision = dict(decision)
+    bad_decision["legal_actions"] = []
+    with pytest.raises(ValueError, match="legal_actions"):
         validate_decision_record(bad_decision)
 
     bad_summary = dict(summary)

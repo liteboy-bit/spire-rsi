@@ -45,7 +45,7 @@ def test_profile_episode_counts_protocol_and_floor_signals() -> None:
         _row(5, "CHOOSE_OPTION Card", attempts=2),
         _row(5, "PLAY_CARD Defend Ironclad"),
         _row(5, "END_TURN"),
-        _row(6, "PLAY_CARD Strike Ironclad", observation={"hp": 10}),
+        _row(6, "PLAY_CARD Strike Ironclad", public_observation={"hp": 10}),
         _row(6, "CHOOSE_OPTION Gold"),
     ]
     profile = profile_episode(_summary(1000, 6), rows)

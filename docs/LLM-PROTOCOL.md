@@ -1,6 +1,6 @@
 # LLM 动作与日志协议（M1-02）
 
-版本：`spire-action-v1` / `spire-decision-log-v1` / `spire-episode-log-v1`。落盘 2026-12-26 +08:00。协议定义在 `src/spire_rsi/protocol.py`，`llm-eval` 默认使用严格 JSON 动作协议；复现 M0 的旧文本协议时显式传 `--action-format legacy-text`。
+版本：`spire-action-v1` / `spire-decision-log-v2` / `spire-episode-log-v1`。2026-12-27 +08:00 起新决策日志写入 v2，增加公开观测与合法动作诊断证据；历史 `spire-decision-log-v1` 产物只读保留。协议定义在 `src/spire_rsi/protocol.py`，`llm-eval` 默认使用严格 JSON 动作协议；复现 M0 的旧文本协议时显式传 `--action-format legacy-text`。
 
 ## 动作 JSON
 
@@ -21,11 +21,11 @@ JSON Schema 常量可从 `spire_rsi.protocol.ACTION_JSON_SCHEMA` 读取。
 
 ## 日志 schema
 
-`llm-eval --decision-log` 每行一条 `spire-decision-log-v1`：
+`llm-eval --decision-log` 每行一条 `spire-decision-log-v2`：
 
 ```json
 {
-  "schema_version": "spire-decision-log-v1",
+  "schema_version": "spire-decision-log-v2",
   "action_protocol": "json",
   "step": 1,
   "step_id": 1,
@@ -35,6 +35,8 @@ JSON Schema 常量可从 `spire_rsi.protocol.ACTION_JSON_SCHEMA` 读取。
   "total_floor": 1,
   "action": 0,
   "label": "END_TURN",
+  "public_observation": "...exact public user message rendered for this decision...",
+  "legal_actions": ["END_TURN"],
   "response": "{\"schema_version\":\"spire-action-v1\",\"action_index\":0}",
   "invalid_attempts": 0,
   "invalid_texts": [],
@@ -51,7 +53,8 @@ JSON Schema 常量可从 `spire_rsi.protocol.ACTION_JSON_SCHEMA` 读取。
 }
 ```
 
-每局摘要保留既有 `schema: "llm-episode-v1"` 兼容字段，并新增：
+- v2 诊断证据：`public_observation` 保存该步实际渲染给模型的公开 user 消息，`legal_actions` 保存同一步的合法动作标签；二者只写入本地日志，不改模型输入、动作 schema 或策略行为。历史 v1 没有这两个字段，失败挖掘器继续按 v1 可观测信号处理；
+- 每局摘要保留既有 `schema: "llm-episode-v1"` 兼容字段，并新增：
 
 - `schema_version: "spire-episode-log-v1"`；
 - `action_protocol`: `json` 或 `legacy_text`；
@@ -77,6 +80,6 @@ python -m pytest -q tests\test_protocol.py
 python -m pytest -q tests\test_data_splits.py tests\test_protocol.py
 ```
 
-验证结果：`tests/test_protocol.py` 14 passed；覆盖合法动作、版本/字段/类型/越界/代码围栏拒绝、旧文本协议兼容、decision 与 summary 必填字段及 terminal/result 一致性。
+验证结果：`tests/test_protocol.py` 15 passed；覆盖合法动作、版本/字段/类型/越界/代码围栏拒绝、旧文本协议兼容、decision v2 公开观测/合法动作必填校验及 summary 必填字段与 terminal/result 一致性。
 
 M0 A10 旧基线产物仍是 `legacy-text` 动作协议的诊断记录；后续 M1-03 零样本（含 JSON schema 和 few-shot/grammar 约束）按新协议运行并在报告中单独标注协议版本。

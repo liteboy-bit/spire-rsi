@@ -14,7 +14,7 @@ from collections.abc import Mapping
 from typing import Any
 
 ACTION_SCHEMA_VERSION = "spire-action-v1"
-DECISION_LOG_SCHEMA_VERSION = "spire-decision-log-v1"
+DECISION_LOG_SCHEMA_VERSION = "spire-decision-log-v2"
 EPISODE_LOG_SCHEMA_VERSION = "spire-episode-log-v1"
 
 ACTION_JSON_SCHEMA: dict[str, Any] = {
@@ -47,6 +47,8 @@ DECISION_LOG_REQUIRED = frozenset(
         "total_floor",
         "action",
         "label",
+        "public_observation",
+        "legal_actions",
         "response",
         "invalid_attempts",
         "invalid_texts",
@@ -159,6 +161,16 @@ def validate_decision_record(record: Mapping[str, Any]) -> None:
         raise ValueError("decision action must be a non-negative integer")
     if not isinstance(record["invalid_texts"], list):
         raise ValueError("decision invalid_texts must be a list")
+    public_observation = record["public_observation"]
+    if not isinstance(public_observation, str) or not public_observation.strip():
+        raise ValueError("decision public_observation must be a non-empty string")
+    legal_actions = record["legal_actions"]
+    if (
+        not isinstance(legal_actions, list)
+        or not legal_actions
+        or any(not isinstance(item, str) for item in legal_actions)
+    ):
+        raise ValueError("decision legal_actions must be a non-empty list of strings")
     ledger = record["ledger"]
     if not isinstance(ledger, Mapping):
         raise ValueError("decision ledger must be an object")
