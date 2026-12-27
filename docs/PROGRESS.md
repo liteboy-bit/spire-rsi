@@ -673,8 +673,15 @@
 
 ### 2026-12-27 11:55 +08:00 | 定时检查：E-seed 产出 6 个终局，v5 尚未开始
 
-- 同步：运行 `scripts\sync_github.ps1 -Merge`，工作树干净；直连和脚本内代理均报 `FETCH=failed`，退出码 1；随后用 SOCKS5 重试 `git fetch origin`，TLS 握手失败，`HEAD..origin/main` 计数为 0（本地记录，不能证明远端无新提交）。未发生覆盖、rebase 或强推。
+- 同步：运行 `scripts\sync_github.ps1 -Merge`，工作树干净；直连和脚本内代理均报 `FETCH=failed`，退出码 1；随后用 SOCKS5 重试 `git fetch origin`，TLS 握手失败，`HEAD..origin/main` 计数为 0（本地记录，不代表远端无新提交）。未发生覆盖、rebase 或强推。
 - 长任务：`pwsh-4e358b4fff3642fc` 状态仍为 running，未重复启动。E-seed（`h-65181666de6f282b`）已有 6 个终局摘要：种子 2002–2007 均为 `LOSS`，种子 2002–2007 的 `furthest_floor` 分别为 24、17、17、17、11、14；决策数 97–196，token 约 19.2 万–38.7 万/局。seed-2000 跑到约 step 210，另外 2008–2012 在跑；v5 输出目录尚无摘要，顺序评测尚未进入 v5。
 - 记录：更新 `docs/TASKS.md` 的 M2-05 状态和长任务进度；本轮没有新代码变更或新模型调用，E-seed 结果只作运行中观测，不用于门控或晋级。
 - 下一步：继续只检查同一长任务；等 E-seed 30 局和 v5 30 局聚合后运行真实 `record-gate`。GitHub 同步失败留待下一轮重试；GitHub issue 已刷新（OPEN=3 CLOSED=2，#1/#2 closed，#3/#4/#5 open）。
 - 推送：本轮本地提交生成后，SOCKS5 `127.0.0.1:10808`、HTTP `127.0.0.1:10808`、SOCKS5 `127.0.0.1:10809` 均推送失败（前两者 TLS connect error，后者 SOCKS5 拒绝）；提交保留在本地，下一轮重试。
+
+### 2026-12-27 12:25 +08:00 | 定时检查：E-seed 16 个终局全 LOSS，v5 尚未开始
+
+- 同步：`scripts\sync_github.ps1 -Merge` 返回 `worktree_clean=True`、`FETCH=ok`、`incoming_commits=0`，但报告 `MERGE=blocked_diverged`，退出码 1。`git rev-list --left-right --count HEAD...origin/main` 为 `1 0`：本地仅领先 1 个提交（11:55 的检查点 `7391ab6`），远端没有新增提交。随后用 SOCKS5 推送成功，`origin/main` 从 `b8ed935` 更新到 `7391ab6`；未覆盖、rebase 或强推。
+- 长任务：`pwsh-4e358b4fff3642fc` 仍为 running，未重复启动。E-seed（`h-65181666de6f282b`）已有 16 个终局摘要：种子 2000–2014、2017，结果全部 `LOSS`；`furthest_floor` 8–27，均值 15.63；token 约 10.0 万–63.7 万/局。日志显示 2015、2016、2018–2023 等种子仍在推进；v5 输出目录尚无摘要，顺序评测尚未进入 v5。
+- 记录与判断：更新 `docs/TASKS.md` 的 M2-05 状态和长任务进度；本轮没有新代码变更或新模型调用。E-seed 仍是未完成聚合的运行中观测，不用于门控、晋级或性能收益结论。
+- 下一步：继续只检查同一长任务；等 E-seed 30 局和 v5 30 局聚合后运行真实 `record-gate`。GitHub issue 已刷新（`OPEN=3 CLOSED=2`，#1/#2 closed，#3/#4/#5 open）。
