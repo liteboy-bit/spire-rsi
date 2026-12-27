@@ -163,13 +163,20 @@ def brief_v2(
 
     relics = [label(r, 0, detail=True) for r in q["inventory"]["relics"]]
     potions = [label(p, 0, detail=True) for p in q["inventory"]["potions"]]
+    deck_total = sum(int(x["count"]) for x in q["deck"])
+    player_view = dict(q["player"])
+    player_view["牌组总张数"] = deck_total
+    hp_now, hp_max = player_view.get("hp"), player_view.get("max_hp")
+    if isinstance(hp_now, int) and isinstance(hp_max, int) and hp_max > 0:
+        player_view["当前缺血量"] = max(0, hp_max - hp_now)
+        player_view["是否满血"] = hp_now >= hp_max
 
     data: dict[str, Any] = {
         "幕": q["act"],
         "层": q["floor"],
         "场景": q["scene"],
         "选择规则": "本屏为互斥单选，只能执行其中1项动作，不可同时选多项。",
-        "状态": q["player"],
+        "状态": player_view,
         "可见": ctx,
         "牌组": deck_lines,
         "遗物": relics,

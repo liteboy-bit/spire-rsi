@@ -75,3 +75,28 @@ def test_anomaly_grade_is_review_only():
         human_review=True,
     )
     assert g.risk_note(0.6, proof)["status"] == "known_teacher_blindspot"
+
+
+def test_relic_only_event_suppresses_card_l2_and_safe_macro_mode() -> None:
+    relic_event = {
+        "scene": "EVENT",
+        "act": 2,
+        "deck": [{"canonical_id": "card:HAVOC"}, {"canonical_id": "card:DARK_EMBRACE"}],
+        "actions": [
+            {"source": "relic:ALCHEMICAL_COFFER", "verb": "CHOOSE_OPTION"},
+            {"source": "relic:ELECTRIC_SHRYMP", "verb": "CHOOSE_OPTION"},
+        ],
+    }
+    ids = [e["material_id"] for e in g.retrieve(relic_event)["entries"]]
+    assert "L2.exhaust" not in ids and "L2.repeat" not in ids
+    assert "L1.pressure" in ids
+
+    card_reward = {
+        "scene": "CARD_REWARD",
+        "act": 1,
+        "deck": [{"canonical_id": "card:BASH"}],
+        "actions": [{"source": "card:BULLY", "verb": "PICK_OFFER_CARD"}],
+    }
+    safe_ids = [e["material_id"] for e in g.retrieve(card_reward, mode="safe_macro")["entries"]]
+    assert "L2.need" not in safe_ids
+    assert "L1.pressure" in safe_ids

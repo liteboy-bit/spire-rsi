@@ -127,6 +127,10 @@ def test_brief_v2_fixes_skip_skip_and_includes_all_owned_relics() -> None:
     assert "缩放仪" in text and "回复25点生命" in text
     assert "小邮箱" in text and "2瓶随机药水" in text
     assert "SpireAdvisor原版首选" not in text
+    parsed = json.loads(text)
+    assert parsed["状态"]["牌组总张数"] == 6
+    assert parsed["状态"]["当前缺血量"] == 18
+    assert parsed["状态"]["是否满血"] is False
 
 
 def test_brief_v2_rest_includes_upgrade_preview_and_anchor_separation() -> None:

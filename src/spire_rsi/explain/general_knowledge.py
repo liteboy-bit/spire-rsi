@@ -127,9 +127,15 @@ def check_pool():
             raise ValueError("non_general_material")
 
 
-def retrieve(public, budget=800):
-    """Rank applicable rules. Count every UTF-8 byte including the heading as a token."""
+def retrieve(public, budget=800, *, mode="full"):
+    """Rank applicable rules. Count every UTF-8 byte including the heading as a token.
+
+    ``mode="safe_macro"`` returns only objective L0/L1 pressure and verified resource/relic
+    conditions, omitting uncalibrated hand-written card-draft L2 heuristics.
+    """
     check_pool()
+    if mode not in ("full", "safe_macro"):
+        raise ValueError(f"unsupported_retrieval_mode:{mode}")
     scene = public["scene"]
     player = public.get("player", {})
     hp = public.get("hp_ratio")
@@ -139,9 +145,14 @@ def retrieve(public, budget=800):
     inv = public.get("inventory", public)
     relics = tags(inv.get("relics", [])) | set(public.get("relic_tags", []))
     pots = tags(inv.get("potions", []))
-    candidates = tags(a.get("source") for a in public.get("actions", []))
+    actions = public.get("actions", [])
+    candidates = tags(a.get("source") for a in actions)
     candidates |= tags(public.get("candidates", [])) | set(public.get("candidate_tags", []))
     all_tags = deck | relics | candidates
+    # Relic-only EVENT screens (e.g. Ancient gifts) must not trigger card-draft L2 rules.
+    event_has_card_offer = scene != "EVENT" or any(
+        str(a.get("source") or "").startswith("card:") for a in actions
+    ) or any(str(c).startswith("card:") for c in public.get("candidates", []))
     matches = []
 
     def add(key, text=None):
@@ -167,7 +178,7 @@ def retrieve(public, budget=800):
             add("L2.boss_heal")
         if "camp" in relics:
             add("L2.camp")
-    if scene in {"CARD_REWARD", "SHOP", "EVENT"}:
+    if mode == "full" and scene in {"CARD_REWARD", "SHOP", "EVENT"} and event_has_card_offer:
         if candidates & {"exhaust", "engine"} or {"exhaust", "engine"} <= deck:
             add("L2.exhaust")
         if candidates & {"growth", "wall"} or "growth" in deck:
