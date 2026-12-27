@@ -1,0 +1,135 @@
+{
+  "version": "h-d20eab620a0c92da",
+  "parent": "h-65181666de6f282b",
+  "kind": "candidate",
+  "content": {
+    "prompt": {
+      "system": ""
+    },
+    "skills": {},
+    "memory": {
+      "notes": []
+    },
+    "retrieval": {
+      "mode": "all"
+    },
+    "tool_policy": {
+      "tools": [
+        "combat_budget",
+        "action_inventory"
+      ],
+      "max_output_chars": 1200
+    },
+    "control_flow": {
+      "mode": "single_decision",
+      "bypass_forced_actions": true,
+      "rules": [
+        {
+          "id": "lethal-block",
+          "when": {
+            "all": [
+              {
+                "feature": "kind",
+                "op": "eq",
+                "value": "COMBAT"
+              },
+              {
+                "feature": "lethal_incoming",
+                "op": "eq",
+                "value": true
+              },
+              {
+                "feature": "block_actions",
+                "op": "ge",
+                "value": 1
+              }
+            ]
+          },
+          "action": {
+            "verb": "PLAY_CARD",
+            "contains": [
+              "Gain",
+              "Block"
+            ]
+          }
+        },
+        {
+          "id": "free-attack",
+          "when": {
+            "all": [
+              {
+                "feature": "kind",
+                "op": "eq",
+                "value": "COMBAT"
+              },
+              {
+                "feature": "unblocked_damage",
+                "op": "eq",
+                "value": 0
+              },
+              {
+                "feature": "attack_actions",
+                "op": "ge",
+                "value": 1
+              }
+            ]
+          },
+          "action": {
+            "verb": "PLAY_CARD",
+            "contains": [
+              "[Attack]"
+            ]
+          }
+        }
+      ]
+    },
+    "serializer": {
+      "observation_mode": "default"
+    },
+    "inference": {
+      "default": {
+        "reasoning_effort": "none",
+        "max_tokens": 768,
+        "timeout_seconds": 45
+      },
+      "by_kind": {
+        "COMBAT": {
+          "reasoning_effort": "medium",
+          "max_tokens": 4096,
+          "timeout_seconds": 120
+        },
+        "CARD_SELECT": {
+          "reasoning_effort": "medium",
+          "max_tokens": 4096,
+          "timeout_seconds": 120
+        },
+        "EVENT": {
+          "reasoning_effort": "medium",
+          "max_tokens": 4096,
+          "timeout_seconds": 120
+        },
+        "CARD_REWARD": {
+          "reasoning_effort": "low",
+          "max_tokens": 2048,
+          "timeout_seconds": 60
+        },
+        "SHOP": {
+          "reasoning_effort": "low",
+          "max_tokens": 2048,
+          "timeout_seconds": 60
+        },
+        "REST": {
+          "reasoning_effort": "low",
+          "max_tokens": 1024,
+          "timeout_seconds": 45
+        },
+        "TREASURE": {
+          "reasoning_effort": "low",
+          "max_tokens": 1024,
+          "timeout_seconds": 45
+        }
+      }
+    }
+  },
+  "note": "v7 budget tree: v6 rules retained; COMBAT/CARD_SELECT/EVENT medium 4096, other noncombat lower; targets v6 length-truncated COMBAT invalid replies and quality recovery."
+}

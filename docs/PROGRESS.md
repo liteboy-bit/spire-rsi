@@ -717,3 +717,14 @@
 - 下一步执行：注册 v6 `h-accb89b91f9fb793`（parent=`h-65181666de6f282b`，lineage_events=4），启动唯一长任务 job `pwsh-fdf6a8979e84465b`，8 workers 跑 30 个 `meta-val` 种子；输出 `artifacts/llm-eval/m2-05-v6-h-accb89b91f9fb793-meta-val`，日志 `artifacts/llm-eval/m2-05-v6-full.log`。13:58 已见 seed 2000–2003/2006 的 step 1 日志，运行中。
 - 判断与待办：v5 证明预算压缩能把成本降低约 2/3、墙钟降低约 3/4，但 floor 明显回退且协议/回退率变差，不能靠“更快”替代门控；v6 用规则树继续测试确定性工具能否在保持低成本的同时补救决策质量。D 臂、v6 门控、持久性复测仍未完成。
 - 凭证/约束：未打印 token；不并行启动第二个长任务；不提交 artifacts/日志/模型。GitHub issue 已刷新：OPEN=3、CLOSED=2，仍为 #1/#2 closed，#3/#4/#5 open；M2 本地进度保持 4/6。
+
+### 2026-12-27 14:25 +08:00 | v6 门控拒绝；归因长度截断；启动 v7 预算树评测
+
+- 同步：初次 `scripts\sync_github.ps1 -Merge` 走本地代理重试后 `FETCH=failed`；稍后重试得到 `FETCH=ok`、`incoming_commits=0`、`MERGE=skipped_dirty`（因本轮文档尚在工作区）、退出码 1，`head` 保持 `3fcfc6d`。远端无新提交，稍后完成文档后统一提交推送。
+- v6 完成与真实门控：v6（`h-accb89b91f9fb793`）30/30 完成、0 胜、30 负，平均最高楼层 `9.6667`（E-seed `14.40`），invalid rate `8.5616%`（E-seed `3.8961%`），fallback rate `1.1801%`；每局 token 均值 `84,654.63`，平均 LLM 调用 `4.31` 秒，每局墙钟 `338.15` 秒。真实 `record-gate` 写入 round `m2-05-v6-e-seed-paired-1`、`lineage:evt-000005`：`selected=None`、`promoted=false`、`rounds_without_progress=2`、`trigger=none`，incumbent 仍为 E-seed `h-65181666de6f282b`。
+- 门控细节：配对均值差 `-4.7333`，95% CI `[-7.0333,-2.5333]`，raw/Holm p `0.0003`；拒绝原因 `primary_difference_not_positive`、`primary_ci_lower_not_positive`、`guardrail_failed:invalid_reply_rate`。invalid 增量 `+0.046655` 超过 0.02，fallback 增量 `+0.008194` 未超过 0.01；按 v6 数据即使只看护栏，invalid 也单独构成拒绝。
+- 反馈归因（ADAPT-011）：逐条解析 v6 决策日志后确认，169 条 `invalid_attempts>0` 的决策全部为 `kind=2`（COMBAT），全部 `first_finish_reason=length`，样本为空文本或被截断到 `{`；v6 的 COMBAT 预算 `low/2048`，修复循环复用同一预算，所以重试无法解决长度截断。v5/v6 在成本大幅下降的同时 floor 均低于 E-seed，反馈机制要求换适配方向而不是继续同向压缩。
+- 元数据核对：v6 另有 2,167 次 LLM、456 次 `harness_rule`、4 次 `harness_forced`；规则计数 `lethal-block=103`、`free-attack=353`。这些是触发计数，不直接等同收益。
+- v7 候选（ADAPT-011）：创建 `configs/harness/e-rule-v7.json`，版本 `h-d20eab620a0c92da`、parent 为当前 incumbent seed `h-65181666de6f282b`。保留 v6 规则树/工具/强制旁路，仅重排预算：COMBAT/CARD_SELECT/EVENT `medium/4096/120`，CARD_REWARD/SHOP `low/2048/60`，REST/TREASURE `low/1024/45`，默认 `none/768/45`。`load_harness_artifact` 与 `compile_harness` 成功；`tests/test_harness_runtime.py + tests/test_harness_rules.py` 通过；`register-candidate` 返回 `registered=h-d20eab620a0c92da`、`lineage_events=6`。
+- 启动：v7 作为当前唯一长任务，job `pwsh-2486aabf908f48d4`，8 workers、`meta-val` 30 种子；输出 `artifacts/llm-eval/m2-05-v7-h-d20eab620a0c92da-meta-val`，日志 `artifacts/llm-eval/m2-05-v7-full.log`。已确认 job 仍在运行、尚无新输出；下一轮只检查同一任务，不重复启动。
+- 下一步：待 v7 30 局及 aggregate 完成后运行真实配对门控；若仍不晋级，`rounds_without_progress` 将到 3 并触发 REVIEW，届时必须先完成适配评审再生成下一轮。D 臂 30 种子、持久性复测、GitHub issue 刷新状态见本轮提交。

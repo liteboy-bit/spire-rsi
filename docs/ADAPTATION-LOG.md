@@ -1,6 +1,6 @@
 # 适配与调整台账
 
-最后更新：2026-12-27 13:58 +08:00
+最后更新：2026-12-27 14:25 +08:00
 
 本台账记录**会改变决策行为、评分、候选去向、观测、评测口径或后续实验设计**的调整。进度和运行日志仍记录在 [PROGRESS.md](PROGRESS.md)，这里记录“为什么改、改了什么、怎么验证、结果如何”。
 
@@ -37,8 +37,9 @@
 | [ADAPT-006](#adapt-006-m2-05-公开-harness-运行时与-de-种子) | 已实施；待真实候选验证 | 模型输入 / 工具与控制流 | artifact 编译为 D/E 两臂；E 追加公开盘面工具；runner 消费与日志 |
 | [ADAPT-007](#adapt-007-逐决策推理预算与强制动作旁路) | 候选已验证；待完整门控 | 推理预算 / 控制流 | 按决策类型分配推理与输出预算；语义强制动作零 LLM 旁路；v5 30 决策烟测 77 秒 |
 | [ADAPT-008](#adapt-008-真实外环入口与耐久反馈接线) | 已实施并通过合成烟测；待真实门控轮 | 外环编排 / 归档 / 反馈 | 门控报告统一写入谱系与停滞日志；CLI 提供 init/record-gate/review/status |
-| [ADAPT-009](#adapt-009-公开状态规则树与确定性动作选择器) | 已实施并通过单元与全量测试；候选 v6 待门控 | E 臂控制流 / 确定性工具 | artifact 可编辑的规则树在公开观测和合法动作上零 LLM 选择；未匹配回退模型 |
+| [ADAPT-009](#adapt-009-公开状态规则树与确定性动作选择器) | 已实施并通过单元与全量测试；v6 门控拒绝 | E 臂控制流 / 确定性工具 | artifact 可编辑的规则树在公开观测和合法动作上零 LLM 选择；未匹配回退模型 |
 | [ADAPT-010](#adapt-010-门控护栏方向修正) | 已修复；真实 v5 报告复算验证 | 统计门控 | invalid/fallback 护栏改为只拒绝超出阈值的上升；v5 复算仍不晋级 |
+| [ADAPT-011](#adapt-011-按决策类别的推理预算树) | 候选 v7 已注册并评测中 | E 臂推理预算 | 按公开决策类别分配推理/输出预算，纠正 v6 的 COMBAT 长度截断并恢复关键非战斗决策质量 |
 
 ## ADAPT-001 B2 补全公开观测
 
@@ -194,6 +195,24 @@
 - 验收与结果：`tests/test_gate.py` 13 passed；全量 `694 passed in 4.51s`，退出码 0；`ruff check src/spire_rsi/gate.py tests/test_gate.py` 通过。用修复后代码复算 v5 真实 aggregate 到 `artifacts/gates/m2-05-v5-corrected-gate.json`：`selected=None`、`eligible=false`，除主指标/CI 原因外新增 `guardrail_failed:invalid_reply_rate,fallback_rate`；两项 delta 分别为 +0.046926 和 +0.014679。原 `lineage:evt-000003` 在修复前生成，其 guardrail 布尔字段沿用旧计算；主结论（不晋级、`selected=None`）未受影响。为保持追加式台账不手改原始事件，以复算文件与本节记录更正依据。
 - 决定：保留修复；不调整 ADAPT-004 阈值；今后所有门控使用修复后代码。v5 仍不晋级。若要把旧门控记录本身修正为无历史瑕疵，只能在后续门控轮次追加更正事件，不能删除或重写 `evt-000003`。
 - 关联：M2-03、M2-05、ADAPT-004、ADAPT-005、`src/spire_rsi/gate.py`、`tests/test_gate.py`、`artifacts/gates/m2-05-v5-corrected-gate.json`。
+
+## ADAPT-011 按决策类别的推理预算树
+
+- 日期：2026-12-27
+- 触发证据：v6（`h-accb89b91f9fb793`）完成 30 个 `meta-val` 种子后门控拒绝：0 胜、平均 `furthest_floor=9.67`（E-seed `14.40`），invalid reply rate `0.085616`（E-seed `0.038961`），配对差值 `-4.7333`、95% CI `[-7.0333,-2.5333]`。核查决策日志发现 169 条 `invalid_attempts>0` 的记录全部是 `kind=2`（COMBAT），且 `first_finish_reason=length`（空文本或被截断到 `{`）；v6 的 COMBAT 为 `low/2048`，修复重试复用同一预算。v5 的 30 种子平均楼层也为 `9.53`，说明统一压低预算已造成质量回退，不能继续只靠同向压缩。
+- 影响层：E 臂 artifact 的 `inference.default` / `inference.by_kind`。v6 的规则树、公开工具、强制动作旁路、观测、动作协议、冻结模型、采样、种子和门控阈值均保持不变；D 臂与 B/C 不受影响，本步不改代码。
+- 旧行为：v6 的 `inference.default` 为 `none/512/45`，COMBAT 为 `low/2048`（超时沿用全局值），其余决策未单独覆盖；v6 的另一项预测性规则 `free-attack` 仍保留在同一规则树中以便本轮只改变预算分配。
+- 改动：新增候选 `configs/harness/e-rule-v7.json`（`h-d20eab620a0c92da`，parent 仍为当前 incumbent seed `h-65181666de6f282b`）。在 v6 内容上仅重排推理预算：
+  - `default`: `none/768/45`；
+  - COMBAT、CARD_SELECT、EVENT: `medium/4096/120`；
+  - CARD_REWARD、SHOP: `low/2048/60`；
+  - REST、TREASURE: `low/1024/45`；
+  - MAP、REWARD 使用默认预算。
+- 预期作用：给输出和推理留出足够 token，减少 v6 的 COMBAT 长度截断与非法回复回退；把中等推理放回高杠杆的选牌/事件节点，恢复早期构筑与路线决策质量，同时仍比 E-seed 的 xhigh/8192 全局配置便宜。
+- 控制变量：同一冻结 `deepseek-v4.1-flash`、temperature=0.0、IRONCLAD/Standard/A10、30 个 `meta-val` 种子、公开观测渲染、动作 schema、门控阈值和 ADAPT-005 谱系口径；v7 对 E-seed 做配对门控。v6 是触发本轮适配的证据，不作为 v7 的 parent（v6 未晋级）。
+- 验收与结果：`load_harness_artifact` / `compile_harness` 成功；`tests/test_harness_runtime.py` + `tests/test_harness_rules.py` 目标测试通过；真实外环 `register-candidate` 返回 `registered=h-d20eab620a0c92da`、`parent=h-65181666de6f282b`、`lineage_events=6`。30 种子评测已作为当前唯一长任务启动，结果待补。
+- 决定：候选保留，待完整 30 种子配对门控；不预判晋级。
+- 关联：M2-00、M2-05、ADAPT-007、ADAPT-009、ADAPT-010、`configs/harness/e-rule-v7.json`、`artifacts/rsi-loop/m2-05-v5-gate/lineage.jsonl`。
 
 ## 模板
 

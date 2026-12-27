@@ -1,8 +1,8 @@
 # M2-05 公开 Harness 运行时
 
 日期：2026-12-27（Asia/Shanghai）  
-适配记录：ADAPT-006、ADAPT-007  
-状态：runner 接入与延迟候选烟测完成；真实 D/E RSI 候选与完整门控/复测待完成。
+适配记录：ADAPT-006、ADAPT-007、ADAPT-009、ADAPT-010、ADAPT-011  
+状态：runner 接入、E-seed/v5/v6 完整门控与 v7 注册完成；v7 30 种子评测运行中，D 臂与持久性复测待完成。
 
 ## 目标
 
@@ -22,6 +22,8 @@ D 中出现 E 专属区段会被拒绝；未知区段、未知键、禁用泄漏
 - `scripts/eval_llm_val.py`：新增 `--harness-artifact` 与 `--harness-arm`；输出目录为 `artifacts/llm-eval/m2-05-{arm}-{version}-{split}`；恢复时校验观测模式与 artifact 版本。
 - `configs/harness/d-seed.json`（`h-7bb56b27490b7ffb`）与 `configs/harness/e-seed.json`（`h-65181666de6f282b`）：D 种子只有空的 prompt/skills/memory 和 `retrieval.mode=all`；E 种子另含两个工具、`single_decision` 和默认序列化器。
 - `configs/harness/e-reflex-v1.json` 至 `e-reflex-v5.json`（ADAPT-007）：延迟候选，v5（`h-5d08fb2d4be173f8`）使用 default none/512/45、COMBAT low/2048，并启用语义强制动作旁路。
+- `configs/harness/e-rule-v6.json`（ADAPT-009，`h-accb89b91f9fb793`）：v5 预算加 `lethal-block`、`free-attack` 两条公开规则；30 种子门控已拒绝。
+- `configs/harness/e-rule-v7.json`（ADAPT-011，`h-d20eab620a0c92da`，parent 为 E-seed）：保留 v6 规则树，按决策类别重排预算：COMBAT/CARD_SELECT/EVENT medium/4096/120，CARD_REWARD/SHOP low/2048/60，REST/TREASURE low/1024/45，default none/768/45。
 
 ## 公开输入与预算
 
@@ -38,6 +40,14 @@ D 中出现 E 专属区段会被拒绝；未知区段、未知键、禁用泄漏
 - `control_flow.bypass_forced_actions=true` 仅在合法动作标签只有一个，或所有标签完全相同时选择索引 0；记录为 `decision_source=harness_forced`、`finish_reason=harness_forced`、零 usage，不调用 LLM。其他状态必须交给模型。
 - 每步决策日志记录 `reasoning_effort_requested`、`max_tokens_requested`、`timeout_seconds_requested` 和 `decision_source`；摘要记录 `deterministic_decisions`。
 - 该设计只减少无信息量的决策开销，不声称产生了新的策略启发式。下一候选计划把规则树/选择器做成 artifact 可编辑、可回滚的确定性工具，再走同一门控与谱系流程。
+
+## 规则树与预算树（ADAPT-009、ADAPT-011）
+
+- v6 在 v5 预算上加入两条规则：`lethal-block`（致死来袭且有格挡动作）与 `free-attack`（未格挡伤害为 0 且有攻击动作）。完整 30 种子共 2,167 次 LLM、456 次 `harness_rule`、4 次 `harness_forced`；规则触发计数为 `lethal-block=103`、`free-attack=353`。
+- v6 门控结果：0 胜、平均 `furthest_floor=9.67`、invalid rate `8.56%`；配对均值差 `-4.7333`、95% CI `[-7.0333,-2.5333]`、Holm p `0.0003`，因主指标/CI 和 `invalid_reply_rate` 护栏被拒绝（`lineage:evt-000005`）。
+- 非法回复归因：169 条 `invalid_attempts>0` 的决策全部为 COMBAT，`first_finish_reason=length`；v6 的 COMBAT 使用 `low/2048`，修复重试复用同一预算，因此会在同样的截断处重复失败。
+- v7 保持 v6 规则树和工具不变，只把预算按决策类别重排：COMBAT/CARD_SELECT/EVENT 用 `medium/4096/120`，SHOP/CARD_REWARD 用 `low/2048/60`，REST/TREASURE 用 `low/1024/45`，默认 `none/768/45`。目标是减少长度截断并恢复早期选牌/事件决策质量，同时保持低于 E-seed 的成本。v7 正在 30 种子评测，尚无门控结论。
+- v5 的 invalid/fallback 护栏方向已由 ADAPT-010 修正；v6 报告由修复后的门控代码生成。v6 的 invalid 增量 `+0.0467` 超过 0.02，即使主指标不降至负值也会被该护栏单独拦截。
 
 ## 使用
 
@@ -60,7 +70,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\with_dsh_gateway.p
 
 ## 限制与下一步
 
-- 当前控制流仍以单步 `single_decision` 与语义强制动作旁路为主；公开状态规则树已于 ADAPT-009 接入，候选 v6 正在做 30 种子 `meta-val` 评测。
-- 工具是对公开文本的确定性解析，格式变化时应先补测试，不能把解析失败当成策略信号。ADAPT-007 的预算候选必须经完整 30 种子配对门控后才能称为晋级；v5 已完成完整评测并在 ADAPT-008/010 下被拒绝，不能把成本下降当成质量提升。
-- E-seed 与 v5 已完成真实 30 种子 E 臂评测和门控；D 臂 30 种子对照、v6 门控与持久性复测尚未完成，M2-05 仍为进行中。
-- M2-00 的真实首轮 `record_round()` 已写入（`rounds_without_progress=1`、`trigger=none`）；后续评审与真实晋级分支仍需验证。
+- 当前控制流仍以单步 `single_decision`、语义强制动作旁路和公开状态规则树为主；v7 的预算树正在做 30 种子 `meta-val` 评测。
+- 工具是对公开文本的确定性解析，格式变化时应先补测试，不能把解析失败当成策略信号。ADAPT-007/011 的预算候选必须经完整 30 种子配对门控后才能称为晋级；v5/v6 已完成完整评测并被拒绝，不能把成本下降当成质量提升。
+- E-seed、v5、v6 已完成真实 30 种子 E 臂评测和门控；D 臂 30 种子对照、v7 门控与持久性复测尚未完成，M2-05 仍为进行中。
+- M2-00 已写入两轮真实 `record_round()`（`rounds_without_progress=2`、`trigger=none`）；若 v7 仍不晋级将触发第 3 轮 REVIEW，后续评审与真实晋级分支仍需验证。
