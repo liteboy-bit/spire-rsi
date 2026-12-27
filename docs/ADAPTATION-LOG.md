@@ -169,7 +169,7 @@
 - 触发证据：用户指出“3 个决策就耗时这么久，一场对局涉及上百场决策不能忍受”，要求优化每决策开销，并明确要“决策树一样的东西”和自优化出的工具，而不是纯 prompt 优化。ADAPT-007 的 v5 已降低推理预算，但除完全强制动作外仍逐步调用冻结 LLM；v5 完整 30 种子门控正在运行，尚无晋级结论。
 - 影响层：E 臂模型输入前的控制流、逐决策日志和摘要；D 臂、B/C 基线、冻结模型、采样参数、观测公开性、动作 schema、种子和统计门限不变。
 - 旧行为：除 `bypass_forced_actions` 的单一/同标签动作外，每个决策都调用 LLM；artifact 中没有规则树或确定性动作选择器。
-- 改动（先登记后实现）：
+- 改动（本轮实现并登记；后续变更先登记）：
   - 新增 `src/spire_rsi/harness/rules.py`：`control_flow.rules` 支持 `all` / `any` / `not` 组合和 `feature` / `op` / `value` 叶条件；特征只从公开观测文本和合法动作标签提取，包括 `kind`、HP/格挡/能量、手牌与可出牌数、敌人数、来袭伤害/次数、未格挡伤害、致死来袭、攻击/格挡/药水动作数等。未知特征、类型不匹配、重复规则 id、超深/超节点/超条数都在编译时拒绝。
   - 动作选择器按 `verb`（首个词）、`prefix`、`contains` 约束合法标签，取第一个匹配索引；规则按声明顺序匹配，条件或选择器未命中就继续下落，最终由 LLM 决定。规则引擎不读取种子、隐藏抽牌、RNG、SpireNet 标签或未来信息。
   - `HarnessRuntime` 编译规则并在模型调用前查询；`run_llm_episode` 仍先处理完全强制动作，再应用规则。命中时写入 `decision_source=harness_rule`、`rule_id`、零 usage 的占位记录，累加 `deterministic_decisions` 与 `rule_decisions`；未命中保持原有 LLM 路径。artifact 元数据暴露 `rule_count` / `rule_ids` 便于审计。

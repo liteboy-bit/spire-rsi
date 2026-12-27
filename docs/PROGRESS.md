@@ -665,7 +665,7 @@
 ### 2026-12-27 11:31 +08:00 | ADAPT-009 公开状态规则树与确定性动作选择器
 
 - 同步与现场：本轮 11:25 同步结果 `incoming_commits=0`、`MERGE=already_up_to_date`，基线 `d8775b5`，工作树干净；长任务 `pwsh-4e358b4fff3642fc` 仍在运行，11:29 日志显示 E-seed 的 seeds 2000–2007 仍在推进（step 约 60–80），只有 seed-2000 的非终局短摘要，v5 日志尚未生成。未重复启动任何长任务。
-- 适配登记：实现前已写入 ADAPT-009，记录“每决策太慢、需要决策树式自优化工具而非纯 prompt”的触发证据、公开特征边界、E 专属规则、候选 v6 和待门控状态。
+- 适配登记：本轮实现并补记 ADAPT-009，记录“每决策太慢、需要决策树式自优化工具而非纯 prompt”的触发证据、公开特征边界、E 专属规则、候选 v6 和待门控状态；后续变更先登记再实施。
 - 实施：新增 `src/spire_rsi/harness/rules.py`，实现 `all/any/not` 规则树、公开观测/合法动作特征提取、`verb/prefix/contains` 动作选择器、首匹配和未命中回退；规则数量/节点/深度/类型/重复 id 均有编译期拒绝。`HarnessRuntime` 编译并暴露规则元数据；`spire_episode.py` 在强制动作旁路之后、LLM 调用之前应用规则，命中记录 `decision_source=harness_rule`、`rule_id`、`deterministic_decisions` 与 `rule_decisions`，未配置规则的 artifact 走原路径。E 臂专属，D 臂拒绝规则。
 - 候选：新增 `configs/harness/e-rule-v6.json`（`h-accb89b91f9fb793`），在 v5 预算/强制旁路基础上加入 `lethal-block` 和 `free-attack` 两条保守规则。因 v5 尚未门控，v6 的 parent 保持种子 `h-65181666de6f282b`；v6 尚未注册或运行评测。
 - 验证：`tests/test_harness_rules.py` 新增 15 项，目标 `tests/test_harness_rules.py + tests/test_harness_runtime.py` 为 `26 passed`；全量 `692 passed in 4.10s`，退出码 0；`ruff check .` 为 `All checks passed!`。本步没有新增模型调用，也没有把规则/候选写成已晋级收益。
