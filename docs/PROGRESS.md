@@ -588,3 +588,14 @@
 - 交付：提交 `ea00cf1`（`Add atomic harness edit primitives`）。
 - Issue：`scripts\sync_github_issues.ps1 -UpdateIssues` 退出码 0，Open 3、Closed 2；#3 为 M2 1/6（M2-01 已完成；M2-02 进行中）。
 - 下一步：把单个公开配置改动接到外环提案/候选预算与 M2-03 配对门控，再由 M2-04 落盘“假设—编辑—父版本—结果—复测”；在此之前 M2-02 保持进行中。Codex/MiniMax P 组臂仍阻塞。
+
+### 2026-12-27 09:30 +08:00 | M2-02 核心验收与 M2-03 统计门控落地
+- 同步：本轮先遇到 `direct_fetch=failed`、`FETCH=failed`；实现后重试同步为 `FETCH=ok`、`incoming_commits=0`、`MERGE=skipped_dirty`（工作树含本轮改动），退出码 2。未发生远端分叉。
+- 进度判断：按已提交证据接受 M2-02 编辑核心完成（上一增量目标 17 项、全量 629 项、Ruff 通过，父快照不可变/单键修改/内容寻址版本均有测试）；runner 接入仍明确留给后续，不把它写成已完成。
+- 适配登记：实现前已写入 ADAPT-004，规定 30 个 `meta-val` 全量配对、诊断主指标 `furthest_floor`、bootstrap 95% CI、双侧 sign-flip、Holm 校正与五类护栏；临时诊断主指标不得事后切换。
+- 实施：新增 `src/spire_rsi/gate.py` 与 `scripts/evaluate_gate.py`。门控强制官方 `meta-val` 30 种、零错误/完整 floor、拒绝缺/多/重复种子；输出逐候选均值差、95% CI、原始/校正 p、护栏明细与选择结果，多个完整候选同属一个 Holm 家族。
+- 测试：新增 11 项门控测试。目标 `python -m pytest --disable-warnings tests\test_gate.py` → `11 passed in 0.42s`；全量 `python -m pytest --disable-warnings` → `640 passed in 3.98s`；`python -m ruff check src tests scripts\evaluate_gate.py` → `All checks passed!`；均退出码 0。
+- 历史规则反检：用 B 与 B2 的 `meta-val` aggregate 运行 CLI，`selected=None complete=1/1`、退出码 0；配对均值差 `+0.0667`，95% CI `[-1.9667, 2.1667]`，Holm p `0.975`，tokens/game 相对 `+26.03%` 超过 25% 护栏，`not_eligible`。这是对历史结果的规则复核，不是新 M2 候选或新模型运行。
+- 文档与决定：新增 `docs/M2-03-GATE.md`；更新 `docs/TASKS.md`、`docs/ADAPTATION-LOG.md`、`docs/M2-02-HARNESS-EDITS.md`。保留门控为 M2-03 默认规则；没有候选晋级，也不宣称 RSI 获得策略收益。
+- 未完成：M2-00 仍待真实 RSI 外环调用；M2-04 谱系归档/持久性复测与 M2-05 D/E 对照待做；M3/M4 待做；Codex/MiniMax P 组臂继续因本机缺少对应 provider 单列阻塞。
+- 下一步：按用户要求自动进入 M2-04，先设计可持久化的“候选—假设—父版本—门控结果—复测”事件记录，不启动新的模型批次。

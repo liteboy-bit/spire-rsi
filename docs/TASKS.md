@@ -51,7 +51,7 @@
 
 ## M1：LLM 协议与基线
 
-> 当前执行顺序（覆盖条目编号）：M1 已全部完成（M1-06/07/08 均有终态证据）。M2-01 已完成最小可观测失败挖掘（ADAPT-003 实跑验证公开状态与合法动作证据）；M2-02 的原子化编辑核心已实现并通过测试，待接入外环提案/评测与 M2-04 归档；M2-00 状态机与运行 JSON/JSONL 台账持久化已实现并有测试，尚待真实 RSI 外环调用。
+> 当前执行顺序（覆盖条目编号）：M1 已全部完成（M1-06/07/08 均有终态证据）。M2-01 已完成最小可观测失败挖掘（ADAPT-003 实跑验证公开状态与合法动作证据）；M2-02 的原子化编辑核心已完成并有测试；M2-03 的配对评测与统计门控已实现并用历史 aggregate 复核；下一项是 M2-04 谱系归档与持久性复测。M2-00 状态机与运行 JSON/JSONL 台账持久化已实现并有测试，尚待真实 RSI 外环调用。
 
 - [x] **M1-01 数据划分**：确定并落盘 `meta-train` / `meta-val` / `test` 种子范围，封存 `test`。
   - 状态：已完成（2026-12-26 16:37 +08:00）
@@ -137,15 +137,19 @@
   - 诊断日志与实跑：按 ADAPT-003 将决策日志升级为 `spire-decision-log-v2`，每步保存实际公开观测与合法动作标签；模型输入和动作协议不变。目标测试 `21 passed`，全量退出码 0，Ruff 通过。独立 `meta-train` seed 1000 实跑 74 decisions，74/74 行为 v2，空公开观测 0、空合法动作 0、动作不在合法集合 0；重跑挖掘 `state_evidence=1`。观察到高层高伤害意图下的无格挡攻击选择，以及 `SELECT_CARD` 选择带自伤文本的 `Infection`；仅作机制验证与因果候选，不作失败率外推。
   - 证据/限制：v1 的 10 局状态证据 0/10 保留原记录；v2 单局验证诊断链路，不加入 B/C 对照或晋级统计。更大样本失败率评估留给后续 RSI 运行和 M3 对照。
   - 下一步：进入 M2-02 原子化 harness 编辑（prompt、skill、memory、工具策略的版本化小步修改）。
-- [ ] **M2-02 原子化 harness 编辑**：prompt、skill、memory、工具策略可版本化地小步修改。
-  - 状态：进行中（编辑核心与不变量已实现；待接入外环提案、评测与 M2-04 归档）
+- [x] **M2-02 原子化 harness 编辑**：prompt、skill、memory、工具策略可版本化地小步修改。
+  - 状态：已完成（2026-12-27 09:15 +08:00；编辑核心与不变量已验证）
   - 实施：新增 `src/spire_rsi/harness/edits.py`。`HarnessEdit` 只允许一个 JSON 键路径和 `set`/`delete`；`apply_edit` 深拷贝基础内容、校验基础/候选快照、拒绝无变化/缺失路径/禁用键，并返回带父版本与内容寻址版本（规范 JSON SHA-256 前 16 位）的新 `HarnessArtifact`。支持 prompt、skills、memory、tool_policy、control_flow、serializer、retrieval；基础快照不变。
   - 验证：目标测试 `17 passed`，退出码 0；目标 Ruff `All checks passed!`；详见 [M2-02 报告](M2-02-HARNESS-EDITS.md)。
   - 限制：当前 runner 尚未消费候选 artifact，本次不改变模型输入/动作/策略得分，不新增行为 ADAPT；skill 目前用映射键存放，不支持数组下标单点插入。
-- [ ] **M2-03 候选评测与统计门控**：`meta-val` 配对种子、置信区间、多重比较控制。
-  - 状态：待办
+  - 后续：候选 artifact 接入实际评测 runner 在 M2-05 完成；持久化与谱系在 M2-04 完成。M2-02 的本体验收只覆盖已验证的纯编辑原语。
+- [x] **M2-03 候选评测与统计门控**：`meta-val` 配对种子、置信区间、多重比较控制。
+  - 状态：已完成（2026-12-27 09:30 +08:00；门控核心与历史 aggregate 复核通过）
+  - 实施：新增 `src/spire_rsi/gate.py`，强制完整官方 `meta-val` 30 个种子，实现配对 bootstrap 95% CI、双侧 sign-flip 置换 p、Holm–Bonferroni 校正与胜率/invalid/fallback/token/时延 guardrail；按 ADAPT-004 选择最大均值差候选。新增 `scripts/evaluate_gate.py` 供 aggregate 批量复核。
+  - 验证：目标测试 `11 passed`，全量 `640 passed in 3.98s`，Ruff 通过；用 B/B2 历史 aggregate 复核得到 `selected=None complete=1/1`，均值差 `+0.0667`、95% CI `[-1.9667, 2.1667]`、tokens/game `+26.03%`，`not_eligible`。详见 [M2-03 报告](M2-03-GATE.md)。
+  - 限制：未接入实际 RSI 外环或新候选判分；B/B2 是历史复核，不新增模型运行。
 - [ ] **M2-04 谱系归档与持久性复测**：保存候选、改动理由、结果和复测记录。
-  - 状态：待办
+  - 状态：进行中
 - [ ] **M2-05 主实验臂 D/E**：纯 harness RSI 与完整 harness RSI 对照。
   - 状态：待办
 

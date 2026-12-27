@@ -61,4 +61,4 @@ python -m ruff check src\spire_rsi\harness\edits.py tests\test_harness_edits.py
 
 结果：目标测试 `17 passed`，退出码 0；Ruff `All checks passed!`，退出码 0。
 
-下一步：将候选编辑接入外环提案与 M2-03 配对评测入口，并把“改动理由—候选版本—结果—复测”交给 M2-04 归档；在此之前 M2-02 保持进行中。
+验收结论：M2-02 的编辑核心已完成（17 项目标测试与全量 629 项测试通过）。候选 artifact 接入实际评测 runner 属于 M2-03 的配对门控与 M2-05 的 D/E 运行；归档属于 M2-04，不改变本模块的完成判定。
