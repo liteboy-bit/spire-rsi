@@ -599,3 +599,12 @@
 - 文档与决定：新增 `docs/M2-03-GATE.md`；更新 `docs/TASKS.md`、`docs/ADAPTATION-LOG.md`、`docs/M2-02-HARNESS-EDITS.md`。保留门控为 M2-03 默认规则；没有候选晋级，也不宣称 RSI 获得策略收益。
 - 未完成：M2-00 仍待真实 RSI 外环调用；M2-04 谱系归档/持久性复测与 M2-05 D/E 对照待做；M3/M4 待做；Codex/MiniMax P 组臂继续因本机缺少对应 provider 单列阻塞。
 - 下一步：按用户要求自动进入 M2-04，先设计可持久化的“候选—假设—父版本—门控结果—复测”事件记录，不启动新的模型批次。
+
+### 2026-12-27 09:59 +08:00 | ADAPT-005 与 M2-04 谱系归档/复测记录
+- 同步：本轮开始时上一增量 `c5bee15` 已通过本地代理正常推送；实现后运行 `scripts\sync_github.ps1 -Merge` → `worktree_clean=False`、`FETCH=ok`、`incoming_commits=0`、`MERGE=skipped_dirty`，退出码 2。工作树含本轮改动，未发生远端分叉；本轮没有启动模型批次。
+- 适配登记：实现前写入 ADAPT-005。候选按追加式台账保存快照与理由；只有门控选中的候选、当前 baseline 和父版本一致才能晋级；持久性复测需至少一次后续晋级，且 baseline 必须等于晋级时 baseline；`retained` 复用 ADAPT-004 的 `eligible` 三态，不新增统计门限。
+- 实施：新增 `src/spire_rsi/harness/lineage.py`。JSONL 事件写入前先在状态副本验证，成功后 `flush` + `fsync`；重放重建候选、版本、incumbent、评测、晋级和复测。事件含连续序号、UTC 时间、schema 版本和 id；根/候选分别校验父版本/禁用键，评测校验已注册引用与选择一致性，晋级与复测校验来源和顺序，重复登记/id/版本拒绝。
+- 验证：新增 `tests/test_lineage.py` 13 项（含接入真实 `evaluate_gate` 报告、重启恢复、篡改选择、错误 baseline/父版本、复测时序、原 baseline 锁定、三态与坏 JSON/坏序号）。目标 `13 passed in 0.22s`；全量 `653 passed in 4.02s`；`python -m ruff check src tests scripts\evaluate_gate.py` → `All checks passed!`；均退出码 0。
+- 文档与结论：新增 `docs/M2-04-LINEAGE.md`；更新 `docs/TASKS.md`、`docs/ADAPTATION-LOG.md`。M2-04 的归档/复测记录核心完成；单写者无文件锁、无外部签名/哈希链，且实际候选生成、runner 接入、真实晋级与复测仍待 M2-05/外环，不把夹具当实跑。
+- Issue：`scripts\sync_github_issues.ps1 -UpdateIssues` 退出码 0；`ISSUE_UPDATED #3 local=进行中 4/6 close=False`，Open 3、Closed 2（#1/#2 已关闭，#3 M2 进行中，#4/#5 待办）。
+- 下一步：进入 M2-05，把候选 artifact 接入实际 runner，运行 D/E 主实验臂并产生真实门控与复测记录；M2-00 仍待真实 RSI 外环调用，Codex/MiniMax P 组臂仍因本机缺少对应 provider 单列阻塞。
