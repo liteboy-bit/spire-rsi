@@ -959,3 +959,12 @@
 - 结果边界：D 臂仍为进行中的中间快照，不能判断 D/E 差异或成本；等待完整 30 局聚合后再分析。
 - GitHub issue：`sync_github_issues.ps1 -UpdateIssues` 退出码 0；`OPEN=3 CLOSED=2 ISSUES=5`，#1/#2 closed、#3/#4/#5 open；`docs/GITHUB-ISSUES.md` 已刷新至 06:25。
 - 下一步：继续只监控同一 D 臂 job；完成 30/30 后生成 aggregate 并做 D/E 对照；本轮记录提交并推送。
+
+### 2026-12-28 06:55 +08:00 | 定时检查：D 臂完成 5/30，均 LOSS
+
+- 同步：`sync_github.ps1 -Merge` 退出码 1；直连 fetch 失败，经本地代理重试仍为 `FETCH=failed`；同步前工作区 clean、`HEAD...origin/main=0 0`，但因 fetch 失败无法确认远端是否有新提交，未合并、未 rebase、未强推。
+- 当前唯一长任务：job `pwsh-3f28118d99ce422c` 仍为 running。06:55 输出目录有 5 个终局摘要：seed 2000 `LOSS` floor 24、2001 `LOSS` 17、2002 `LOSS` 17、2003 `LOSS` 17、2005 `LOSS` 7；累计 5/30、0 error、0 胜，中间平均 floor 16.40。seed 2003 摘要显示 decisions=199、error=None；日志中 seed 2004/2006/2007/2008 在跑，日志无 HTTP 403、`Consumer is forbidden`、Traceback、`LLMRequestError` 或 `ERROR` 匹配。未启动其他长任务。
+- 结果边界：仍为 5 局中间快照，样本少且尚未完成 30/30，不能据此判断 D 优于 E-seed；需等待完整聚合与 D/E 对照，也不以中间均值作晋级证据。
+- GitHub issue：`sync_github_issues.ps1 -UpdateIssues` 退出码 0；`OPEN=3 CLOSED=2 ISSUES=5`，#1/#2 closed、#3/#4/#5 open；`docs/GITHUB-ISSUES.md` 已刷新至 06:55。
+- 下一步：继续只监控同一 D 臂 job；30/30 后生成 aggregate 并做 D/E 对照；下一轮重试同步与推送。
+- 提交与推送：本记录已提交到本地 `main`；直连 push 退出码 128（`Recv failure: Connection was reset`），本地代理 push 退出码 128（`SSL_ERROR_SYSCALL`）；当前本地领先 `origin/main` 1 个提交，未强推或 rebase，留待下一轮重试。
