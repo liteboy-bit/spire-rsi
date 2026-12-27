@@ -840,3 +840,12 @@
 - 结果边界：首轮 `aggregate.json` 仍是 5/30、25 error 的旧快照（`n_completed=5`、`mean_furthest_floor=8.8`）；续跑结束前不会刷新完整 aggregate。当前 9 局不作为门控依据，也未执行 `record-gate`。
 - GitHub issue：`scripts/sync_github_issues.ps1 -UpdateIssues` 退出码 0；输出 `OPEN=3 CLOSED=2 ISSUES=5`，#1/#2 closed、#3/#4/#5 open；`docs/GITHUB-ISSUES.md` 已刷新至 00:55。
 - 下一步：继续只检查同一 v9 job，至 30/30 与完整 aggregate 后再运行详细配对门控；当前无新阻塞，剩余种子仍在自动执行队列中。
+
+### 2026-12-28 01:25 +08:00 | v9 续跑至 17/30；403 未再出现
+
+- 同步：`sync_github.ps1 -Merge` 退出码 1；直接 fetch 失败，经本地代理重试仍为 `FETCH=failed`；`worktree_clean=True`，未合并、未改动远端，同步时本地 head `a18d7cb`。无法确认 `origin/main` 是否新增提交，不按分叉处理。
+- 当前唯一长任务：job `pwsh-83e0a3b1546b471e` 仍为 running；日志最后更新 01:26:14。续跑新增完成 2003/2004/2005/2008/2009/2010/2011/2012/2013/2014/2015/2016 十二个原失败种子，均为 LOSS；总完成 17/30，2017/2018/2019/2020 在跑；日志无新 HTTP 403 或非空 error。未启动其他长任务。
+- 结果边界：`aggregate.json` 修改时间仍为 2026-12-27 17:48:32，内容仍是首轮 5/30、25 error 的失败快照；续跑未结束，不能生成有效门控或晋级结论。
+- GitHub issue：`scripts/sync_github_issues.ps1 -UpdateIssues` 退出码 0；输出 `OPEN=3 CLOSED=2 ISSUES=5`，#1/#2 closed、#3/#4/#5 open；`docs/GITHUB-ISSUES.md` 已刷新至 01:25。
+- 提交与推送：本轮文档提交已创建；直连 `git push` 退出码 128（`Recv failure: Connection was reset`），经代理重试仍退出码 128（`SSL_ERROR_SYSCALL`），未推送成功；工作区 clean，本地提交领先远端，未强推或 rebase，留待下一轮重试。
+- 下一步：继续只检查同一 v9 job，凑齐 30/30 与完整 aggregate 后运行详细配对门控；GitHub fetch/push 留待下一轮重试。
