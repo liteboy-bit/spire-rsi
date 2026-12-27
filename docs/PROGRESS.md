@@ -578,3 +578,13 @@
 - 文档：`docs/ADAPTATION-LOG.md` 将 ADAPT-003 记为“已实现并实跑验证”；`docs/M2-01-FAILURE-MINING.md` 增加 v2 诊断段、限制与复现；`docs/TASKS.md` 勾选 M2-01 完成（仅指最小可观测挖掘闭环，不把单局当失败率样本）；下一步 M2-02 原子化 harness 编辑。
 - 验证口径：本增量只改文档，沿用已通过的 21 项目标测试、全量测试退出码 0 与目标 Ruff 通过；未改模型输入、动作协议或策略参数。
 - 未完成/阻塞：M2-00 仍待真实 RSI 外环调用；M2-02 至 M2-05、M3、M4 待做；Codex/MiniMax P 组臂因本机缺少 `codex`/`minimax` 单列阻塞。
+
+### 2026-12-27 09:15 +08:00 | M2-02 原子化 harness 编辑核心
+- 进度基线：M2-01 文档与诊断结果已提交 `a486081` 并推送，工作树干净。
+- 实施：新增 `src/spire_rsi/harness/edits.py`（`EditKind`、`EditOperation`、`HarnessEdit`、`apply_edit`、`harness_version`），并导出到 `spire_rsi.harness`。编辑只含一个映射键路径和一次 `set`/`delete`；基础 artifact 深拷贝，父版本保留，候选版本为规范 JSON 的 SHA-256 前 16 位；路径/kind 错配、父路径缺失、删除目标缺失、根基删除、无变化修改、非 JSON 值、禁用键都会报错。
+- 覆盖：prompt、skills、memory、tool_policy、control_flow、serializer、retrieval 七类公开区段；skills 使用映射键索引。新增 `tests/test_harness_edits.py`，覆盖不可变父快照、父子链、删除、确定性版本、无操作/缺失目标/禁用键拒绝与全部区段编辑。
+- 验证：目标测试 `17 passed`，退出码 0；目标 Ruff `All checks passed!`；全量 `python -m pytest --disable-warnings` → `629 passed`，退出码 0；全量 `python -m ruff check src tests` → `All checks passed!`，退出码 0。
+- 文档与限制：新增 `docs/M2-02-HARNESS-EDITS.md`，说明契约、示例、不变量和限制。当前 runner 尚未消费 `HarnessArtifact`，本轮不改变模型输入、动作或得分，不登记行为 ADAPT；单独数组下标插入和持久化归档分别留给后续编辑/归档。
+- 交付：提交 `ea00cf1`（`Add atomic harness edit primitives`）。
+- Issue：`scripts\sync_github_issues.ps1 -UpdateIssues` 退出码 0，Open 3、Closed 2；#3 为 M2 1/6（M2-01 已完成；M2-02 进行中）。
+- 下一步：把单个公开配置改动接到外环提案/候选预算与 M2-03 配对门控，再由 M2-04 落盘“假设—编辑—父版本—结果—复测”；在此之前 M2-02 保持进行中。Codex/MiniMax P 组臂仍阻塞。
