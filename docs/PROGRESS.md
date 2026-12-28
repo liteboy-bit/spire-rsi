@@ -984,3 +984,12 @@
 - 同种子描述性对照：对同一 17 个种子，D 均值 12.9412、E-seed 均值 15.7059，平均配对差 D-E = -2.7647；2012 与 2014 D 高于 E（+5、+6），其余多为持平或低于 E。这是中间快照，不是最终 30 种子门控结果，不能据此晋级或判定 D 臂完成。
 - GitHub issue：`sync_github_issues.ps1 -UpdateIssues` 退出码 0；`OPEN=3 CLOSED=2 ISSUES=5`，#1/#2 closed、#3/#4/#5 open；`docs/GITHUB-ISSUES.md` 已刷新至 07:55。
 - 下一步：继续只监控同一 D 臂 job；30/30 后生成 aggregate 并做正式 D/E 对照；本轮记录提交并尝试推送。
+
+### 2026-12-28 08:25 +08:00 | 定时检查：D 臂完成 19/30，仍全部 LOSS
+
+- 同步：`sync_github.ps1 -Merge` 退出码 0；直连 fetch 失败后本地代理 fetch 成功，`incoming_commits=0`、`MERGE=already_up_to_date`、`head=c6c2fa5`，工作区 clean、本地与远端一致。
+- 当前唯一长任务：job `pwsh-3f28118d99ce422c` 仍为 running。08:25 输出目录有 19 个终局摘要，全部 `LOSS`、0 error；新增 seed 2018 floor 5（47 决策）、2019 floor 11（122）；累计 19/30、0 胜，中间平均 floor 12.4211，19 局决策合计 2,223。日志中 seed 2016 已到 step 290，2020/2021/2022 仍在跑；日志无 HTTP 403、`Consumer is forbidden`、Traceback、`LLMRequestError` 或 `ERROR` 匹配。未启动其他长任务。
+- 同种子描述性对照：对同一 19 个种子，D 均值 12.4211、E-seed 均值 14.7895，平均配对差 D-E = -2.3684；2012/2014/2019 的 D 高于 E，2018 低 1，其余多为持平或低于 E。这是中间快照，不是最终 30 种子门控结果，不能据此晋级或判定 D 臂完成。
+- GitHub issue：`sync_github_issues.ps1 -UpdateIssues` 退出码 0；`OPEN=3 CLOSED=2 ISSUES=5`，#1/#2 closed、#3/#4/#5 open；`docs/GITHUB-ISSUES.md` 已刷新至 08:25。
+- 下一步：继续只监控同一 D 臂 job；30/30 后生成 aggregate 并做正式 D/E 对照；下一轮重试同步与推送。
+- 提交与推送：本记录已提交到本地 `main`；直连 push 退出码 128（`Recv failure: Connection was reset`），本地代理 push 退出码 128（`TLS connect error: error:00000000:lib(0)::reason(0)`）；当前本地领先 `origin/main` 1 个提交，未强推或 rebase，留待下一轮重试。
