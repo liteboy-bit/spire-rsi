@@ -993,3 +993,9 @@
 - GitHub issue：`sync_github_issues.ps1 -UpdateIssues` 退出码 0；`OPEN=3 CLOSED=2 ISSUES=5`，#1/#2 closed、#3/#4/#5 open；`docs/GITHUB-ISSUES.md` 已刷新至 08:25。
 - 下一步：继续只监控同一 D 臂 job；30/30 后生成 aggregate 并做正式 D/E 对照；下一轮重试同步与推送。
 - 提交与推送：本记录已提交到本地 `main`；直连 push 退出码 128（`Recv failure: Connection was reset`），本地代理 push 退出码 128（`TLS connect error: error:00000000:lib(0)::reason(0)`）；当前本地领先 `origin/main` 1 个提交，未强推或 rebase，留待下一轮重试。
+
+### 2026-12-28 08:38 +08:00 | 用户要求暂停；D 臂中止于 23/30
+
+- 暂停动作：删除 30 分钟定时 `schedule-15a742e9-740b-4872-82af-f069acb3506b` 与每日 23:30 定时 `schedule-6f2eb05b-ba47-47b6-9ac3-1bb0be6f5f94`（`schedule_list` 现在为空）；向唯一长任务 D 臂 job `pwsh-3f28118d99ce422c` 发送取消，状态确认 `killed`（用户要求暂停，便于检查当前进展）；暂停期间不自动开始下一步。
+- 暂停快照：D 臂已完成 23 个终局摘要（seed 2000–2022），全部 `LOSS`、0 error、0 胜，平均 floor 14.2609；同一 23 个种子 E-seed 均值 14.2174，描述性 D-E=+0.0435（非最终 30 种子门控，不作晋级依据）；7 个种子未完成。未完成种子的在跑中间状态可能丢失，恢复时从同一输出目录跳过已完成摘要重跑。
+- 版本状态：本地提交 `506b321`（19/30 检查记录）此前直连与代理推送均失败，仍领先 `origin/main` 1 个提交；未强推、未 rebase。`docs/PROGRESS.md` 此前仅记录至 19/30，本条补记暂停快照。

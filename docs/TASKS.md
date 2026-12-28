@@ -160,7 +160,7 @@
   - 限制：单写者台账，无文件锁、外部签名或哈希链；结构与引用一致不等于报告防伪。实际候选生成、runner 消费、真实晋级和持久性复测仍待 M2-05/外环，不能用测试夹具代替。
   - 后续：进入 M2-05，把候选 artifact 接入实际 runner，运行 D/E 主实验臂并产出真实门控/复测记录。
 - [ ] **M2-05 主实验臂 D/E**：纯 harness RSI 与完整 harness RSI 对照。
-  - 状态：进行中（2026-12-28 08:25 +08:00；E-seed 与 v5/v6/v7/v8/v9/v10 均已完成 30 局；v5/v6/v7/v8/v9/v10 的门控均不晋级；v10 于 06:02 完成 30/30、0 胜 30 负，门控拒绝，`rounds_without_progress=3` 触发第三次停滞评审并已按 ADAPT-015 记录，评审后 `rounds_without_progress=0`；D 臂 30 种子对照评测运行中，已完成 19/30、全部 LOSS、0 error、中间平均 floor 12.42，同一 19 种子 E-seed 均值 14.79（描述性 D-E=-2.37，非最终门控），唯一长任务 job `pwsh-3f28118d99ce422c`）
+  - 状态：已暂停（2026-12-28 08:38 +08:00，用户要求暂停检查进展；E-seed 与 v5/v6/v7/v8/v9/v10 均已完成 30 局；v5/v6/v7/v8/v9/v10 的门控均不晋级；v10 于 06:02 完成 30/30、0 胜 30 负，门控拒绝，`rounds_without_progress=3` 触发第三次停滞评审并已按 ADAPT-015 记录，评审后 `rounds_without_progress=0`；D 臂 30 种子对照评测被中止于 23/30、全部 LOSS、0 error、平均 floor 14.2609，同一 23 种子 E-seed 均值 14.2174（描述性 D-E=+0.0435，非最终门控），job `pwsh-3f28118d99ce422c` 已 killed、7 个种子未完成；30 分钟与每日定时任务均已删除，暂停期间不自动启动下一轮）
   - 已完成：新增公开运行时编译与 D/E artifact 消费者；`run_llm_episode` 可加载 artifact 并记录版本、元数据与每步确定性工具输出；`eval_llm_val.py` 支持 `--harness-artifact/--harness-arm`、独立输出目录与恢复守卫；新增 D/E 种子 artifact（`configs/harness/`）。
   - 延迟优化（ADAPT-007）：新增 `inference` 预算区段与 `control_flow.bypass_forced_actions`；逐决策记录请求的 reasoning effort、max_tokens、timeout 与来源；语义强制动作可零 LLM 调用旁路。候选 `e-reflex-v5`（`h-5d08fb2d4be173f8`）30 决策烟测 76.96 秒、24,503 tokens、0 非法、floor 4；v3 30 决策 129.35 秒、4 次非法（已修复），v4 206.36 秒、3 次非法。短烟测不作为胜负或晋级证据。
   - 验证：`tests/test_harness_runtime.py` 11 项通过，客户端新增 none 推理测试；ADAPT-007 全量 `665 passed in 4.07s`，Ruff 通过；E 种子 seed 2000 / 3 决策短烟测 4 次请求、0 error、1 次非法回复修复。
