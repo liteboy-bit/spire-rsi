@@ -223,3 +223,26 @@
 3. 新增 `scripts/train_interpretable_value.py`：至少实现显式线性、GAM/EBM、概念瓶颈三个模型；FM/GA2M 作为第二批。
 4. 新增 `scripts/evaluate_explanations.py`：deletion/insertion、稳定性、反事实一致性、校准。
 5. 在 `docs/ADAPTATION-LOG.md` 记录每轮结果；未过门槛不进入默认策略。
+
+## 12. 本轮进展（ADAPT-031）
+
+已落地：
+
+- `src/spire_rsi/llm/run_concepts.py`：30 个公开概念、`card_concepts`/`extract_concepts`/`encode_concepts`/`concept_sources`、`ExplicitRunVocabulary`（无 hash 碰撞）。
+- `src/spire_rsi/llm/run_state.py`：新增 `run_state_from_summary`。
+- `scripts/collect_run_outcomes.py`：把 run-state/decisions/episodes 连接为带真实 `result`/`win` 与候选标签的 JSONL。
+- `scripts/train_interpretable_value.py`：实现 `explicit`、`concepts`、`concept_explicit` 三种可解释模型，支持 `win`/`pwin` 目标。
+- `scripts/evaluate_explanations.py`：全局系数、Top 贡献、deletion/random-deletion 曲线。
+
+首轮结果（10 局、7,167 行、9 胜 1 负；同一 split、教师 `pwin` 目标）：
+
+| 模型 | 验证 Pearson r | 说明 |
+|---|---:|---|
+| 线性 hash | 0.2132 | 失败基线 |
+| 显式词表 | 0.1739 | 223 列，小样本过拟合 |
+| 概念模型 | **0.4350** | 30 个公开概念，当前最佳 |
+| 概念+显式 | 0.1687 | 显式 ID 拖累 |
+
+真实 `win` 目标因唯一失败局在训练集、验证全胜，AUC 无定义，暂不能评估通关率。解释忠实性 deletion 曲线显示 Top-1 删除 0.0249 vs 随机 0.0033，方向正确，但只是加性模型自洽性检查。
+
+下一步：扩充真实结局数据；加入 GAM/EBM、GA2M/FM、概念瓶颈；补充稳定性、反事实一致性、校准和 LLM 可用性评估。

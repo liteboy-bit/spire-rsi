@@ -602,6 +602,28 @@
 - 决定：保留 ADAPT-029 的采集/诊断基础设施；线性 hash 退役为基线；以可解释性研究计划作为 M3-05 的主线。
 - 关联：ADAPT-029、M3-04、M3-05；`docs/INTERPRETABILITY-RESEARCH.md`、`src/spire_rsi/llm/run_state.py`、`scripts/eval_card_value_rerank.py`。
 
+## ADAPT-031 可解释性主线第一步：显式词表、公开概念与结果标签
+
+- 日期：2026-12-29
+- 触发证据：ADAPT-030 将线性 hash 退役为失败基线；用户要求“按照推荐的主线来”。本轮先落地公开概念抽取、显式实体词表、真实结果标签桥接和可解释价值模型第一版。
+- 影响层：运行态表示、离线数据、价值模型与解释评估；默认策略不变。
+- 旧行为：`run-state-hash-v1` 只有 hash 桶与数值特征；没有公开概念、显式卡牌/遗物/药水词表、结果标签数据集和解释忠实性脚本。
+- 改动：
+  - 新增 `src/spire_rsi/llm/run_concepts.py`：30 个公开概念（HP、资源、牌型、机制、交互概念）；`card_concepts`/`extract_concepts`/`encode_concepts`/`concept_sources`；`ExplicitRunVocabulary` 为每张卡/遗物/药水分配独立列，无 hash 碰撞。
+  - `run_state.py` 新增 `run_state_from_summary`，可从采集日志重建 `RunState`。
+  - 新增 `scripts/collect_run_outcomes.py`：把 run-state/decisions/episodes 连接成带真实 `result`/`win`、候选标签和最终楼层的 JSONL。
+  - 新增 `scripts/train_interpretable_value.py`：支持 `explicit`、`concepts`、`concept_explicit` 三种可解释模型，目标可选真实 `win` 或教师 `pwin`；含逻辑回归、标准化、AUC/Brier/ECE 或回归指标。
+  - 新增 `scripts/evaluate_explanations.py`：输出全局系数、Top 贡献、deletion/random-deletion 曲线和逐行解释示例。
+- 控制变量：仅 meta-train 种子 1000–1009；训练 1000–1004、验证 1005–1009；同一 split 对比 hash/显式/概念；默认策略不变；未触碰 meta-val/test。
+- 验收与结果：
+  - 结果标签数据：10 局、7,167 行、9 胜 1 负；`artifacts/llm-eval/run-outcomes-1000-1009.jsonl`。
+  - 同一 split、同一教师 `pwin` 目标：hash 线性验证 Pearson r **0.2132**；显式词表 r **0.1739**；概念模型 r **0.4350**（MSE 0.00503，30 个特征）；概念+显式 r **0.1687**。概念模型明显优于 hash 和显式词表，说明“公开机制概念”比裸卡牌 ID 更有效；显式词表在样本少时过拟合。
+  - 真实 `win` 目标：训练集包含唯一失败局 1002，验证 1005–1009 全胜，验证 AUC 无定义、准确率 1.0；当前 10 局样本不足以评估真实通关率，只验证数据链路。
+  - 解释忠实性（概念 pwin 模型，3,847 行）：Top-1 删除平均预测变化 0.0249，随机删除 0.0033；Top-3 0.0278 vs 0.0075；Top-10 0.0342 vs 0.0169。方向正确，但这是加性模型的自洽性检查，不能替代黑盒模型的忠实性评估。
+  - 单元测试 `tests/test_run_concepts.py` 4 passed；全量 pytest **748 passed**（退出码 0，`artifacts/llm-eval/pytest-adapt031.log`）；改动文件 Ruff 通过。
+- 决定：保留概念模型作为下一轮候选；显式词表和 hash 作为对照基线；真实 `win` 模型暂不晋级（样本不足）。下一步按主线扩充真实结局数据，并加入 GAM/EBM、GA2M/FM、概念瓶颈与稳定性/反事实评估。
+- 关联：ADAPT-029、ADAPT-030、M3-05；`src/spire_rsi/llm/run_concepts.py`、`src/spire_rsi/llm/run_state.py`、`scripts/collect_run_outcomes.py`、`scripts/train_interpretable_value.py`、`scripts/evaluate_explanations.py`、`tests/test_run_concepts.py`。
+
 ## 模板
 
 ```markdown

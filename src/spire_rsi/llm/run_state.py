@@ -257,8 +257,42 @@ def encode_run_state(state: RunState, renderer: Any) -> tuple[np.ndarray, list[s
     return vector, tokens
 
 
-def run_state_summary(state: RunState) -> dict[str, Any]:
-    return {
+def run_state_from_summary(summary: dict[str, Any]) -> RunState:
+    """Rebuild a RunState from the JSON summary written by the collector."""
+    cards = tuple(
+        RunEntity(
+            "card",
+            int(item["id"]),
+            str(item.get("name", "")),
+            int(item.get("count", 1)),
+            int(item.get("upgrade", 0)),
+        )
+        for item in summary.get("cards", [])
+    )
+    relics = tuple(
+        RunEntity("relic", int(item["id"]), str(item.get("name", "")), 1)
+        for item in summary.get("relics", [])
+    )
+    potions = tuple(
+        RunEntity("potion", int(item["id"]), str(item.get("name", "")), 1)
+        for item in summary.get("potions", [])
+    )
+    return RunState(
+        hp=int(summary["hp"]),
+        max_hp=int(summary["max_hp"]),
+        gold=int(summary["gold"]),
+        act_index=int(summary["act_index"]),
+        act_floor=int(summary["act_floor"]),
+        total_floor=int(summary["total_floor"]),
+        ascension=int(summary["ascension"]),
+        deck_count=int(summary["deck_count"]),
+        cards=cards,
+        relics=relics,
+        potions=potions,
+    )
+
+
+def run_state_summary(state: RunState) -> dict[str, Any]:    return {
         "hp": state.hp,
         "max_hp": state.max_hp,
         "gold": state.gold,

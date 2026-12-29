@@ -1130,3 +1130,14 @@
 - 路线：`run-state-hash-v1` 退役为基线；主线改为“公开概念抽取 → 概念瓶颈/显式词表主效应 → 稀疏成对交互/因子分解机 → 校准价值头 → 紧凑解释接口 → LLM 战略层”。真实结局标签与候选卡牌/遗物/药水记录列为前置条件。
 - 验证：仅文档与计划，未训练新模型、未改默认策略、未进入 meta-val；下一步实现 `run_concepts.py`、真实结局采集、可解释价值模型与解释评估脚本。
 - 决定：以 M3-05 作为可解释性主线；所有实验继续记录 ADAPT。
+
+### 2026-12-29 20:30 +08:00 | 可解释性主线第一步：显式词表、公开概念与结果标签（ADAPT-031）
+
+- 触发：按 ADAPT-030 推荐主线开始实现，替换线性 hash 的运行态表示。
+- 实现：新增 `run_concepts.py`（30 个公开概念 + 显式卡牌/遗物/药水词表 + 概念归因）、`run_state_from_summary`、`collect_run_outcomes.py`（真实结果标签 + 候选标签）、`train_interpretable_value.py`（explicit/concepts/concept_explicit）、`evaluate_explanations.py`（全局系数、Top 贡献、deletion/random-deletion）。
+- 数据：10 局、7,167 行、9 胜 1 负；输出 `artifacts/llm-eval/run-outcomes-1000-1009.jsonl`。
+- 同 split 教师 `pwin` 目标：hash 线性 r **0.2132**；显式词表 r **0.1739**；概念模型 r **0.4350**（MSE 0.00503，30 特征）；概念+显式 r **0.1687**。概念模型明显优于 hash/显式词表；显式 ID 在小样本上过拟合。
+- 真实 `win` 目标：唯一失败局在训练集，验证全胜，AUC 无定义；当前 10 局不足以评估真实通关率。
+- 解释忠实性：Top-1 删除 0.0249 vs 随机 0.0033；Top-3 0.0278 vs 0.0075；Top-10 0.0342 vs 0.0169；这是加性模型自洽性检查。
+- 验证：`tests/test_run_concepts.py` 4 passed；全量 pytest **748 passed**（退出码 0）；改动文件 Ruff 通过。默认策略不变；仅 meta-train，meta-val/test 未触碰。
+- 决定：保留概念模型为下一轮候选；显式词表/hash 作对照；真实 win 模型暂不晋级。下一步扩充真实结局数据，并加入 GAM/EBM、GA2M/FM、概念瓶颈、稳定性/反事实评估。
