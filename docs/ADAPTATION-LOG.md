@@ -764,6 +764,29 @@
 - 决定：保留 top8 + L2 0.5 概念模型作为当前最佳概念基线；CARD_REWARD 使用独立排序模型；仍不接入默认策略/StrategicPacket。下一步把 4% 噪声扩到 200 局，复评 top8 稳定性和卡牌排序模型。
 - 关联：ADAPT-036、ADAPT-037、M3-05；`artifacts/llm-eval/interpretable-concepts-top8-l20.5-win-noise004-100games.json`、`low-level-CARD_REWARD-noise004-h128.json`、`card-reward-noise004-100games.npz`。
 
+## ADAPT-039 4% 噪声扩到 200 局：独立稳定性复评
+
+- 日期：2026-12-30
+- 触发证据：用户要求继续扩数据，优先把 4% 噪声从 100 局扩到 200 局以上，观察独立稳定性是否上升。
+- 影响层：离线数据与概念模型稳定性；默认策略不变。
+- 改动：
+  - `collect_teacher_all.py` 新增 `--action-noise-seed`，同一游戏种子可用不同噪声 RNG 轨迹；episode 记录 `action_noise_seed`。
+  - `collect_run_outcomes.py`/`merge_run_outcomes.py` 保留 `action_noise_seed` 并纳入去重键 `(seed, step, action_noise, action_noise_seed)`。
+  - 由于 meta-train 只有 1000–1099 共 100 个种子，新增 100 局是同一批种子的第二条 4% 噪声轨迹（`action_noise_seed=1`），不是 100 个新种子；数据共 200 条轨迹、123,987 行、**118 胜 82 负**；训练 1000–1049 为 60 胜 40 负，验证 1050–1099 为 58 胜 42 负。
+- 200 局真实 `win` 模型（训练 1000–1049、验证 1050–1099）：
+  - 概念 top8 + L2 0.5：AUC **0.6154**、Brier **0.2027**、log loss **0.5938**、ECE 0.0216。
+  - 全 30 概念 + L2 0.5：AUC 0.6108、Brier 0.2032、log loss 0.5951、ECE 0.0236。
+  - 3 箱 GAM：AUC 0.5545、Brier 0.2179、ECE 0.0882。
+  - GA2M 成对概念 L2 0.1：AUC 0.6029、Brier 0.2380、ECE 0.1492。
+  - 相比 100 局 top8（AUC 0.6021/Brier 0.2163/log loss 0.6227），200 局有提升，但提升幅度不大。
+- 独立稳定性（三个 30 种子切分 1000–1029、1030–1059、1060–1089 训练，共同验证 1090–1099）：
+  - Top-5 Jaccard 0.43–0.67；
+  - 权重 Pearson 0.48/0.21/-0.12；
+  - 预测 Pearson 0.93–0.98。
+  - 相比 100 局（Top-5 Jaccard 0.67、权重 0.04–0.30、预测 0.92–0.96），预测稳定性略升，权重稳定性仍差；同一批种子加第二条噪声轨迹没有带来质变。
+- 决定：200 条轨迹数据保留；top8 + L2 0.5 仍是当前最佳概念基线；仍不接入默认策略/StrategicPacket。下一步若要真正提升独立稳定性，需要更多独立种子（超出当前 meta-train 100 个种子）或更强先验/结构约束，而不是只加同一批种子的噪声轨迹。
+- 关联：ADAPT-038、M3-05；`artifacts/llm-eval/run-outcomes-noise004-200games.jsonl`、`interpretable-concepts-top8-win-noise004-200games.json`、`stability-top8-200.json`。
+
 ## 模板
 
 ```markdown
