@@ -14,17 +14,18 @@ def main() -> None:
     parser.add_argument("--out", required=True)
     args = parser.parse_args()
 
-    rows: dict[tuple[int, int], dict[str, Any]] = {}
-    seeds: dict[int, int] = {}
+    rows: dict[tuple[int, int, float], dict[str, Any]] = {}
+    seeds: dict[tuple[int, float], int] = {}
     for path in args.inputs:
         with Path(path).open(encoding="utf-8") as handle:
             for line in handle:
                 if not line.strip():
                     continue
                 row = json.loads(line)
-                key = (int(row["seed"]), int(row["step"]))
+                noise = float(row.get("action_noise", 0.0))
+                key = (int(row["seed"]), int(row["step"]), noise)
                 rows[key] = row
-                seeds[int(row["seed"])] = int(row.get("win", 0))
+                seeds[(int(row["seed"]), noise)] = int(row.get("win", 0))
 
     ordered = [rows[key] for key in sorted(rows)]
     out_path = Path(args.out)
@@ -41,7 +42,8 @@ def main() -> None:
                 "wins": wins,
                 "losses": len(seeds) - wins,
                 "rows": len(ordered),
-                "seeds": sorted(seeds),
+                "seeds": sorted({seed for seed, _noise in seeds}),
+                "policies": sorted({noise for _seed, noise in seeds}),
             },
             ensure_ascii=False,
             indent=2,

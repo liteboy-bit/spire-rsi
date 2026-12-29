@@ -647,6 +647,46 @@
 - 下一步：用 `--action-noise` 采集更平衡的教师探索轨迹（单独标注 policy/noise，不与纯教师数据混为同一口径），并继续扩充失败样本；同时保留概念模型作为当前可解释基线。
 - 关联：ADAPT-031、M3-05；`scripts/collect_teacher_all.py`、`scripts/collect_run_outcomes.py`、`scripts/merge_run_outcomes.py`、`scripts/summarize_run_outcomes.py`、`artifacts/llm-eval/run-outcomes-all.jsonl`。
 
+## ADAPT-033 行动噪声校准：2% 噪声提供可用的胜负混合数据
+
+- 日期：2026-12-29
+- 触发证据：ADAPT-032 的纯教师 100 局为 93 胜 7 负，真实 `win` 模型验证 AUC 0.46–0.50，说明失败样本仍太少。需要在不改默认策略的前提下采集更平衡的真实结局。
+- 影响层：离线数据采集与可解释价值模型；默认策略不变。
+- 旧行为：教师执行模式只能按最高概率动作走，结局高度偏向胜利；`--action-noise` 已能注入随机合法动作，但噪声强度未校准。
+- 改动：使用 `collect_teacher_all.py --execute-teacher --action-noise` 在 meta-train 种子上做噪声校准；`collect_run_outcomes.py`/`merge_run_outcomes.py` 把 `action_noise` 写入数据并按 `(seed, step, action_noise)` 去重，不同策略数据不混淆。
+- 噪声校准（每档 10 局，种子 1000–1009 或 1010–1019）：
+  - noise 0.01：7 胜 3 负；
+  - noise 0.02（6 批共 58 局）：**47 胜 11 负**、42,778 行；
+  - noise 0.03：9 胜 1 负（10 局）；
+  - noise 0.04：首 10 局 **4 胜 6 负**，是最接近平衡的档位，继续扩到 50 局；
+  - noise 0.05：0 胜 10 负；
+  - noise 0.1/0.2：全负，噪声过强，弃用。
+- 真实 `win` 模型（noise 0.02 数据；训练 1010–1039、验证 1040–1069；训练 6 负、验证 5 负）：
+  - 概念模型：验证 AUC **0.5824**、Brier 0.1304、ECE 0.0718。
+  - 显式词表：验证 AUC 0.5783、Brier 0.1553、ECE 0.1192。
+  - 概念+显式：验证 AUC 0.5762、Brier 0.1562、ECE 0.1201。
+  - 分箱概念 GAM（5 箱）：验证 AUC 0.5936、Brier 0.1365、ECE 0.0951。
+  - 训练集 AUC 0.806–0.999，验证仍明显低于训练；2% 噪声比纯教师有更多失败样本，但 47:11 仍不平衡，当前模型只能作候选，不能晋级。
+- 决定：保留 noise 0.02 数据集和模型作为“有胜负两类的真实结局”第一版；后续优先补 noise 0.03–0.04 的混合样本，并单独报告 policy/noise。默认策略不变；meta-val/test 未触碰。
+- 关联：ADAPT-032、M3-05；`artifacts/llm-eval/run-outcomes-noise002.jsonl`、`interpretable-*-win-noise002.json`。
+
+## ADAPT-034 4% 行动噪声：50 局平衡真实结局数据
+
+- 日期：2026-12-29
+- 触发证据：ADAPT-033 的 2% 噪声仍为 47 胜 11 负；校准发现 4% 噪声首 10 局为 4 胜 6 负，最接近平衡。需要一套胜负两类都足够的真实结局数据来验证可解释价值模型。
+- 影响层：离线结果数据集与可解释价值模型；默认策略不变。
+- 改动：按 noise 0.04 采集 meta-train 种子 1000–1049，共 50 局；`collect_run_outcomes.py`/`merge_run_outcomes.py` 保留 `action_noise` 并按 `(seed, step, action_noise)` 去重；数据单独存放，不与纯教师或 2% 噪声混合。
+- 数据结果：50 局、**28 胜 22 负**、30,721 行；训练 1000–1029（30 局，14 负），验证 1030–1049（20 局，8 负）。产物 `artifacts/llm-eval/run-outcomes-noise004.jsonl`。
+- 真实 `win` 模型（同一 split）：
+  - 概念模型：验证 AUC **0.5901**、Brier 0.2141、ECE 0.0704。
+  - 显式词表：验证 AUC 0.4257、Brier 0.3490、ECE 0.3095（明显过拟合）。
+  - 概念+显式：验证 AUC 0.4235、Brier 0.3496、ECE 0.3099。
+  - 5 箱概念 GAM：验证 AUC **0.6059**、Brier 0.2187、ECE 0.1026。
+  - 训练集 AUC：概念 0.8047、GAM 0.8163、显式 0.9997；验证仍低于训练，但已从 100 局纯教师的“接近随机”提升到 0.59–0.61。
+  - 解释忠实性（概念模型，13,044 验证行）：Top-1 删除 0.2422 vs 随机 0.0330；Top-3 0.1751 vs 0.0665；Top-5 0.1544 vs 0.0884；Top-10 0.1454 vs 0.1261。
+- 决定：保留 noise 0.04 的 50 局平衡数据集和概念/GAM 候选；显式词表在该样本上不晋级。默认策略不变；meta-val/test 未触碰。下一步继续补 4% 噪声到 100 局以上，并做稳定性、反事实一致性、校准和 LLM 可用性评估。
+- 关联：ADAPT-032、ADAPT-033、M3-05；`artifacts/llm-eval/run-outcomes-noise004.jsonl`、`interpretable-*-win-noise004.json`、`explanation-eval-concepts-win-noise004.json`。
+
 ## 模板
 
 ```markdown
