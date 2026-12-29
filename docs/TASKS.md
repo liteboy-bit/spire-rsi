@@ -198,8 +198,8 @@
   - 待完成：v2 特征已验证无提升（holdout20 10.0），下一步转向动作列表上下文/DeepSets 或自博弈 RL，而不是继续加同分布教师数据。达到 floor≥17 后扩展 SHOP/REST/MAP/EVENT/CARD_SELECT，再做 whole-turn 搜索/RL/自博弈，目标 floor≥30。路由/记忆消融尚无第二低层策略与可复用 active 记忆来源，待低层能力改善后再做；最后完成 meta-val A0/A1/H 30 种子对照与门控；不再继续盲扫同一组权重。历史 `MacroPolicy`/`SpireNetExecutor` 只保留为历史实现。
 
 - [ ] **M3-05 可解释性研究主线**：用显式词表/概念瓶颈/GAM/GA2M/FM 替代线性 hash；建立真实结局标签与解释忠实性评估。
-  - 状态：2026-12-29 立项（ADAPT-030），产出 [`INTERPRETABILITY-RESEARCH.md`](INTERPRETABILITY-RESEARCH.md)；`run-state-hash-v1` 退役为失败基线。ADAPT-031 已落地 `run_concepts.py`、`run_state_from_summary`、`collect_run_outcomes.py`、`train_interpretable_value.py`、`evaluate_explanations.py`；同 split 教师 pwin：hash r 0.2132、显式词表 0.1739、概念模型 0.4350（30 特征）、概念成对交互 0.0569–0.2035（465 维过拟合）；真实 win 因 10 局仅 1 负暂无法评估。全量 pytest 748 passed。
-  - 待完成：扩充真实结局数据；加入 GAM/EBM、GA2M/FM、概念瓶颈；补充稳定性、反事实一致性、校准和 LLM 可用性评估；未过门槛不进入默认策略。
+  - 状态：2026-12-29 立项（ADAPT-030），产出 [`INTERPRETABILITY-RESEARCH.md`](INTERPRETABILITY-RESEARCH.md)；`run-state-hash-v1` 退役为失败基线。ADAPT-031 已落地 `run_concepts.py`、`run_state_from_summary`、`collect_run_outcomes.py`、`train_interpretable_value.py`、`evaluate_explanations.py`；同 split 教师 pwin：hash r 0.2132、显式词表 0.1739、概念模型 0.4350（30 特征）、概念成对交互 0.0569–0.2035（465 维过拟合）。ADAPT-032 扩充到 100 局（93 胜 7 负、76,399 行），真实 win 模型验证 AUC 0.456–0.497、Brier 0.072–0.081，训练集明显过拟合；失败样本仍少。全量 pytest 748 passed。
+  - 待完成：用 action-noise 或更多种子扩充平衡的胜负样本（单独标注 policy/noise）；继续加入 GAM/EBM、GA2M/FM、概念瓶颈；补充稳定性、反事实一致性、校准和 LLM 可用性评估；未过门槛不进入默认策略。
 
 ## M4：OOD 与规模扩展
 

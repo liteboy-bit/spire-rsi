@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import random
 from pathlib import Path
 from typing import Any
 
@@ -171,6 +172,15 @@ def main() -> int:
         default=None,
         help="Optional JSONL for run-state embedding rows.",
     )
+    parser.add_argument(
+        "--action-noise",
+        type=float,
+        default=0.0,
+        help=(
+            "With --execute-teacher, choose a random legal action with this "
+            "probability. Used to collect both winning and losing outcomes."
+        ),
+    )
     args = parser.parse_args()
 
     allowed = set(load_data_splits().seeds("meta_train"))
@@ -236,6 +246,7 @@ def main() -> int:
         for seed in args.seeds:
             prev_action = -1
             req_id = 0
+            noise_rng = random.Random(seed * 1000003)
             last_state: dict[str, Any] = {}
             per_kind = {name: 0 for name in KIND_NAMES.values()}
             with baseline._host_process_cls(host_config) as host:
@@ -327,6 +338,12 @@ def main() -> int:
                     per_kind[kind_name] = per_kind.get(kind_name, 0) + 1
                     if args.execute_teacher:
                         student_action = teacher
+                        if (
+                            args.action_noise > 0.0
+                            and len(labels) > 1
+                            and noise_rng.random() < args.action_noise
+                        ):
+                            student_action = noise_rng.randrange(len(labels))
                     else:
                         student_decision = executor.select(
                             frame, kind_name, plan, labels
@@ -403,6 +420,7 @@ def main() -> int:
                 "final_act": int(last_state.get("act_index", 0)),
                 "result": int(frame.result),
                 "execute_teacher": bool(args.execute_teacher),
+                "action_noise": float(args.action_noise),
             }
             with episode_log.open("a", encoding="utf-8") as handle:
                 handle.write(

@@ -145,6 +145,7 @@ def main() -> None:
             "concepts",
             "concept_explicit",
             "concept_pairs",
+            "concept_bins",
         ),
         default="concepts",
     )
@@ -152,6 +153,7 @@ def main() -> None:
     parser.add_argument("--val-seeds", nargs="+", type=int, required=True)
     parser.add_argument("--kinds", nargs="+", default=None)
     parser.add_argument("--target", choices=("win", "pwin"), default="win")
+    parser.add_argument("--bins", type=int, default=5)
     parser.add_argument("--epochs", type=int, default=500)
     parser.add_argument("--learning-rate", type=float, default=0.1)
     parser.add_argument("--l2", type=float, default=0.01)
@@ -180,12 +182,43 @@ def main() -> None:
     val_states = [run_state_from_summary(row["summary"]) for row in val_rows]
     vocabulary = ExplicitRunVocabulary.from_states(train_states)
 
+    bin_edges: list[list[float]] = []
+    if args.model == "concept_bins":
+        train_concepts = np.asarray(
+            [encode_concepts(state, renderer)[0] for state in train_states],
+            dtype=np.float64,
+        )
+        for index in range(train_concepts.shape[1]):
+            quantiles = np.quantile(
+                train_concepts[:, index],
+                np.linspace(0.0, 1.0, args.bins + 1)[1:-1],
+            )
+            bin_edges.append(
+                sorted({float(value) for value in quantiles})
+            )
+
     def encode(
         state: Any,
     ) -> tuple[np.ndarray, list[str], list[str]]:
         if args.model == "concepts":
             vector, tokens = encode_concepts(state, renderer)
             return vector, tokens, concept_names()
+        if args.model == "concept_bins":
+            concepts = encode_concepts(state, renderer)[0]
+            names = concept_names()
+            values: list[float] = []
+            bins: list[str] = []
+            for index, value in enumerate(concepts):
+                edges = bin_edges[index]
+                bucket = int(np.digitize(value, edges))
+                for bin_index in range(len(edges) + 1):
+                    values.append(1.0 if bucket == bin_index else 0.0)
+                    bins.append(f"{names[index]}_bin{bin_index}")
+            return (
+                np.asarray(values, dtype=np.float64),
+                [f"{name}={value:.0f}" for name, value in zip(bins, values, strict=True)],
+                bins,
+            )
         if args.model == "concept_pairs":
             concepts, concept_tokens = encode_concepts(state, renderer)
             names = concept_names()
@@ -278,6 +311,7 @@ def main() -> None:
         "mean": mean.tolist(),
         "std": std.tolist(),
         "vocabulary": vocabulary.to_dict(),
+        "bin_edges": bin_edges,
         "metrics": {
             "train": (
                 _metrics(train_y, train_scores)

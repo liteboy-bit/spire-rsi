@@ -619,11 +619,33 @@
   - 结果标签数据：10 局、7,167 行、9 胜 1 负；`artifacts/llm-eval/run-outcomes-1000-1009.jsonl`。
   - 同一 split、同一教师 `pwin` 目标：hash 线性验证 Pearson r **0.2132**；显式词表 r **0.1739**；概念模型 r **0.4350**（MSE 0.00503，30 个特征）；概念+显式 r **0.1687**。概念模型明显优于 hash 和显式词表，说明“公开机制概念”比裸卡牌 ID 更有效；显式词表在样本少时过拟合。
   - 概念成对交互（GA2M 风格，30+435 特征）：默认 L2 验证 r 0.0569，L2 0.1 为 0.0489，L2 0.5 为 0.2035，均低于纯概念模型 0.4350。当前 10 局/7,167 行不足以支撑 465 维交互，成对交互需要先做特征选择或换因子分解机/更强正则；本轮不晋级。
+  - 分箱概念 GAM（3/5/8 箱）：验证 r 分别为 0.3119/0.3575/0.3377，均低于纯概念线性 0.4350；分箱增加方差但未带来泛化收益，暂不晋级。当前数据量下，最简单的概念加性模型仍是最好基线。
   - 真实 `win` 目标：训练集包含唯一失败局 1002，验证 1005–1009 全胜，验证 AUC 无定义、准确率 1.0；当前 10 局样本不足以评估真实通关率，只验证数据链路。
   - 解释忠实性（概念 pwin 模型，3,847 行）：Top-1 删除平均预测变化 0.0249，随机删除 0.0033；Top-3 0.0278 vs 0.0075；Top-10 0.0342 vs 0.0169。方向正确，但这是加性模型的自洽性检查，不能替代黑盒模型的忠实性评估。
   - 单元测试 `tests/test_run_concepts.py` 4 passed；全量 pytest **748 passed**（退出码 0，`artifacts/llm-eval/pytest-adapt031.log`）；改动文件 Ruff 通过。
 - 决定：保留概念模型作为下一轮候选；显式词表和 hash 作为对照基线；真实 `win` 模型暂不晋级（样本不足）。下一步按主线扩充真实结局数据，并加入 GAM/EBM、GA2M/FM、概念瓶颈与稳定性/反事实评估。
 - 关联：ADAPT-029、ADAPT-030、M3-05；`src/spire_rsi/llm/run_concepts.py`、`src/spire_rsi/llm/run_state.py`、`scripts/collect_run_outcomes.py`、`scripts/train_interpretable_value.py`、`scripts/evaluate_explanations.py`、`tests/test_run_concepts.py`。
+
+## ADAPT-032 真实结局数据扩充：100 局教师轨迹与胜负分布
+
+- 日期：2026-12-29
+- 触发证据：用户要求“真实的结局数据得是那种通关的，不通关的都有的那种”。ADAPT-031 只有 10 局、9 胜 1 负，无法评估真实通关率；本轮扩充到 100 局并保留候选标签、最终楼层和真实胜负。
+- 影响层：离线结果数据集、可解释价值模型；默认策略不变。
+- 改动：
+  - 新增 `scripts/merge_run_outcomes.py`、`scripts/summarize_run_outcomes.py`，支持多批 outcome JSONL 去重合并与胜负统计。
+  - `collect_run_outcomes.py` 对 `(seed, step)` 去重，避免重复采集行污染训练。
+  - `collect_teacher_all.py` 新增 `--action-noise`：仅在 `--execute-teacher` 下以概率执行随机合法动作，用于生成更多失败结局；episode 记录 `action_noise`，不改变教师标签与运行时。
+- 数据结果：
+  - 100 局 meta-train 种子（1000–1099）、76,399 行、**93 胜 7 负**；失败种子：1002（floor 15）、1010（17）、1033（49）、1052（49）、1074（33）、1079（49）、1080（49）。平均最终楼层 48.22，最高 51。
+  - 产物 `artifacts/llm-eval/run-outcomes-all.jsonl`、`run-outcomes-100games-summary.json`。
+- 真实 `win` 模型（训练 1000–1049，验证 1050–1099；训练含 3 负、验证含 4 负）：
+  - 概念模型：验证 AUC 0.4966、Brier 0.0718、ECE 0.0346。
+  - 显式词表：验证 AUC 0.4714、Brier 0.0807、ECE 0.0754。
+  - 概念+显式：验证 AUC 0.4686、Brier 0.0807、ECE 0.0753。
+  - 分箱概念 GAM（5 箱）：验证 AUC 0.4563、Brier 0.0723、ECE 0.0370。
+  - 训练集 AUC 0.88–0.999，验证集 AUC 接近随机，说明 93:7 的结局分布和 7 个失败局仍不足以训练可靠通关率模型；当前只能验证链路，不能晋级。
+- 下一步：用 `--action-noise` 采集更平衡的教师探索轨迹（单独标注 policy/noise，不与纯教师数据混为同一口径），并继续扩充失败样本；同时保留概念模型作为当前可解释基线。
+- 关联：ADAPT-031、M3-05；`scripts/collect_teacher_all.py`、`scripts/collect_run_outcomes.py`、`scripts/merge_run_outcomes.py`、`scripts/summarize_run_outcomes.py`、`artifacts/llm-eval/run-outcomes-all.jsonl`。
 
 ## 模板
 

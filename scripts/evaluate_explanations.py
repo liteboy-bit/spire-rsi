@@ -43,6 +43,16 @@ def _encode(
     model = payload["model"]
     if model == "concepts":
         return encode_concepts(state, renderer)[0]
+    if model == "concept_bins":
+        concepts = encode_concepts(state, renderer)[0]
+        edges_list = payload.get("bin_edges", [])
+        values: list[float] = []
+        for index, value in enumerate(concepts):
+            edges = edges_list[index] if index < len(edges_list) else []
+            bucket = int(np.digitize(value, edges))
+            for bin_index in range(len(edges) + 1):
+                values.append(1.0 if bucket == bin_index else 0.0)
+        return np.asarray(values, dtype=np.float64)
     if model == "concept_pairs":
         concepts = encode_concepts(state, renderer)[0]
         pairs = [

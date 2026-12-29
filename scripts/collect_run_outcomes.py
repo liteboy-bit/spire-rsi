@@ -37,6 +37,9 @@ def main() -> None:
     episodes = {
         int(row["seed"]): row for row in _read_jsonl(args.episodes)
     }
+    wins = sum(
+        1 for item in episodes.values() if int(item.get("result", 0)) == 1
+    )
     decisions = {
         (int(row["seed"]), int(row["step"])): row
         for row in _read_jsonl(args.decisions)
@@ -45,10 +48,13 @@ def main() -> None:
     output: list[dict[str, Any]] = []
     kind_counts: Counter[str] = Counter()
     seed_counts: Counter[int] = Counter()
-    wins = 0
+    seen: set[tuple[int, int]] = set()
     for row in _read_jsonl(args.runstate):
         seed = int(row["seed"])
         step = int(row["step"])
+        if (seed, step) in seen:
+            continue
+        seen.add((seed, step))
         episode = episodes.get(seed)
         if episode is None:
             continue
@@ -69,7 +75,6 @@ def main() -> None:
         )
         kind_counts[str(row.get("kind"))] += 1
         seed_counts[seed] += 1
-        wins = sum(1 for item in episodes.values() if int(item.get("result", 0)) == 1)
 
     out_path = Path(args.out)
     out_path.parent.mkdir(parents=True, exist_ok=True)
