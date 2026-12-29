@@ -687,6 +687,22 @@
 - 决定：保留 noise 0.04 的 50 局平衡数据集和概念/GAM 候选；显式词表在该样本上不晋级。默认策略不变；meta-val/test 未触碰。下一步继续补 4% 噪声到 100 局以上，并做稳定性、反事实一致性、校准和 LLM 可用性评估。
 - 关联：ADAPT-032、ADAPT-033、M3-05；`artifacts/llm-eval/run-outcomes-noise004.jsonl`、`interpretable-*-win-noise004.json`、`explanation-eval-concepts-win-noise004.json`。
 
+## ADAPT-035 试跑 LLM 逐步控制整回合：成本过高，转入整回合计划
+
+- 日期：2026-12-30
+- 触发证据：用户要求先试 CharTyr/STS2-Agent 的“LLM 逐步控制整回合”方法，再决定是否以及如何利用。该 Mod 的核心是逐动作 LLM 控制 + 可选整回合 `then` 计划（一次请求最多 9 步后续动作，每步重新校验状态）。
+- 影响层：实验基线；默认策略不变。
+- 旧行为：H 默认是 LLM 战略节点 + 本地策略网格；纯 LLM 逐步模式已有入口，但没有在相同种子/决策数下记录成本与 floor 对照。
+- 改动：无代码改动。用现有 `eval_llm_val.py --strategy-mode none`（无 macro，LLM 对每个决策负责）在 meta-train seed 1030 跑 5 决策和 40 决策 smoke；同一 seed/40 决策再跑 `--strategy-mode grid` 作对照。
+- 结果：
+  - 5 决策：5 请求、6,757 tokens、35.6s LLM、37.8s wall、floor 2、0 错误。
+  - 40 决策：40 决策、42 请求、70,608 tokens（其中 reasoning 50,604）、423.0s LLM、425.4s wall、floor 5、0 错误。
+  - 同 seed/40 决策 grid：0 请求、0 token、2.255s wall、floor 6、0 错误。
+  - 纯 LLM 逐步模式约为 grid 的 188 倍墙钟，40 决策时 floor 还低 1；平均约 10.6s/决策、1,765 tokens/决策。按整局约 700 决策外推约 2 小时、约 1.2M tokens/局。
+- 控制变量：仅 meta-train seed 1030；只跑到 40 决策，不是完整对局，不能据此判断长期胜率；meta-val/test 未触碰；默认策略不变。
+- 决定：**逐动作一请求的纯 LLM 控制不作为默认路线**，当前成本不可接受。下一步试 CharTyr 方法中真正可能降低请求数的部分：整回合计划（一次请求返回最多 9 个后续战斗动作、逐步校验/分歧停止）、紧凑状态和前缀缓存；如果整回合计划仍无法把成本压到可接受范围，再把 STS2-Agent 仅作为游戏适配/数据采集/悬浮窗使用，而不是让 LLM 接管原子动作。
+- 关联：CharTyr/STS2-Agent v0.20.3、`docs/decision-benchmark.md`、`mcp_server/README.md`；`artifacts/llm-eval/llm-step-smoke-1030*`、`grid-smoke-1030-40*`。
+
 ## 模板
 
 ```markdown
