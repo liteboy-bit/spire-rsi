@@ -6,6 +6,7 @@ load SpireNet weights, probabilities, value estimates, or action preferences.
 
 from __future__ import annotations
 
+import json
 import re
 import sys
 from collections.abc import Iterable
@@ -79,6 +80,7 @@ class PublicFrameRenderer:
     def __init__(
         self, paths: SpireNetRuntimePaths, *, observation_mode: str = "default"
     ) -> None:
+        self.paths = paths
         self.observation_mode = validate_observation_mode(observation_mode)
         if str(paths.server_dir) not in sys.path:
             sys.path.insert(0, str(paths.server_dir))
@@ -90,6 +92,7 @@ class PublicFrameRenderer:
         self.catalog = Catalog.load(
             paths.host_dist / "vocab" / "catalog.json", self.vocab
         )
+        self._card_ratings: dict[str, int] | None = None
 
     # ------------------------------------------------------------------ names
     def name(self, category: str, idx: int) -> str:
@@ -103,6 +106,36 @@ class PublicFrameRenderer:
         if not isinstance(entries, list) or not entries:
             return None
         return entries[min(max(int(upgrade), 0), len(entries) - 1)]
+
+    def card_removal_rating(self, card_id: int) -> int | None:
+        """Offline card-quality prior from SpireNet's removal-rating table.
+
+        The table is static card knowledge (how painful a card is to lose);
+        nothing here reads a checkpoint, logits, probabilities, or value head.
+        """
+        if self._card_ratings is None:
+            ratings: dict[str, int] = {}
+            for directory in (self.paths.vocab_dir, self.paths.host_dist / "vocab"):
+                path = directory / "removal-ratings.json"
+                if path.exists():
+                    try:
+                        raw = json.loads(path.read_text(encoding="utf-8"))
+                        ratings = {
+                            str(name).upper(): int(value)
+                            for name, value in (raw.get("ratings") or {}).items()
+                        }
+                    except (OSError, ValueError, TypeError):
+                        ratings = {}
+                    break
+            self._card_ratings = ratings
+        if not self._card_ratings:
+            return None
+        try:
+            name = str(self.vocab.name("card", int(card_id))).upper()
+        except Exception:  # noqa: BLE001 - unknown ids stay neutral
+            return None
+        value = self._card_ratings.get(name)
+        return int(value) if value is not None else None
 
     def _render_text(self, text: str, meta: dict[str, Any] | None, upgrade: int) -> str:
         if not text:

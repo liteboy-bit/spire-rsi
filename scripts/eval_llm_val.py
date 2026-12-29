@@ -11,6 +11,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+import threading
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
@@ -20,7 +21,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT / "src") not in sys.path:
     sys.path.insert(0, str(ROOT / "src"))
 
-from spire_rsi.baselines.spirenet import resolve_runtime_paths  # noqa: E402
+from spire_rsi.baselines.spirenet import SpireNetBaseline, resolve_runtime_paths  # noqa: E402
 from spire_rsi.config import REPO_ROOT, load_config  # noqa: E402
 from spire_rsi.eval_stats import aggregate_summaries  # noqa: E402
 from spire_rsi.harness.runtime import (  # noqa: E402
@@ -28,7 +29,10 @@ from spire_rsi.harness.runtime import (  # noqa: E402
     load_harness_artifact,
     resolve_observation_mode,
 )
+from spire_rsi.llm.macro import MacroPolicy, SpireNetExecutor  # noqa: E402
 from spire_rsi.llm.spire_episode import run_llm_episode  # noqa: E402
+from spire_rsi.llm.spire_obs import KIND_NAMES  # noqa: E402
+from spire_rsi.llm.strategy import StrategyConfig, plan_hash  # noqa: E402
 from spire_rsi.splits import SealedSplitError, load_data_splits  # noqa: E402
 
 
@@ -57,6 +61,13 @@ def _build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--ascension", type=int, default=None)
     parser.add_argument("--workers", type=int, default=4)
     parser.add_argument("--limit", type=int, default=None, help="evaluate first N split seeds")
+    parser.add_argument(
+        "--seeds",
+        nargs="+",
+        type=int,
+        default=None,
+        help="explicit non-sealed seeds from the chosen split (overrides --limit)",
+    )
     parser.add_argument("--max-decisions", type=int, default=None)
     parser.add_argument(
         "--action-format",
@@ -74,7 +85,38 @@ def _build_parser() -> argparse.ArgumentParser:
         default=None,
         help="M2-05 harness artifact JSON; requires --harness-arm",
     )
+    parser.add_argument(
+        "--macro-executor",
+        choices=["none", "spirenet"],
+        default="none",
+        help="delegate non-selected decision kinds to a local low-latency executor",
+    )
+    parser.add_argument(
+        "--macro-llm-kinds",
+        default="CARD_REWARD,EVENT,SHOP,REST",
+        help="comma-separated KIND_NAMES where the LLM remains the decision maker",
+    )
     parser.add_argument("--harness-arm", choices=["D", "E"], default=None)
+    parser.add_argument(
+        "--strategy-mode",
+        choices=["none", "grid", "llm"],
+        default="none",
+        help="H arm: none (legacy), grid (A0/A1 policy grid), llm (H strategic LLM + grid)",
+    )
+    parser.add_argument(
+        "--strategy-max-calls",
+        type=int,
+        default=12,
+        help="hard strategic LLM call cap per game (maximum 12)",
+    )
+    parser.add_argument(
+        "--strategy-fixed-plan",
+        type=Path,
+        default=None,
+        help="JSON RunPlan used as the initial/fixed plan (A1)",
+    )
+    parser.add_argument("--strategy-low-confidence", type=float, default=0.35)
+    parser.add_argument("--strategy-reserve", type=int, default=3)
     parser.add_argument("--output-dir", type=Path, default=None)
     parser.add_argument("--force", action="store_true", help="rerun successful seeds")
     return parser
@@ -90,6 +132,17 @@ def main(argv: list[str] | None = None) -> int:
         raise SystemExit("--harness-arm requires --harness-artifact")
     if args.harness_artifact is not None and args.harness_arm is None:
         raise SystemExit("--harness-artifact requires --harness-arm")
+    macro_llm_kinds = sorted(
+        {part.strip().upper() for part in args.macro_llm_kinds.split(",") if part.strip()}
+    )
+    if args.macro_executor != "none":
+        if not macro_llm_kinds:
+            raise SystemExit("--macro-llm-kinds must name at least one decision kind")
+        unknown_kinds = set(macro_llm_kinds) - set(KIND_NAMES.values())
+        if unknown_kinds:
+            raise SystemExit(
+                f"unknown --macro-llm-kinds entries: {', '.join(sorted(unknown_kinds))}"
+            )
     artifact = None
     if args.harness_artifact is not None:
         try:
@@ -102,10 +155,65 @@ def main(argv: list[str] | None = None) -> int:
     else:
         effective_observation_mode = args.observation_mode or "default"
 
+    if args.strategy_max_calls < 0 or args.strategy_max_calls > 12:
+        raise SystemExit("--strategy-max-calls must be between 0 and 12")
+    if args.strategy_reserve < 0:
+        raise SystemExit("--strategy-reserve must be >= 0")
+    if not 0.0 <= args.strategy_low_confidence <= 1.0:
+        raise SystemExit("--strategy-low-confidence must be in [0, 1]")
+    strategy_config = None
+    if args.strategy_mode != "none":
+        if args.macro_executor != "none":
+            raise SystemExit("--strategy-mode is exclusive with --macro-executor")
+        if args.harness_artifact is not None:
+            raise SystemExit("--strategy-mode is exclusive with --harness-artifact")
+    if args.strategy_fixed_plan is not None:
+        if args.strategy_mode == "none":
+            raise SystemExit("--strategy-fixed-plan requires --strategy-mode")
+        try:
+            fixed_plan = json.loads(
+                args.strategy_fixed_plan.read_text(encoding="utf-8")
+            )
+        except (OSError, json.JSONDecodeError) as exc:
+            raise SystemExit(f"cannot read --strategy-fixed-plan: {exc}") from exc
+        if not isinstance(fixed_plan, dict):
+            raise SystemExit("--strategy-fixed-plan must contain a JSON object")
+        try:
+            strategy_config = StrategyConfig(
+                mode=args.strategy_mode,
+                max_calls_per_game=args.strategy_max_calls,
+                reserve_for_mandatory=args.strategy_reserve,
+                low_confidence_threshold=args.strategy_low_confidence,
+                fixed_plan=fixed_plan,
+            )
+            strategy_plan_hash = plan_hash(strategy_config.initial_plan())
+        except Exception as exc:  # noqa: BLE001 - report invalid initial plan cleanly
+            raise SystemExit(f"invalid strategy fixed plan: {exc}") from exc
+    elif args.strategy_mode != "none":
+        strategy_config = StrategyConfig(
+            mode=args.strategy_mode,
+            max_calls_per_game=args.strategy_max_calls,
+            reserve_for_mandatory=args.strategy_reserve,
+            low_confidence_threshold=args.strategy_low_confidence,
+        )
+        strategy_plan_hash = plan_hash(strategy_config.initial_plan())
+    else:
+        strategy_plan_hash = None
+
     config = load_config(args.config)
     splits = load_data_splits()
     try:
-        seeds = list(splits.seeds(args.split))[: args.limit]
+        split_seeds = list(splits.seeds(args.split))
+        if args.seeds is not None:
+            allowed = set(split_seeds)
+            unknown = [seed for seed in args.seeds if seed not in allowed]
+            if unknown:
+                raise SystemExit(
+                    f"seeds not in split {args.split}: {unknown}"
+                )
+            seeds = list(dict.fromkeys(args.seeds))
+        else:
+            seeds = split_seeds[: args.limit]
     except SealedSplitError as exc:
         raise SystemExit(str(exc)) from exc
     if not seeds:
@@ -119,7 +227,28 @@ def main(argv: list[str] | None = None) -> int:
             f"--ascension {args.ascension} disagrees with split manifest {splits.ascension}"
         )
 
-    if artifact is not None:
+    if args.strategy_mode != "none":
+        plan_label = "fixed" if args.strategy_fixed_plan is not None else "default"
+        default_output = (
+            REPO_ROOT
+            / "artifacts"
+            / "llm-eval"
+            / f"h-{args.strategy_mode}-{plan_label}-{args.split}"
+        )
+    elif args.macro_executor != "none":
+        arm_label = (
+            f"{args.harness_arm.lower()}-{artifact.version}"
+            if artifact is not None
+            else "seed"
+        )
+        kind_label = "-".join(kind.lower() for kind in macro_llm_kinds)
+        default_output = (
+            REPO_ROOT
+            / "artifacts"
+            / "llm-eval"
+            / f"m2-06-{args.macro_executor}-{arm_label}-{kind_label}-{args.split}"
+        )
+    elif artifact is not None:
         default_output = (
             REPO_ROOT
             / "artifacts"
@@ -163,9 +292,74 @@ def main(argv: list[str] | None = None) -> int:
                 f"harness_version={existing_harness!r}, refusing to overwrite with "
                 f"{desired_harness!r}"
             )
+        existing_macro = (
+            existing.get("macro") if isinstance(existing, dict) else None
+        )
+        if args.macro_executor == "none":
+            if isinstance(existing_macro, dict):
+                raise SystemExit(
+                    f"seed summary {output_dir / f'seed-{seed}.json'} is a macro run; "
+                    "use the same --macro-executor and --macro-llm-kinds"
+                )
+        else:
+            if not isinstance(existing_macro, dict):
+                raise SystemExit(
+                    f"seed summary {output_dir / f'seed-{seed}.json'} has no macro "
+                    "metadata; refusing to mix a macro run into a plain LLM directory"
+                )
+            if (
+                existing_macro.get("mode") != "spirenet_executor"
+                or existing_macro.get("llm_kinds") != macro_llm_kinds
+            ):
+                raise SystemExit(
+                    f"seed summary {output_dir / f'seed-{seed}.json'} has "
+                    f"macro={existing_macro!r}, refusing to overwrite with "
+                    f"executor={args.macro_executor!r} kinds={macro_llm_kinds!r}"
+                )
+        existing_strategy = existing.get("strategy")
+        if strategy_config is None:
+            if isinstance(existing_strategy, dict):
+                raise SystemExit(
+                    f"seed summary {output_dir / f'seed-{seed}.json'} is a strategy run; "
+                    "use the same --strategy-mode and plan"
+                )
+        else:
+            if not isinstance(existing_strategy, dict):
+                raise SystemExit(
+                    f"seed summary {output_dir / f'seed-{seed}.json'} has no strategy "
+                    "metadata; refusing to mix strategy and legacy runs"
+                )
+            if (
+                existing_strategy.get("mode") != strategy_config.mode
+                or existing_strategy.get("initial_plan_hash") != strategy_plan_hash
+                or existing_strategy.get("max_calls_per_game")
+                != strategy_config.effective_max_calls
+            ):
+                raise SystemExit(
+                    f"seed summary {output_dir / f'seed-{seed}.json'} has "
+                    f"strategy={existing_strategy!r}, refusing to overwrite with "
+                    f"mode={strategy_config.mode!r} plan_hash={strategy_plan_hash!r}"
+                )
     paths = resolve_runtime_paths(config)
     protocol = "json" if args.action_format == "json" else "legacy_text"
     batch_started = time.perf_counter()
+    macro_local = threading.local()
+
+    def macro_policy_for_thread() -> MacroPolicy | None:
+        if args.macro_executor == "none":
+            return None
+        baseline = getattr(macro_local, "baseline", None)
+        if baseline is None:
+            baseline = SpireNetBaseline(
+                paths,
+                args.character,
+                log_dir=output_dir / "macro-engine",
+            )
+            macro_local.baseline = baseline
+        return MacroPolicy(
+            llm_kinds=frozenset(macro_llm_kinds),
+            executor=SpireNetExecutor(baseline),
+        )
 
     def run_seed(seed: int) -> dict[str, Any]:
         summary_path = output_dir / f"seed-{seed}.json"
@@ -183,6 +377,7 @@ def main(argv: list[str] | None = None) -> int:
             )
             return existing
         print(f"[seed {seed}] start", flush=True)
+        macro_policy = macro_policy_for_thread()
         try:
             result = run_llm_episode(
                 config,
@@ -196,6 +391,8 @@ def main(argv: list[str] | None = None) -> int:
                 observation_mode=effective_observation_mode,
                 harness_artifact=artifact,
                 harness_arm=args.harness_arm,
+                macro=macro_policy,
+                strategy_config=strategy_config,
                 progress=lambda message: print(f"[seed {seed}] {message}", flush=True),
             )
         except Exception as exc:  # noqa: BLE001 - keep the batch resumable
@@ -237,6 +434,31 @@ def main(argv: list[str] | None = None) -> int:
                 "arm": args.harness_arm,
             }
             if artifact is not None
+            else None
+        )
+        aggregate["macro"] = (
+            {
+                "executor": args.macro_executor,
+                "llm_kinds": macro_llm_kinds,
+            }
+            if args.macro_executor != "none"
+            else None
+        )
+        aggregate["strategy"] = (
+            {
+                "mode": strategy_config.mode,
+                "max_calls_per_game": strategy_config.effective_max_calls,
+                "reserve_for_mandatory": strategy_config.reserve_for_mandatory,
+                "low_confidence_threshold": strategy_config.low_confidence_threshold,
+                "fixed_plan": strategy_config.fixed_plan is not None,
+                "fixed_plan_path": (
+                    str(args.strategy_fixed_plan.resolve())
+                    if args.strategy_fixed_plan is not None
+                    else None
+                ),
+                "initial_plan_hash": strategy_plan_hash,
+            }
+            if strategy_config is not None
             else None
         )
         aggregate["batch_elapsed_seconds"] = round(time.perf_counter() - batch_started, 3)

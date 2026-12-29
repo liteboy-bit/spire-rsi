@@ -7,7 +7,7 @@ import os
 import sys
 import time
 from collections.abc import Callable
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 from typing import Any
 
@@ -26,6 +26,7 @@ from ..protocol import (
     validate_decision_record,
     validate_episode_summary,
 )
+from .macro import MacroPolicy
 from .notes import compose_system_prompt, notes_metadata
 from .spire_obs import (
     KIND_NAMES,
@@ -33,6 +34,8 @@ from .spire_obs import (
     parse_action_response,
     validate_observation_mode,
 )
+from .strategy import StrategicCall, StrategicPolicy, StrategyConfig
+from .value_search import ReplayValueSearch, StateValueModel
 
 SYSTEM_PROMPT = (
     "You are playing Slay the Spire 2 (solo, Ascension 10) through a text interface. "
@@ -137,6 +140,8 @@ def run_llm_episode(
     observation_mode: str | None = None,
     harness_artifact: HarnessArtifact | None = None,
     harness_arm: str | None = None,
+    macro: MacroPolicy | None = None,
+    strategy_config: StrategyConfig | None = None,
 ) -> dict[str, Any]:
     """Run one LLM-controlled episode and return a JSON-serializable record.
 
@@ -149,6 +154,13 @@ def run_llm_episode(
         raise ValueError("action_protocol must be 'json' or 'legacy_text'")
     base_system_prompt = JSON_SYSTEM_PROMPT if action_protocol == "json" else SYSTEM_PROMPT
     notes_text = (notes or "").strip()
+    if strategy_config is not None:
+        if strategy_config.mode not in {"llm", "grid"}:
+            raise ValueError("strategy_config.mode must be 'llm' or 'grid'")
+        if macro is not None or harness_artifact is not None or notes_text:
+            raise ValueError(
+                "strategy_config is exclusive with macro, harness artifacts and notes"
+            )
     if harness_artifact is None and harness_arm is not None:
         raise ValueError("harness_arm requires harness_artifact")
     if harness_artifact is not None and harness_arm is None:
@@ -216,6 +228,18 @@ def run_llm_episode(
 
     limit = int(app.runtime.max_decisions if max_decisions is None else max_decisions)
     client = client or OpenAIChatClient(config)
+    strategic = (
+        StrategicPolicy(
+            renderer,
+            strategy_config,
+            client=client,
+            max_tokens=config.max_tokens,
+            reasoning_effort=config.reasoning_effort,
+            timeout_seconds=config.timeout_seconds,
+        )
+        if strategy_config is not None
+        else None
+    )
     usage = EpisodeUsage()
     started = time.perf_counter()
     reset_started = time.perf_counter()
@@ -227,6 +251,17 @@ def run_llm_episode(
     fallbacks = 0
     deterministic_decisions = 0
     rule_decisions = 0
+    executor_proposals = 0
+    executor_decisions = 0
+    macro_llm_decisions = 0
+    executor_seconds = 0.0
+    grid_seconds = 0.0
+    grid_decisions = 0
+    strategy_calls = 0
+    strategy_invalid_calls = 0
+    prev_action = -1
+    action_history: list[int] = []
+    executor_req_id = 0
     first_action: int | None = None
     model_seen: str | None = None
     error: str | None = None
@@ -237,12 +272,20 @@ def run_llm_episode(
         "action_protocol": action_protocol,
         "policy": {
             "kind": (
-                f"llm_harness_{harness.arm.lower()}"
+                "llm_strategy_policy_grid"
+                if strategic is not None and strategy_config is not None
+                and strategy_config.mode == "llm"
+                else "policy_grid"
+                if strategic is not None
+                else "llm_macro_hybrid"
+                if macro is not None
+                else f"llm_harness_{harness.arm.lower()}"
                 if harness is not None
                 else "llm_bounded_notes"
                 if notes_text
                 else "llm"
             ),
+            "strategy_mode": strategy_config.mode if strategy_config is not None else None,
             "observation_mode": effective_observation_mode,
             "harness_version": harness.artifact_version if harness is not None else None,
             "model_requested": config.model,
@@ -277,16 +320,70 @@ def run_llm_episode(
         "fallbacks": 0,
         "deterministic_decisions": 0,
         "rule_decisions": 0,
+        "macro_llm_decisions": 0,
+        "executor_proposals": 0,
+        "executor_decisions": 0,
+        "grid_decisions": 0,
+        "strategy_calls": 0,
+        "strategy_invalid_calls": 0,
+        "strategy": None,
+        "macro": macro.metadata() if macro is not None else None,
         "error": None,
         "model_seen": None,
+        "value_search": None,
         "notes": notes_metadata(notes_text),
         "harness": harness.metadata() if harness is not None else None,
         **floor_progress.as_summary_fields(),
     }
 
     frame: Any = None
+    value_search: ReplayValueSearch | None = None
     try:
         with HostProcess(host_config) as host:
+            if (
+                strategic is not None
+                and os.environ.get("SPIRE_GRID_VALUE_SEARCH", "").strip().lower()
+                in {"1", "true", "yes", "on"}
+            ):
+                value_model_path = os.environ.get(
+                    "SPIRE_STATE_VALUE_MODEL",
+                    str(
+                        REPO_ROOT
+                        / "artifacts"
+                        / "llm-eval"
+                        / "state-value-clean-v1.json"
+                    ),
+                )
+                value_search = ReplayValueSearch(
+                    renderer,
+                    StateValueModel.load(value_model_path),
+                    host_config=replace(
+                        host_config,
+                        name=f"search-{character.lower()}-{seed}-{os.getpid()}",
+                        log_path=None,
+                    ),
+                    seed=seed,
+                    character_id=character_id,
+                    ascension=ascension,
+                    reset_flags=int(app.runtime.reset_flags),
+                    top_k=int(
+                        os.environ.get("SPIRE_GRID_VALUE_SEARCH_TOP_K", "2")
+                    ),
+                    max_decisions=int(
+                        os.environ.get("SPIRE_GRID_VALUE_SEARCH_MAX_DECISIONS", "8")
+                    ),
+                    margin_threshold=float(
+                        os.environ.get("SPIRE_GRID_VALUE_SEARCH_MARGIN", "2.0")
+                    ),
+                    min_value_gain=float(
+                        os.environ.get(
+                            "SPIRE_GRID_VALUE_SEARCH_MIN_GAIN", "0.02"
+                        )
+                    ),
+                    rollout_steps=int(
+                        os.environ.get("SPIRE_GRID_VALUE_SEARCH_ROLLOUT", "2")
+                    ),
+                )
             frame = host.reset(
                 seed,
                 [character_id],
@@ -308,7 +405,37 @@ def run_llm_episode(
                 action_count = len(action_labels)
                 if action_count == 0:
                     raise RuntimeError("host returned no legal actions")
+                executor_proposal: int | None = None
+                if macro is not None:
+                    executor_req_id += 1
+                    executor_started = time.perf_counter()
+                    executor_proposal = macro.executor.select_action(
+                        frame,
+                        prev_action=prev_action,
+                        req_id=executor_req_id,
+                        game=f"macro-{character.lower()}-{seed}",
+                        action_count=action_count,
+                    )
+                    executor_seconds += time.perf_counter() - executor_started
+                    executor_proposals += 1
                 render_time = time.perf_counter() - render_started
+                grid_decision = None
+                value_search_result = None
+                strategy_call: StrategicCall | None = None
+                if strategic is not None:
+                    strategy_started = time.perf_counter()
+                    grid_decision, strategy_call = strategic.choose(
+                        frame, kind_name, observation, action_labels
+                    )
+                    grid_seconds += time.perf_counter() - strategy_started
+                    grid_decisions += 1
+                    if strategy_call is not None:
+                        strategy_calls += 1
+                        if strategy_call.outcome == "invalid":
+                            strategy_invalid_calls += 1
+                        usage.add(strategy_call.usage, strategy_call.latency_seconds)
+                        if strategy_call.model:
+                            model_seen = strategy_call.model
                 request_started = time.perf_counter()
                 tool_output = (
                     harness.tool_output(observation, action_labels)
@@ -332,7 +459,11 @@ def run_llm_episode(
                     else config.max_tokens
                 )
                 requested_timeout = (
-                    budget.timeout_seconds if budget is not None else None
+                    budget.timeout_seconds
+                    if budget is not None
+                    else config.timeout_seconds
+                    if strategic is not None
+                    else None
                 )
                 forced_action = (
                     harness.select_forced_action(action_labels)
@@ -349,11 +480,37 @@ def run_llm_episode(
                 fallback = False
                 rule_id: str | None = None
                 rule_decision = None
+                use_llm = macro is None or macro.should_call_llm(kind_name)
                 if forced_action is None and harness is not None:
                     rule_decision = harness.select_rule_action(
                         observation, action_labels, kind_name
                     )
-                if forced_action is not None or rule_decision is not None:
+                if strategic is not None:
+                    assert grid_decision is not None
+                    action = int(grid_decision.action)
+                    decision_source = "policy_grid"
+                    if value_search is not None and kind_name == "COMBAT":
+                        value_search_result = value_search.choose(
+                            action_history,
+                            grid_decision,
+                            strategic.plan,
+                            expected_step_id=step_id,
+                        )
+                        if value_search_result is not None:
+                            action = int(value_search_result.action)
+                            decision_source = "policy_grid_value_search"
+                    first_finish = "policy_grid"
+                    first_text = ""
+                    reply_text = ""
+                    response = LLMResponse(
+                        text="",
+                        reasoning="",
+                        model="",
+                        finish_reason=first_finish,
+                        usage=LLMUsage(),
+                        latency_seconds=0.0,
+                    )
+                elif forced_action is not None or rule_decision is not None:
                     if forced_action is not None:
                         action = forced_action
                         decision_source = "harness_forced"
@@ -376,7 +533,8 @@ def run_llm_episode(
                         usage=LLMUsage(),
                         latency_seconds=0.0,
                     )
-                else:
+                elif use_llm:
+                    macro_llm_decisions += 1
                     response = _chat(
                         client,
                         messages,
@@ -442,11 +600,30 @@ def run_llm_episode(
                             if label == "END_TURN":
                                 action = idx
                                 break
+                else:
+                    if executor_proposal is None:
+                        raise RuntimeError("macro policy has no executor proposal")
+                    action = executor_proposal
+                    decision_source = "macro_executor"
+                    first_finish = "macro_executor"
+                    first_text = ""
+                    reply_text = ""
+                    response = LLMResponse(
+                        text="",
+                        reasoning="",
+                        model="",
+                        finish_reason=first_finish,
+                        usage=LLMUsage(),
+                        latency_seconds=0.0,
+                    )
+                    executor_decisions += 1
                 if first_action is None:
                     first_action = int(action)
                 label = action_labels[action]
                 step_started = time.perf_counter()
+                prev_action = int(action)
                 frame = host.step(int(action))
+                action_history.append(int(action))
                 floor_progress.observe(int(frame.gvals[G.TOTAL_FLOOR]))
                 host_step_time += time.perf_counter() - step_started
                 decision_time += time.perf_counter() - decision_started
@@ -488,13 +665,24 @@ def run_llm_episode(
                         record["tool_output"] = tool_output
                     if rule_id is not None:
                         record["rule_id"] = rule_id
+                    if strategic is not None:
+                        if grid_decision is not None:
+                            record["grid_decision"] = grid_decision.as_dict()
+                        if value_search_result is not None:
+                            record["value_search"] = value_search_result.as_dict()
+                        record["plan_revision"] = strategic.plan.revision
+                        if strategy_call is not None:
+                            record["strategy_call"] = strategy_call.as_dict()
                     validate_decision_record(record)
                     with output_log.open("a", encoding="utf-8") as log_file:
                         log_file.write(json.dumps(record, ensure_ascii=False) + "\n")
                 if progress is not None and (decisions % 10 == 0 or decisions == 1):
+                    avg_llm = (
+                        usage.llm_seconds / usage.requests if usage.requests else 0.0
+                    )
                     progress(
                         f"step {decisions} kind={kind} action={action} {label[:80]} "
-                        f"avg_llm={usage.llm_seconds / usage.requests:.2f}s "
+                        f"avg_llm={avg_llm:.2f}s "
                         f"tokens={usage.total_tokens}"
                     )
         summary["decisions"] = decisions
@@ -513,6 +701,12 @@ def run_llm_episode(
         summary["fallbacks"] = fallbacks
         summary["deterministic_decisions"] = deterministic_decisions
         summary["rule_decisions"] = rule_decisions
+        summary["macro_llm_decisions"] = macro_llm_decisions
+        summary["executor_proposals"] = executor_proposals
+        summary["executor_decisions"] = executor_decisions
+        summary["grid_decisions"] = grid_decisions
+        summary["strategy_calls"] = strategy_calls
+        summary["strategy_invalid_calls"] = strategy_invalid_calls
         summary["model_seen"] = model_seen
     except (LLMRequestError, Exception) as exc:  # noqa: BLE001 - retain partial accounting
         error = f"{type(exc).__name__}: {exc}"
@@ -524,6 +718,12 @@ def run_llm_episode(
         summary["fallbacks"] = fallbacks
         summary["deterministic_decisions"] = deterministic_decisions
         summary["rule_decisions"] = rule_decisions
+        summary["macro_llm_decisions"] = macro_llm_decisions
+        summary["executor_proposals"] = executor_proposals
+        summary["executor_decisions"] = executor_decisions
+        summary["grid_decisions"] = grid_decisions
+        summary["strategy_calls"] = strategy_calls
+        summary["strategy_invalid_calls"] = strategy_invalid_calls
         summary["model_seen"] = model_seen
         summary["host_log_tail"] = (
             log_path.read_text(encoding="utf-8", errors="replace").splitlines()[-20:]
@@ -531,6 +731,11 @@ def run_llm_episode(
             else []
         )
 
+    if value_search is not None:
+        summary["value_search"] = value_search.report()
+        value_search.close()
+    if strategic is not None:
+        summary["strategy"] = strategic.report()
     summary.update(floor_progress.as_summary_fields())
     wall = time.perf_counter() - started
     summary["usage"] = usage.as_dict()
@@ -538,6 +743,8 @@ def run_llm_episode(
         "wall_seconds": round(wall, 3),
         "reset_seconds": round(reset_time if "reset_time" in locals() else 0.0, 3),
         "host_step_seconds": round(host_step_time, 3),
+        "executor_seconds": round(executor_seconds, 3),
+        "grid_seconds": round(grid_seconds, 3),
         "decision_loop_seconds": round(decision_time, 3),
         "avg_llm_seconds": round(usage.llm_seconds / usage.requests, 3)
         if usage.requests

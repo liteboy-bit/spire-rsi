@@ -1,8 +1,8 @@
 # LLM + RSI 逼近 SpireNet PPO：研究方案与实施计划
 
-- 版本：v0.3
-- 日期：2026-12-26
-- 状态：M0 端到端基线已跑通（真实 SpireHost + v2.2 checkpoint，六角色 seed 11 / A10 全部 WIN）；LLM 公开帧选动作闭环已实现并通过短程烟测；待做 LLM 整局结果、吞吐与成本测量、数据划分
+- 版本：v0.6（H 组升级到 v0.2 四循环 Harness；新增可插拔低层策略、受限记忆、技能库、离线反馈进化与实体特征；clean H 不使用 SpireNet，教师蒸馏先验另设为 teacher-assisted 变体；v0.3 低层候选模型已完成首轮评估，DAgger 第一轮 COMBAT 候选首次超过基线）
+- 日期：2026-12-29
+- 状态：M0 端到端基线已跑通；E-seed 30 局结果、门控与成本基线已归档；H 组 v0.2（LLM 战略层 + 可插拔低层策略 + 受限记忆/技能 + 离线进化）已实现并通过 737 项单元测试；ADAPT-023 实体特征 holdout 消融未达晋级门槛，尚未做 30 局正式评测；ADAPT-024 完成全决策类型教师一致性诊断；ADAPT-025 完成全类型教师采集（50 种子、37,279 决策、10 类）、`decision-text-v1` 通用特征、按 kind 的低层候选模型训练与 `DistilledLowLevelPolicy` 适配，并修复 CARD_REWARD Skip 后的 REWARD 循环；首轮全量模型 holdout20 floor 未超过基线 11.6，默认策略未改变；ADAPT-026 第一轮 DAgger 采集 4,093 决策、9 类，仅 COMBAT 候选 holdout20 **12.55**（max 22），首次超过基线 11.6，但配对差 +0.95、CI [-0.951,3.05]、p=0.421，未达统计门槛，默认策略未改变；第二轮仅 COMBAT 学生的 DAgger 正在运行。
 - 目标环境：STS2 v0.114.0 + SpireAdvisor v1.7.4 / SpireNet v2.2
 - 主实验对象：冻结 LLM + Harness-RSI
 - 对照上界：SpireNet v2.2（专用 RL 系统）
@@ -396,14 +396,23 @@ Checkpoint 文件名与 SHA-256（来自 v2.2 release notes）：
 
 | 组别 | 执行器 | 评测信号 | 说明 |
 |---|---|---|---|
-| A | SpireNet v2.2 | 自身策略 | 专用 RL 性能上界 |
+| A | SpireNet v2.2 | 自身策略 | 专用 RL 性能上界；只作外部参照 |
+| A0 | 无战略层 + 本地策略网格 | 游戏结果 | 低层自动化单独能力 |
+| A1 | 固定 RunPlan + 本地策略网格 | 游戏结果 | 有计划但不让 LLM 在线决策 |
+| H | 冻结 LLM 战略触发 + 本地策略网格 | 游戏结果 | 新增层级候选：LLM 负责流派/卡组/路线/资源，网格负责原子动作 |
 | B | 冻结 LLM，零样本 | 游戏结果 | 性能下限 |
 | C | 冻结 LLM + bounded notes | 游戏结果 | 经验记忆基线 |
 | D | 冻结 LLM + prompt/skill RSI | 游戏结果 | 主实验：只演化语言 harness |
-| E | 冻结 LLM + 完整 harness RSI + 确定性工具 | 游戏结果 | 主实验增强版 |
+| E | 冻结 LLM + 完整 harness RSI + 确定性工具 | 游戏结果 | 原纯 LLM 增强版；H 不并入此组 |
 | F | E + PPO value/critic 作为评测信号 | 游戏结果 + `V(s)` | PPO 辅助 RSI，单独报告 |
 | G | 冻结 LLM + PPO 动作蒸馏 | 游戏结果 | 蒸馏上界/诊断，不属于 RSI 主实验 |
-| P | 现成 Agent harness 产品（DSH / Codex / MiniMax） | 游戏结果 + 工具轨迹 | 外部效度对照，单独报告，不并入 A–G 主表 |
+| P | 现成 Agent harness 产品（DSH / Codex / MiniMax） | 游戏结果 + 工具轨迹 | 外部效度对照，单独报告，不并入 A–G/H 主表 |
+
+H-clean 组的控制链是 `公开战略快照 -> 冻结 LLM -> RunPlan 增量 -> 本地策略网格 -> 合法原子动作`。网格是显式规则/手工权重，不读取 SpireNet 的 checkpoint、动作概率或 value；SpireNet 不在 H-clean 的动作链中。注意 v0.2 默认启发式读取 SpireNet 发布的静态 `removal-ratings.json` 卡表，因此默认口径是 teacher-assisted；H-clean 必须设置 `SPIRE_GRID_STATIC_RATINGS=0` 且不加载蒸馏模型。2026-12-29 的能力层试验（状态特征、状态价值头、DAgger）均为 teacher-assisted，记录在 ADAPT-019；其中 DAgger 模型 meta-val30 平均 floor 12.0667、0 胜，尚不满足正式晋级与 0 胜问题。ADAPT-020 进一步把价值头接入确定性重放浅层搜索，meta-train holdout5 上无收益、墙钟约 2.46 倍，搜索默认关闭，未进入 meta-val；ADAPT-021 将价值头容量扩至 h256/128，验证相关性升至 .5838，但搜索 holdout 仍无收益。ADAPT-022 将 H 升级为四循环 v0.2：在线慢循环只读 `StrategicPacket`，低层由 `PolicyRouter` 选择可插拔策略，在线记忆只写 candidate，技能与代码补丁只离线晋级，并新增 `entity-hash-v1` 64 维实体特征采集/训练入口；这些新模块默认均未接入，需先在 meta-train holdout 消融。ADAPT-023 在 meta-train holdout seeds1030–1049 完成实体特征消融：clean 11.00、state 11.60、state+entity 11.75、state+context 11.25、state+context+entity 11.60，全部 0 胜；state→state+entity +0.15（CI [-0.40,0.65]，p=.7130），state+context→+entity +0.35（CI [-0.10,0.90]，p=.3224），未达晋级门槛，实体特征保持可选。路由/记忆消融尚未具备第二低层策略与可复用 active 记忆来源。ADAPT-024 进一步在 holdout5 上量化教师一致性：COMBAT 44.1%、CARD_REWARD 27.8%、SHOP 35.2%、CARD_SELECT 37.7%，瓶颈集中在战斗与卡牌/商店决策；holdout20 全部 Act 1，12 次死于精英，平均 floor 11.6。ADAPT-025 据此先补全决策类型教师轨迹与低层候选模型：新增 256 维 `decision-text-v1`（不读网格分数/教师概率）、`collect_teacher_all.py`、`train_low_level_policy.py` 与显式启用的 `DistilledLowLevelPolicy`；50 个 meta-train 种子采集完成，共 37,279 条决策、10 类。全量模型验证集 top1：COMBAT 0.5422、CARD_REWARD 0.6250、CARD_SELECT 0.4079、SHOP 0.4333、MAP 0.8721、REST 0.8601、EVENT 0.8801、REWARD 0.8034、TREASURE 1.0000、CRYSTAL 0.0000（仅 6 条验证决策）。holdout20 floor：基线 11.6；仅 COMBAT 11.0、仅 CARD_REWARD 9.5、两者 9.8、全 10 类 10.2、非 COMBAT/CARD_REWARD 10.15；全部 0 错误。CARD_REWARD skip-bias 0.2 将模型 skip 从 189/584 调至 234/584（教师 226/584），但 floor 仅 9.5→9.4（COMBAT+CARD_REWARD 9.8→9.2），未改善。结论：行为克隆的局部一致率未转化为实际 floor，需转向学生状态上的 DAgger；ADAPT-026 已给 `collect_teacher_all.py` 增加 `--model-dir`，学生执行、教师标注，并启动 30 个训练种子的采集。A 与 H-clean 的差距用于量化“层级架构 + 通用 LLM 战略”相对专用 RL 的差距，不能被解释为 H 借用了上界模型。
+
+用户批准用 SpireNet 等离线信息加速低层网格优化，另设 `H-teacher-assisted` / `A0-teacher-assisted` 消融：只使用 `meta-train` 种子上的 SpireNet 教师决策训练静态 MLP/线性先验，或读取 SpireNet 静态卡表，运行时不调用 SpireNet，也不读取其动作概率或 value。该变体的数据来源、种子范围与门控结果必须单列；clean 组必须关闭静态卡表和任何教师先验。此前误用 `meta-val` 种子 2000–2004 训练的模型已标记为污染样本并废弃，不能进入任何证据表。
+
+ADAPT-029 的运行态价值实验显示线性 hash 的验证相关性仅 0.19–0.21、CARD_REWARD 反事实重排仅 23.9%，不足以承担“可解释高维价值”的目标。ADAPT-030 因此新增 [`INTERPRETABILITY-RESEARCH.md`](INTERPRETABILITY-RESEARCH.md)：系统研究显式词表、GAM/EBM、GA2M、因子分解机、概念瓶颈、规则/树、单调约束、SHAP/LIME/IG/TCAV/SAE 与反事实解释，并规定预测性、忠实性、稳定性、可操作性、校准和因果谨慎六类验收标准。下一阶段以真实结局标签和公开概念抽取为前提，先做可解释模型 bake-off，未过门槛不进入默认策略或 meta-val。
 
 ### 6.1 必做对照
 
@@ -412,6 +421,7 @@ Checkpoint 文件名与 SHA-256（来自 v2.2 release notes）：
 - **D/E RSI**：同预算下比较不同 harness 复杂度；
 - **best-of-N**：相同推理预算下多采样，防止“RSI 只是多花了推理”；
 - **A SpireNet**：专用系统上界；
+- **H 分层系统**：与 A0（仅网格）、A1（固定计划 + 网格）、E-seed（历史纯 LLM）分开报告；验证战略层是否带来增益，以及成本是否落在 8/12 次调用预算内；
 - **P 组现成 Agent harness**：DSH、Codex、MiniMax 作为外部效度对照，单独报告。
 
 ### 6.2 推荐消融
@@ -422,7 +432,9 @@ Checkpoint 文件名与 SHA-256（来自 v2.2 release notes）：
 - 无持久性复测 vs 有持久性复测；
 - base LLM vs instruct LLM（作为独立模型组，不混在同一主表）；
 - 纯结果评测 vs PPO value 预筛（F 组）；
-- 完整 harness RSI vs 简单 bounded notes。
+- 完整 harness RSI vs 简单 bounded notes；
+- H：去掉跨幕重规划、去掉卡组计划、去掉路线计划，分别比较；A0/固定计划 A1 作为下界；
+- v0.2 新增消融：实体哈希特征开关、策略路由（纯启发式/按阶段路由/按置信度路由）、记忆（关闭/只读/允许在线候选）、技能库（关闭/只读）、离线反馈候选（不晋级/晋级前门控），以及 plan follow rate、trigger precision、invalid instruction rate、memory hit/precision、candidate skill pass/regression rate；
 
 ### 6.3 现成 Agent harness 产品对照（P 组）
 

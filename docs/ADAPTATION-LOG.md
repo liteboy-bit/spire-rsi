@@ -1,6 +1,6 @@
 # 适配与调整台账
 
-最后更新：2026-12-28 06:05 +08:00
+最后更新：2026-12-29 13:20 +08:00
 
 本台账记录**会改变决策行为、评分、候选去向、观测、评测口径或后续实验设计**的调整。进度和运行日志仍记录在 [PROGRESS.md](PROGRESS.md)，这里记录“为什么改、改了什么、怎么验证、结果如何”。
 
@@ -44,6 +44,8 @@
 | [ADAPT-013](#adapt-013-v8-门控拒绝改进规则动作质量而非继续调预算) | 已完成；v9 门控拒绝 | E 臂规则动作质量 | 规则选择改为最高伤害/最高格挡，新增无牌可出结束回合规则 |
 | [ADAPT-014](#adapt-014-v9-门控拒绝修正动态多段伤害解析与过度格挡) | 已完成；v10 门控拒绝 | E 臂公开特征与规则选择 | 动态 HitCount 计入伤害，致死攻击规则与单张足额格挡限制 |
 | [ADAPT-015](#adapt-015-v10-第三次门控拒绝停止窄规则迭代先完成-de-控制对照) | 评审完成；D 臂评测中 | 外环策略 / 实验顺序 | 停止继续堆叠局部致死规则，先完成 D/E 控制对照，再转向更广的公开规划工具 |
+| [ADAPT-020](#adapt-020-学习价值头接入确定性重放浅层搜索) | 已实现并验证；负结果，默认关闭 | 低层战斗决策 | 价值头 + 前缀重放候选搜索；5 种子 holdout 无收益，未启用 |
+| [ADAPT-021](#adapt-021-扩大价值头容量仍未改善搜索) | 已训练并筛选；负结果，默认关闭 | 价值模型容量 | h256/128 价值头 val_corr .5838，但搜索 holdout 仍 12.4，无收益 |
 
 ## ADAPT-001 B2 补全公开观测
 
@@ -280,6 +282,325 @@
 - 验收与结果：D 臂评测 job `pwsh-3f28118d99ce422c` 已启动，输出 `artifacts/llm-eval/m2-05-d-h-7bb56b27490b7ffb-meta-val`，日志 `artifacts/llm-eval/m2-05-d-seed-full.log`；启动后尚未有终局摘要或聚合。v10 详细门控、`record-gate` 与 review 均已退出码 0 落盘。
 - 决定：v10 不晋级，E-seed 仍为 incumbent；评审已完成并解除 `pending_trigger=review`。等待 D 臂完整 30 局后再做 D/E 对照，不提前声称 D 臂结果或下一候选有效。
 - 关联：M2-00、M2-05、ADAPT-012、ADAPT-014、`configs/harness/e-rule-v10.json`、`configs/harness/d-seed.json`、`artifacts/gates/m2-05-v10-detailed-gate.json`、`artifacts/rsi-loop/m2-05-v5-gate/lineage.jsonl`。
+
+## ADAPT-016 先修决策粒度与模型调用延迟：LLM 战略节点 + SpireNet 原子执行
+
+- 日期：2026-12-28
+- 状态：方向已撤回（2026-12-28，用户评审）。用户指出让 SpireNet 执行原子动作会使 LLM 成为 SpireNet 的枷锁，违背“LLM 负责战略、低层自动化负责日常执行”的设计理念。本记录保留为历史探索；SpireNet 执行器臂不进入主方案，也不作为旗舰架构。
+- 触发证据：用户指出“决策粒度太细，调用太慢”是当前最大问题，要求先修复再做后续策略讨论。原设计每个主机原子决策都调用一次冻结 LLM；E-seed 在 seed 2000 上 299 个决策产生 306 个请求、耗时 3,297.40 秒，其中 `avg_llm_seconds=10.763`。D 臂 23 局日志中 COMBAT 约 2,125/3,126 决策（约 68%），表明绝大部分调用发生在逐张出牌/目标选择层级，而不是牌组、路径、事件和资源规划层级。按 E-seed 30 局 JSONL 统计，`CARD_REWARD,EVENT,SHOP,REST` 四类平均 16.23 次/局、最大 39 次；本次 seed 2000 混合臂的 40 次属于偏高样本。
+- 影响层：LLM 评测运行时、动作执行器与评测 CLI；不改冻结模型、temperature、reasoning effort、公开观测、动作 schema、种子或既有门控阈值。新增混合臂必须单独标记，不能与 E-seed 或纯 LLM 臂直接混写。
+- 旧行为：`run_llm_episode` 在每个未被 harness 强制/规则接管的决策上调用 LLM。延迟与调用次数随整局原子动作数线性增长；没有可复用 PPO 执行器来承担战斗内与低层动作。
+- 改动：
+  - 新增 `src.spire_rsi.llm.macro`：`ActionExecutor` 协议、`SpireNetExecutor` 和 `MacroPolicy`。执行器包装 `SpireNetBaseline.create_engine()`，对每步公开帧选择最高概率合法动作；`MacroPolicy.from_csv()` 解析 LLM 决策类型，提供 `should_call_llm()` 与元数据。
+  - `run_llm_episode` 增加 `macro` 参数，新增 `macro_llm_decisions`、`executor_proposals`、`executor_decisions`、`executor_seconds` 计数与 `executor_seconds` 计时；混合臂记录 `policy.kind=llm_macro_hybrid`、`decision_source=macro_executor`，不把执行器动作计为 LLM 动作。
+  - 为保持 SpireNet `AdvisorEngine` 的逐步历史一致，执行器在每一步生成提案；只有未被 harness 接管且 `MacroPolicy` 选中的决策类型才实际调用 LLM，其余直接执行该提案。`prev_action` 使用实际执行动作回传。
+  - `scripts/eval_llm_val.py` 新增 `--macro-executor {none,spirenet}` 和 `--macro-llm-kinds`；每线程懒构造 SpireNet baseline，输出目录、宏观元数据和续跑兼容性检查会区分混合臂与普通 LLM 臂。当前默认 LLM 决策类型为 `CARD_REWARD,EVENT,SHOP,REST`；纯 LLM 评测默认仍为 `--macro-executor none`。
+  - 新增 `tests/test_llm_macro.py`，覆盖策略类型过滤、最高概率合法动作选择、非法行校验和元数据。
+- 预期作用：把 LLM 调用从“每个原子动作”降到“少数战略选择”。战斗内出牌、地图移动和大部分低层动作由本地 SpireNet 执行器承担；LLM 保留牌组奖励、事件、商店和休息点决策。该混合臂观察到的提速只能归因于执行器与调度，不能归因于语言侧 harness 规则或提示词。
+- 控制变量：LLM 仍为同一冻结 `deepseek-v4.1-flash`，温度 0.0、`xhigh/8192/180`；公开观测与动作 schema 不变；seed 2000 与 E-seed 单种子对照只用于验证调度路径与成本，不作为胜率或晋级证据。SpireNet 是额外执行器，因此混合臂是独立架构，不是公平的纯 LLM 对照。
+- 验收与结果：全量 pytest `709 passed`（`PYTHONPATH=src`），Ruff `All checks passed!`。seed 2000 混合臂烟测完成：388 决策中 LLM 实际 40 次（另 1 次修复请求，共 41 个请求），执行器提案 388 次、执行 348 次；`avg_llm_seconds=10.602`、`executor_seconds=37.884`、`wall_seconds=477.838`，结果 `LOSS`、floor 25。同 seed E-seed 为 299 决策/306 请求/3,297.403 秒/floor 25；该单种子墙钟约下降 85.5%，请求约下降 86.6%，floor 持平。日志与摘要路径为 `artifacts/llm-eval/m2-06-spirenet-macro-smoke-seed2000/`。
+- 决定：该方向因违背层级设计理念被撤回，不作为主方案，也不进入后续旗舰对照；已实现的调度与烟测仅保留为成本基线。新的方向是先明确“LLM 战略层 + 独立低层自动化层”的职责、契约与触发机制，再决定实现。保持自动化暂停，不重启长任务。
+- 关联：M2-05、M3-02、M3-04、`src/spire_rsi/llm/macro.py`、`src/spire_rsi/llm/spire_episode.py`、`scripts/eval_llm_val.py`、`tests/test_llm_macro.py`、`artifacts/llm-eval/m2-06-spirenet-macro-smoke-seed2000/`。
+
+## ADAPT-017 实现 H 组：LLM 战略层 + 显式策略网格
+
+- 日期：2026-12-28
+- 触发证据：用户否决 ADAPT-016 的 SpireNet 原子执行方向，要求“LLM 负责流派/卡组/路线/资源等关键决策，低层自动化执行日常动作”；随后确认方案并命令“按照这种方式执行”。原 E-seed 30 局平均 143.7 次调用/局、墙钟 1,630 秒/局，说明逐原子调用不可持续。
+- 影响层：H 组的战略运行时、低层执行器、评测 CLI 与计划契约；不改变冻结 LLM、temperature=0.0、reasoning effort=xhigh、公开观测和原有运动产物。H 与 E 分开统计。
+- 旧行为：E-seed 每个原子动作调用 LLM；ADAPT-016 的 SpireNet 执行器会把 LLM 置于逐动作审批位置；两者都不符合“LLM 战略、自动化执行”的分层目标。计划草案尚未落地。
+- 改动：
+  - `run_plan.py`：新增 `ArchetypePlan/DeckPlan/RoutePlan/ResourcePlan/CombatStancePlan/ReviewPlan/RunPlan`，schema `run-plan-v1`；严格校验未知字段、角色、风险/姿态/药水/稀有度枚举；`merge_plan` 只在实际可执行字段变化时递增 revision。
+  - `policy_grid.py`：新增版本 `policy-grid-v0.1` 的显式规则网格；读取公开帧与卡牌元数据，对战斗、地图、卡牌奖励、商店、事件、休息、宝藏与卡牌选择打分；输出动作、得分差、置信度、网格单元、是否高影响分叉；不读取 SpireNet 任何输出。
+  - `strategy.py`：新增 `StrategicPolicy`，只读公开观测；强制触发（run_start/act_transition/plan_infeasible/high_impact_fork）与条件触发（low_confidence/resource_threshold）；每局硬上限 12、强制预留 3；LLM 输出增量 JSON，经校验后合并，失败时保留旧计划并记录 outcome。
+  - `spire_episode.py`：接入 `strategic.choose()`；常规动作来源记为 `policy_grid`，日志记录 `plan_revision`、`strategy_call`、网格得分与置信度；摘要增加 strategy 报告；修复 grid-only 无请求时的平均 LLM 计时除零。
+  - `eval_llm_val.py`：增加 `--strategy-mode {none,grid,llm}`、`--strategy-max-calls`、`--strategy-fixed-plan`、`--strategy-low-confidence`、`--strategy-reserve`；按策略模式、初始计划哈希和调用上限做续跑兼容性检查。
+  - `tests/test_llm_strategy.py`：新增 8 项测试，覆盖计划部分合并/无变化不升版、非法字段/角色、地图偏好、斩杀选择、卡牌奖励角色匹配、战略计划更新与预算上限、grid 模式零 LLM 调用、稳定计划哈希。
+- 预期作用：日常战斗与常规奖励由本地网格快速完成；LLM 只在少数战略触发点更新计划；用 `plan_revision`、调用结果、网格置信度与计划遵循情况验证“战略是否真的被执行”，而不是只看最终胜负。
+- 控制变量：同一模型 `deepseek-v4.1-flash`、temperature=0.0、reasoning effort=xhigh、max_tokens=8192、timeout=180；H 评测种子、角色、难度与 E/A0 对照一致；SpireNet 不在 H 决策链中，只继续作为 A 组外部上界。
+- 验收与结果：
+  - 全量 `PYTHONPATH=src python -m pytest --disable-warnings`：`717 passed`，退出码 0；目标文件 Ruff `All checks passed!`。
+  - 网格烟测 seed 2000：66 决策、0 LLM 请求、0 token、墙钟 1.927 秒，`LOSS`、floor 5。
+  - 首次 H LLM 烟测因网关凭据缺失返回 HTTP 401；通过仓库 wrapper 加载本机 DSH 凭据后，模型实际返回 2,994–3,052 token。首次有效回复因把具体牌名 “bash” 放入 `deck.upgrade_order` 被校验器拒绝，`plan_revision=0`；随后在 system prompt 明确 deck 四个列表只能使用角色词，重跑后 `call_outcomes={"changed": 1}`，计划 `revision 0→1`。
+  - 最终 H LLM 烟测 seed 2000（max calls=4、max decisions=120）：66 决策、1 次战略调用、2,994 token、平均 LLM 11.353 秒、墙钟 13.203 秒，`LOSS`、floor 5；`strategy_invalid_calls=0`。该单种子只验证调用链和成本，不作 30 种子质量结论。
+- 决定：保留 H v0.1 实现；不启动 30 种子长任务，按下一轮用户指示执行 A0/A1/H 正式对照。反馈层沿用已有 `StagnationTracker`/`AdaptationJournal`（3 轮无进展评审、5 轮强制评审）；H 第一版为显式规则/手工权重，自动调权重和自动策略插件尚未实现，须在后续迭代中接入并记录。
+- 关联：M3-04、`docs/STRATEGY-AUTOMATION-PLAN.md`、`src/spire_rsi/llm/run_plan.py`、`src/spire_rsi/llm/policy_grid.py`、`src/spire_rsi/llm/strategy.py`、`src/spire_rsi/llm/spire_episode.py`、`scripts/eval_llm_val.py`、`tests/test_llm_strategy.py`、`artifacts/llm-eval/smoke-h-grid-20261228/`、`artifacts/llm-eval/smoke-h-llm-20261228b/`、`artifacts/llm-eval/smoke-h-llm-20261228c/`。
+
+## ADAPT-018 用 SpireNet 离线教师加速策略网格 v0.2：去泄漏、静态先验与结果
+
+- 日期：2026-12-28
+- 触发证据：用户要求“先基于 SpireNet 等其他信息优化 policy-grid-v0.1，不然网格优化的太慢，我需要先看到网格的作用”，同时要求反馈修改机制长期存在、所有调整记录在案。此前 H v0.1 网格在 meta-val30 为 0 胜，且旧 teacher 数据误用 meta-val 种子造成泄漏。
+- 影响层：低层策略网格（特征、卡牌/战斗启发式、可选静态模型）、teacher 数据采集/合并/训练脚本、评测口径与文档记录；不改变“LLM 战略层 → RunPlan → 网格 → 原子动作”的层级，不把 SpireNet 放回运行时执行链。
+- 旧行为：`policy-grid-v0.1` 只用手工规则；未区分干净/教师辅助口径；旧 teacher 训练数据（`teacher-combat-train5.npz`、`teacher-reward-train5*.npz` 与由此训练的 linear/MLP）使用 meta-val 种子 2000–2004，已经污染，全部标记 invalid。
+- 改动：
+  - 数据去泄漏：`scripts/collect_teacher_combat.py` 强制只接受 meta-train 种子；`train_combat_mlp.py` 训练/验证种子严格分离且只允许 meta-train；合并前按最大动作宽度零填充，避免不同 shard 宽度导致失败。新采集 meta-train：seeds 1000–1014 训练、1015/1020–1023 验证，共 9,544 个 COMBAT 决策（训练 6,835、验证 2,709）；meta-val、test 不参与训练。
+  - 归一化修正：MLP 输入的 mean/std 只统计被 mask 的合法动作，避免补位零值污染；目标测试覆盖。
+  - teacher-assisted 模型：新增/保留可选静态 MLP，只用于 COMBAT/CARD_REWARD 的动作打分，可配置 `SPIRE_GRID_COMBAT_MODEL`、`SPIRE_GRID_COMBAT_BLEND`、`SPIRE_GRID_REWARD_MODEL`、`SPIRE_GRID_REWARD_BLEND`；运行时仍不调用 SpireNet、不读取其在线概率/value。
+  - 静态先验显式化：网格的启发式评分一直读取 SpireNet 的 `removal-ratings.json`，因此 v0.2 明确将默认网格标为 **teacher-assisted**；新增 `SPIRE_GRID_STATIC_RATINGS=0` 可关闭该表，另需不加载模型才构成 clean A0/H。ADAPT-017 中“完全不读取 SpireNet 任何输出”的表述按此口径修正为“不读取在线输出；v0.2 默认读取静态卡表”。
+  - 网格启发式调整：触发型 Enrage 单独识别并计入威胁，Fight Me 给出掉血/给敌方力量惩罚，卡牌奖励按先选牌后药水排序，Neow 选项词边界匹配，移除硬性 deck≥20 跳过改为软压力；通过 meta-train holdout 选出的防御/节奏参数为 `SPIRE_GRID_BLOCK_WEIGHT=1.4`、`SPIRE_GRID_DEFENSIVE_MULT=1.2`、`SPIRE_GRID_TEMPO_BONUS=6`。所有参数可追溯，不依赖隐藏运行时状态。
+  - 版本与测试：`GRID_VERSION` 保持 `policy-grid-v0.2`；新增静态卡表开关测试，战略测试 10 项通过；全量 pytest 719 passed。
+- 预期作用：用 SpireNet 离线数据提供稳定先手，降低网格对纯权重的盲搜需求；同时让教师辅助结果和干净对照可以分开报告，避免把 teacher 信息当作 clean H 的收益。
+- 控制变量：模型/网关、temperature=0.0、reasoning effort=xhigh、max_tokens=8192、timeout=180、角色 IRONCLAD、A10、固定计划 `route-low-avoid-elite.json`（哈希 `38a25ed...7a3e`）保持一致；meta-train seeds1030–1049 仅用于调参选择，meta-val seeds2000–2029 只做确认，test3000–3029 未动。
+- 验收与结果（全部 meta-val30，指标为平均 furthest_floor / 胜场）：
+  - **A0-teacher-assisted 启发式（当前默认）**：10.6333 / 0 胜，平均墙钟 4.25 秒/局；关闭环境变量、直接使用仓库默认值复测 `grid-v15-default-final-val30` 结果一致。相比上一可比较网格最佳 10.1 提高 +0.5333，相比 v13 默认 9.0667 提高 +1.5666。
+  - **A0-clean（关闭静态卡表、无模型）**：10.1333 / 0 胜，平均墙钟 2.80 秒/局；说明静态先验贡献约 +0.5 floor。
+  - **Teacher-assisted 干净 MLP（meta-train 训练）**：`combat-mlp-clean-v1` 纯模型 10.1667 / 0 胜（4.38 秒）；`regularized` 纯模型 10.5667 / 0 胜（3.77 秒）；`regularized` blend=1.0 9.9333 / 0 胜（3.68 秒）。均未超过默认启发式 10.6333，因此不作为默认。
+  - meta-train holdout seeds1030–1049 的选择结果：启发式 11.55；blend .25=11.15；blend .5=10.95；blend 1.0=11.7（被 holdout 选中后 meta-val 失败）；卡牌效用全量降权 10.9；定向惩罚 11.2；正效用加成 11.2。上述卡牌规则试验均回退，不保留隐藏改动。
+  - 系列结果仍为 0 胜；当前与 SpireNet greedy 3/3 胜的差距没有缩小到胜场层面。
+- 决定：保留 `policy-grid-v0.2` 的 teacher-assisted 启发式为当前工作默认（带静态 SpireNet 卡表，模型默认关闭）；干净结果必须设置 `SPIRE_GRID_STATIC_RATINGS=0` 且不加载模型后单独报告。拒绝把干净 MLP 或任何 blend 作为默认，不把 teacher 结果混入 clean H/A0。已触发反馈评审（多轮无进展）：下一轮必须改变能力层次（例如更强的状态特征/模型容量、带学习价值函数的低层搜索或自博弈迭代），不再继续盲扫同一组启发式权重；所有后续试验仍按本日志记录。
+- 关联：M3-04/R4 策略网格线、`src/spire_rsi/llm/policy_grid.py`、`scripts/collect_teacher_combat.py`、`scripts/merge_teacher_datasets.py`、`scripts/train_combat_mlp.py`、`scripts/eval_llm_val.py`、`tests/test_llm_strategy.py`、`docs/STRATEGY-AUTOMATION-PLAN.md`、`docs/LLM-RSI-Research-Plan.md`、`artifacts/llm-eval/grid-v15-heuristic-val30/`、`grid-v15-default-final-val30/`、`grid-v15-clean-static-off-val30/`、`grid-v15-clean-regularized-pure-val30/`、`tune-cardutil2-mt/`、`tune-cardbonus-mt/`、`teacher-combat-clean*.npz`。
+
+## ADAPT-019 能力升级探索：状态特征、学习价值函数与 DAgger 迭代
+
+- 日期：2026-12-29
+- 触发证据：ADAPT-018 的多轮无进展评审要求停止同一组启发式权重盲扫，转向能力层升级；用户明确要求“更强的状态特征或模型容量、带学习价值函数的低层搜索，或基于 meta-train 的自博弈迭代，往这方面探索试试”。
+- 影响层：低层策略网格的输入特征、教师数据采集/合并、离线模型训练、离线价值模型与 DAgger 数据采集脚本；不改变“LLM 战略层 → RunPlan → 网格 → 原子动作”的层级，也不在运行时调用 SpireNet。
+- 旧行为：v0.2 网格只有动作级特征与组上下文特征；没有状态级战斗特征；没有状态价值模型；没有用当前网格策略状态分布做迭代的数据采集。
+- 改动：
+  - `policy_grid.py` 新增 40 维状态特征 `_COMBAT_STATE_FEATURES`/`combat_state_features()`，覆盖 HP/格挡/能量/来袭伤害/斩杀、双方关键 Power、敌人数与血线、手牌构成与费用、抽弃消耗牌堆、可用格挡、敌方成长与 Enrage 威胁等。运行时模型布局为 `dense49 + state40 + context57 + card_buckets128 = 274`；仅状态为 217，仅上下文为 234。`train_combat_mlp.py` 增加 `--state-features {none,v1}`，并写入 `state_features` 元数据；`merge_teacher_datasets.py` 开始保留 `value/pwin/state` 数组。
+  - 用 meta-train 种子重新采集带状态标签：seeds1000–1014 训练、1015/1020–1023 验证，共 9,544 个 COMBAT 决策；`pwin` 均值 0.9348、`value` 均值 0.9857（教师很强，标签高度偏正）。
+  - 训练两个状态模型：`combat-mlp-clean-state-v1.json`（仅状态，h256/128，val_acc .5567）与 `combat-mlp-clean-state-context-v1.json`（状态+上下文，h384/192，val_acc .5600）；对照为上下文模型 .5556、regularized v1 .5489。
+  - 新增 `scripts/train_state_value.py`：用 40 维状态预测教师 `pwin`，meta-train 训练/验证；`state-value-clean-v1.json` val_loss .1876、val_mae .0361、val_corr .5580。该价值模型尚未接入低层搜索；当前 host 没有状态 clone/snapshot，直接做 afterstate 搜索需要重放，因此先作为可复用的状态价值头保留。
+  - 新增 `scripts/collect_dagger_combat.py`：网格策略执行全部动作，只在 COMBAT 决策处查询教师标签，保存当前策略访问到的状态、教师动作/概率、`pwin/value/state`；可指定固定计划。第一轮 seeds1000–1009 采到 713 个决策（每局 52–148 步，当前策略早期死亡），第二轮 seeds1010–1014 采到 406 个决策；两轮均合并进教师数据重新训练：第一轮模型 `combat-mlp-clean-state-context-dagger-v1.json`（val_acc .5615，meta-train holdout floor 11.75），第二轮模型 `combat-mlp-clean-state-context-dagger2-v1.json`（val_acc .5556，meta-train holdout floor 11.60，低于第一轮，停止继续迭代，未跑 meta-val）。
+  - 新增 `scripts/paired_floor_stats.py`：网格臂没有 LLM 请求分母，不能直接走 frozen-LLM gate；该脚本复用同一 bootstrap/sign-flip 参数，报告配对 floor 差值、95% CI、p 值及成本/非法率，明确是网格臂专用统计，不改原 gate 口径。
+  - 新增/补充 `tests/test_llm_strategy.py`：状态特征长度、命名与有限性；目标文件 11 passed；全量 pytest 720 项、0 失败/0 错误，退出码 0。
+- 预期作用：状态特征与更大模型提供更丰富的局面表达；价值头为后续风险门控/搜索提供可学习信号；DAgger 让训练数据覆盖当前网格策略真正访问到的状态，而不是只覆盖教师轨迹。
+- 控制变量：同一 `deepseek-v4.1-flash`、temperature=0.0、xhigh/8192/180；IRONCLAD/Standard/A10；meta-train holdout seeds1030–1049 仅用于选择，meta-val seeds2000–2029 只做最终确认，test3000–3029 未动。教师数据、静态卡表和蒸馏模型均为 teacher-assisted；clean 对照仍要求 `SPIRE_GRID_STATIC_RATINGS=0` 且不加载模型。
+- 验收与结果（meta-train holdout 20 种子，平均 furthest_floor / 胜场）：
+  - clean 无模型启发式：11.00 / 0 胜。
+  - 状态+上下文纯模型：11.00 / 0 胜；blend .5：11.20 / 0 胜；blend 1.0：11.65 / 0 胜。
+  - 上下文纯模型：10.65 / 0 胜；宽模型：10.90 / 0 胜（均未超过 clean 启发式）。
+  - DAgger 第一轮纯模型：11.75 / 0 胜；blend .5：10.90 / 0 胜。
+  - DAgger 第二轮纯模型：11.60 / 0 胜；低于第一轮，未进入 meta-val。
+- meta-val30 最终确认（平均 floor / 胜场 / 平均墙钟）：
+  - 状态+上下文 blend1.0：10.0667 / 0 胜 / 2.750 秒；低于 clean 启发式 10.1333，拒绝作为默认。
+  - DAgger 第一轮纯模型：12.0667 / 0 胜 / 3.014 秒；相对 teacher-assisted 默认启发式 10.6333，配对差值 +1.4333，bootstrap 95% CI [0.2667, 2.7333]，sign-flip p=0.0349；相对 clean 静态关闭启发式 10.1333，差值 +1.9333，CI [0.7000, 3.2667]，p=0.0045。该结果仍是 teacher-assisted 蒸馏，且 0 胜；若把本轮两个 meta-val 候选都计入 Holm 家族，p≈0.0698，不能宣告过正式晋级门槛。
+- 决定：保留状态特征、价值模型和 DAgger 采集实现；DAgger 第一轮模型作为“候选”记录，不替换默认 teacher-assisted 启发式，也不混入 clean H/A0。当前仍未达到 SpireNet 的胜场上界；下一步应把状态价值头接入可重放的低层搜索，或继续 DAgger 迭代并在 meta-train holdout 上先筛。所有试验、回退和失败结果均在此记录。
+- 关联：M3-04/R4、`src/spire_rsi/llm/policy_grid.py`、`scripts/train_combat_mlp.py`、`scripts/merge_teacher_datasets.py`、`scripts/collect_dagger_combat.py`、`scripts/train_state_value.py`、`scripts/paired_floor_stats.py`、`tests/test_llm_strategy.py`、`artifacts/llm-eval/teacher-combat-state*.npz`、`combat-mlp-clean-state*.json`、`state-value-clean-v1.json`、`dagger-combat-*.npz`、`tune-state-context-*`、`state-context-blend10-val30/`、`state-context-dagger-blend10-val30/`。
+
+## ADAPT-020 学习价值头接入确定性重放浅层搜索
+
+- 日期：2026-12-29
+- 触发证据：ADAPT-019 已训练出 `state-value-clean-v1.json`，但价值头尚未接入低层决策；用户要求继续下一步，探索带学习价值函数的低层搜索。
+- 影响层：COMBAT 决策的候选重排/重放搜索；LLM 战略层、RunPlan、非战斗网格与运行时 SpireNet 调用均不变。搜索默认关闭，不改变当前默认策略。
+- 旧行为：`PolicyGrid.select()` 只返回单个动作和分数；状态价值头不参与动作选择。
+- 改动：
+  - `GridDecision` 新增 `alternatives`，按分数降序保留 `(动作索引, 分数, 理由)`；默认决策仍取原首选，不改变未启用搜索时的行为。
+  - 新增 `src/spire_rsi/llm/value_search.py`：`StateValueModel` 加载 `state-value-v1` 并预测状态胜率；`ReplayValueSearch` 在当前 host 不支持快照的约束下，用确定性重置 + 前缀动作重放候选 afterstate，校验 `step_id`，对 top-k 候选应用动作并可做短 rollout，再用价值头评分；终局直接按胜负返回 0/1，离开战斗用保守的 HP 生存分数。
+  - `run_llm_episode` 仅在 `SPIRE_GRID_VALUE_SEARCH=1` 且存在战略计划时启用搜索；可通过 `SPIRE_GRID_VALUE_SEARCH_TOP_K`、`..._MAX_DECISIONS`、`..._MARGIN`、`..._MIN_GAIN`、`..._ROLLOUT` 配置。搜索 trace 写入逐决策日志，汇总写入 episode summary。
+  - 增加 `min_value_gain`（默认 0.02）门控：替代动作必须比网格首选高出该价值差才允许改写，避免价值头噪声造成无意义抖动。`scripts/eval_llm_val.py` 新增 `--seeds`，只接受所选非密封 split 内的显式种子。
+  - 测试补充：网格 alternatives 排序、价值模型加载/预测、重放搜索 tie 时保留网格动作；`tests/test_llm_strategy.py` 13 passed；全量 pytest 722 passed（`artifacts/llm-eval/pytest-adapt020.log`，退出码 0）。
+- 预期作用：只对低 margin 的战斗决策做浅层 lookahead，若价值头能区分 afterstate，则在不调用 LLM/SpireNet 的前提下改善原子动作质量。
+- 控制变量：同一 teacher-assisted 默认网格、IRONCLAD/Standard/A10、meta-train holdout seeds1030–1034；价值头只用 meta-train 训练；meta-val/test 未使用；搜索启用时仍不读取 SpireNet 在线概率/value。
+- 验收与结果（meta-train holdout 5 种子，平均 furthest_floor / 胜场 / 平均墙钟）：
+  - 基线默认网格：12.4 / 0 胜 / 2.1416 秒。
+  - 未加价值差门控的搜索（top2、max8、rollout1）：10.2 / 0 胜 / 5.1848 秒；1033 从 12 降到 7、1034 从 12 降到 6，搜索在 5 个决策上改写首选，说明价值头小差异不可靠。
+  - 加 `min_value_gain=0.02` 且 rollout2：12.4 / 0 胜 / 5.2792 秒；逐种子 floor 与基线一致，仅 2 个决策改写首选，未产生收益；墙钟约为基线 2.46 倍。
+  - 单种子 smoke（seed1000）搜索 4 次、0 replay mismatch/error，验证了前缀重放与 step_id 校验可运行。
+- 决定：保留实现和负结果记录，搜索保持默认关闭，不进入 meta-val，不替换默认网格。当前价值头仅用当前状态 pwin 标签训练，缺少 afterstate 标签且预测偏正；下一步应先改价值标签/特征或只在高影响节点（斩杀、致死来袭、关键资源）启用，再重新在 meta-train holdout 筛选。
+- 关联：M3-04/R4、`src/spire_rsi/llm/value_search.py`、`src/spire_rsi/llm/policy_grid.py`、`src/spire_rsi/llm/spire_episode.py`、`scripts/eval_llm_val.py`、`tests/test_llm_strategy.py`、`artifacts/llm-eval/value-search-smoke/`、`value-search-holdout1030-1034/`、`value-search-g02-r2-holdout1030-1034/`。
+
+## ADAPT-021 扩大价值头容量仍未改善搜索
+
+- 日期：2026-12-29
+- 触发证据：ADAPT-020 的价值头 val_corr 仅 .5580，搜索在 5 种子 holdout 无收益；先验证“容量不足”是否是主因，而不是继续改搜索参数。
+- 影响层：状态价值头容量与训练超参数；搜索仍为实验开关，默认关闭，不改 LLM 战略层、网格默认权重或运行时 SpireNet 调用。
+- 旧行为：`state-value-clean-v1.json` 为 h128/64、dropout .1、200 epochs，val_loss .1876、val_mae .0361、val_corr .5580。
+- 改动：同一 meta-train 数据（9,544 个 COMBAT 决策，训练 1000–1014、验证 1015/1020–1023）训练 `state-value-clean-v2.json`，h256/128、dropout .2、300 epochs、seed7；不改变输入 40 维状态特征和标签 pwin。
+- 预期作用：若价值头欠拟合，扩大容量应提高验证相关性，并让搜索候选的价值差更可靠。
+- 控制变量：数据、标签、归一化、搜索参数（top2、max8、margin2.0、rollout2、min_value_gain .02）与 holdout seeds1030–1034 均不变；meta-val/test 未使用。
+- 验收与结果：v2 val_loss .1864、val_mae .0347、val_corr .5838，较 v1 略有改善；但同一 holdout 搜索仍为 12.4 / 0 胜 / 5.067 秒，逐种子 floor 与基线一致，仅 2 个决策改写首选，且都发生在离开战斗后的 `post_combat` 分数上，未产生收益。
+- 决定：保留 v2 产物作为后续候选，不设为搜索默认模型（搜索本身仍默认关闭），不进入 meta-val。容量不是当前瓶颈的主因；下一步应改 afterstate 价值标签/特征或把搜索限制在真正高影响的战斗节点。
+- 关联：ADAPT-020、`scripts/train_state_value.py`、`state-value-clean-v2.json`、`train-state-value-v2.log`、`artifacts/llm-eval/value-search-v2-g02-r2-holdout1030-1034/`。
+
+## ADAPT-022 v0.2 四循环 Harness 一次性落地
+
+- 日期：2026-12-29
+- 触发证据：用户要求“一次性落地实现”v0.2 架构；此前 ADAPT-019/020/021 已证明仅靠手工网格权重、状态特征或扩大价值头容量不足以形成可复用的自我改进闭环，且用户明确要求框架必须具备反馈修改机制并记录所有调整。
+- 影响层：LLM 战略层输入契约、低层策略接口与路由、记忆与技能检索、离线反馈/进化、实体特征编码与离线采集/训练入口；不改变 SpireNet 外部上界角色，不恢复 SpireNet 原子执行器，不改变默认启发式动作选择，也不改变 meta-val/test 种子隔离。
+- 旧行为：`StrategicPolicy` 直接调用 `PolicyGrid.select`；`_user_message` 只带当前计划、最近 3 次战略调用和公开观测；没有受限记忆、技能库、`StrategicPacket`、策略路由或离线候选/归因器；网格只支持 177 维基础战斗特征，实体身份只在稀疏卡桶中弱表达。
+- 改动：
+  - 新增 `src/spire_rsi/llm/policy_contract.py`：`LowLevelPolicy` 协议、`PolicyContext`/`PolicyBudget`/`RouteContext`、`RouteRule`、`PolicyRouter` 与 `HeuristicGrid` 适配器；默认路由仍指向原启发式网格。
+  - 新增 `src/spire_rsi/llm/memory.py`：`MemoryStore` 区分 `candidate` 与 `active`，在线只允许 `propose`，离线 `promote` 才可进入检索；支持按 act/archetype/trigger/tag/置信度/时效评分，带字符预算和 `retire`。
+  - 新增 `src/spire_rsi/llm/skills.py`：版本化技能卡、前置条件、`apply`、启停与可用性检索；在线只读，注册/晋级归离线。
+  - 新增 `src/spire_rsi/llm/strategic_packet.py`：`StrategicPacket`/`StrategicPacketBuilder` 与 `ExecutionReport`；慢循环输入改为压缩包，观测截断、记忆有界，不再传最近 3 次战略调用 transcript。
+  - 新增 `src/spire_rsi/llm/evolve.py`：`DemoBank`、`FailureCase`、`HarnessCandidate`、`HarnessEvolver`；失败聚类→归因→候选补丁→接受性评估，`evaluate` 只按外部 gate 结果 promote/reject。
+  - 新增 `src/spire_rsi/llm/entity_features.py`：`entity-hash-v1` 64 维确定性实体哈希，覆盖手牌/牌堆/弃牌/遗物/敌人模型/能力/药水，按区域加权并 L2 归一化；`PolicyGrid` 在模型声明该版本时把实体块插在 context 之后、卡牌桶之前。
+  - 修改 `src/spire_rsi/llm/strategy.py`：接入 `MemoryStore`、`SkillLibrary`、`PolicyRouter` 与 `StrategicPacketBuilder`；在线响应可带 `memory_candidates`，只写为 candidate；报告增加执行计数、路由、记忆、技能与最后 packet。
+  - 修改 `scripts/collect_teacher_combat.py` 与 `scripts/train_combat_mlp.py`：增加 `--entity-features entity-hash-v1` 采集/训练入口；新模型写 `entity_features` 字段，旧模型路径不变。
+  - 新增 `scripts/feedback_evolve.py`：把离线失败报告转为带归因的候选 JSON，输出 `gate=not_run`，不自动晋级。
+- 预期作用：把“在线慢循环的上下文”和“离线反馈修改”从提示词工程变成可版本化构件；让低层策略可替换、可路由，让记忆/技能必须经过证据门控，让实体身份成为可训练特征，并用失败归因定位下一步应改战略、计划、触发、执行、记忆、技能还是特征。
+- 控制变量：默认低层动作仍由 `HeuristicGrid` 选择，默认不启用实体模型、技能、记忆提升或离线候选晋级；默认启发式仍读取 SpireNet 静态 `removal-ratings.json`，因此继续按 teacher-assisted 报告，clean H/A0 仍需 `SPIRE_GRID_STATIC_RATINGS=0` 且不加载蒸馏模型；LLM 慢循环 prompt 结构变化作为本轮行为变化单独记录；训练/选择仍只用 meta-train，meta-val 只做最终筛选，test 保持密封。
+- 验收与结果：新增 `tests/test_v02_architecture.py` 与 `tests/test_llm_strategy.py` 集成用例；`python -m pytest -o addopts= -q --disable-warnings` 为 `731 passed in 4.15s`，退出码 0，日志 `artifacts/llm-eval/pytest-adapt022.log`；目标文件 Ruff 为 `All checks passed!`；`scripts/feedback_evolve.py` 用 1 条 LOSS/1 次 fallback 的合成报告烟测退出码 0，输出 `failures=1 clusters=1 candidates=1`，归因 `execution -> low_level_policy`，`gate=not_run`。本轮未启动 30 种子正式评测，未训练新实体模型，未把任何新模块设为默认策略。
+- 决定：保留全部实现，作为 v0.2 基础设施；下一步先在 meta-train holdout 做实体特征/路由/记忆消融，再决定是否接入默认；所有后续门控、回退和失败结果继续在此登记。
+- 关联：`docs/STRATEGY-AUTOMATION-PLAN.md`、`docs/PROGRESS.md`、`docs/TASKS.md`、`docs/LLM-RSI-Research-Plan.md`、`src/spire_rsi/llm/policy_contract.py`、`memory.py`、`skills.py`、`strategic_packet.py`、`evolve.py`、`entity_features.py`、`strategy.py`、`policy_grid.py`、`scripts/collect_teacher_combat.py`、`scripts/train_combat_mlp.py`、`scripts/feedback_evolve.py`、`tests/test_v02_architecture.py`、`tests/test_llm_strategy.py`。
+
+## ADAPT-023 实体身份特征在 meta-train holdout 的消融
+
+- 日期：2026-12-29
+- 触发证据：ADAPT-022 的下一步要求在 meta-train holdout seeds1030–1049 做实体特征/路由/记忆消融；`entity-hash-v1` 此前只通过单元测试，尚未验证是否能改善实际对局。
+- 影响层：COMBAT 低层模型的特征输入与离线训练/评测；不改 LLM 战略层、RunPlan、路由默认、记忆默认、运行时 SpireNet 调用或种子隔离。
+- 旧行为：`entity-hash-v1` 默认关闭；COMBAT 模型只用基础 177 维特征，可选 state 40/context 57；没有实体特征的 holdout 对局结果。
+- 改动：
+  - 用 `collect_teacher_combat.py --entity-features entity-hash-v1` 在 meta-train seeds 1000–1014、1015、1020–1023 重新采集 9,544 个 COMBAT 决策（与 ADAPT-019 同种子、同教师；新增 entity 64 维与 state 40 维），产物 `teacher-combat-entity-all.npz`。
+  - 用同一训练/验证划分训练四个模型：state（w217, val_acc .5378）、state+entity（w281, .5556）、state+context（w274, .5548）、state+context+entity（w338, .5511）；均为 teacher-assisted 蒸馏，未使用 meta-val/test。
+  - 在 seeds1030–1049 上以 `SPIRE_GRID_STATIC_RATINGS=0`、`SPIRE_GRID_COMBAT_BLEND=1.0` 评测五个臂，均为 20 局完成、0 错误、0 胜。
+- 预期作用：验证实体身份（遗物/卡牌/敌人等）是否带来超出 state/context 的可泛化收益；若没有，不把 entity 模型设为默认。
+- 控制变量：同一 IRONCLAD/Standard/A10、固定计划 `route-low-avoid-elite.json`、同一种子集、同教师数据；clean 臂关闭静态卡表且不加载模型；蒸馏臂只用于 teacher-assisted 对照；meta-val/test 未用。
+- 验收与结果：
+  - 数据：`teacher-combat-entity-all.npz` 含 9,544 个 COMBAT 决策，entity 64 维、state 40 维。
+  - 训练验证 top1：state .5378；state+entity .5556；state+context .5548；state+context+entity .5511。
+  - holdout 平均 `furthest_floor` / 胜场：clean 11.00/0；state 11.60/0；state+entity 11.75/0；state+context 11.25/0；state+context+entity 11.60/0。
+  - 配对：state → state+entity +0.15，95% CI [-0.40,0.65]，p=.7130；state+context → +entity +0.35，CI [-0.10,0.90]，p=.3224；clean → state+entity +0.75，CI [-0.05,1.80]，p=.1821。
+  - 平均墙钟：clean 2.7388s；state 3.0006s；state+entity 2.9248s；state+context 2.8144s；state+context+entity 2.7922s。
+- 决定：实体特征保留为可选特征/训练入口，不接入默认；本轮未达到提升门槛（无胜场、CI 跨 0、p>.05）。路由/记忆消融暂未启动：当前低层只有 `HeuristicGrid` 一个可比较实现，在线记忆也没有可复用的 active 记忆来源；需要先补第二策略/记忆注入接口，再跑同种子对照。下一步优先补这两项接口并做消融，再决定是否进入 30 种子 meta-val。
+- 关联：ADAPT-022；`src/spire_rsi/llm/entity_features.py`、`policy_grid.py`、`scripts/collect_teacher_combat.py`、`train_combat_mlp.py`、`scripts/paired_floor_stats.py`；`artifacts/llm-eval/teacher-combat-entity-all.npz`、`combat-mlp-clean-state*.json`、`entity-holdout-*`。
+
+## ADAPT-024 全决策类型低层策略与教师一致性诊断（目标 floor>30）
+
+- 日期：2026-12-29
+- 触发证据：用户要求把平均 `furthest_floor` 从当前约 11.6 提升到 30 以上，并要求仔细分析实现路径。现有 holdout20 全部在 Act 1 死亡，0 胜、最高 floor 17；需要先判断瓶颈在战略层、路由、战斗还是卡组构建，避免继续盲扫网格权重。
+- 影响层：只做诊断与证据采集，不改默认策略、模型、计划、训练数据或种子隔离；诊断脚本为 `scripts/diagnose_grid_vs_teacher.py`，产物为 `artifacts/llm-eval/grid-vs-teacher-holdout5.jsonl` 与同名 `.log`。
+- 旧行为：此前只知道整体 0 胜与平均 floor 低，没有按决策类型比较网格与 SpireNet 教师，也没有把死亡房间、卡牌奖励跳过率、战斗动作类型与教师差异量化。
+- 诊断结果：
+  - 5 个 holdout 种子（1030–1034）的教师对局中，网格与教师 top1 一致率：COMBAT 44.1%、CARD_REWARD 27.8%、SHOP 35.2%、CARD_SELECT 37.7%、MAP 76.7%、REST 87.0%、EVENT 71.0%、REWARD 78.4%、TREASURE 63.8%。瓶颈集中在战斗与卡牌/商店决策，路由与休息不是首要瓶颈。
+  - 战斗动作类型：教师 Attack 1173、Skill 654、Power 172、END_TURN 406、Potion 60；网格 Attack 1578、Skill 530、Power 5、END_TURN 323、Potion 34。网格过度出攻击，严重少出 Power 与药水；教师选 Skill 而网格选 Attack 的分歧 351 次，教师选 Power 而网格选 Attack 的分歧 107 次。
+  - 卡牌奖励：教师 151 次中跳过 65 次（43%），网格仅跳过 35 次（23%）；网格在教师跳过时仍常拿 Blood Wall、Taunt、Setup Strike、Unrelenting 等牌，而教师更常拿 Inflame、Shrug It Off、Feel No Pain、Havoc+ 等。表现为奖励选择缺少跳过纪律和牌组协同，容易稀释关键牌。
+  - 死亡画像：holdout20 全部 Act 1，最终房间为 12 次 Elite、6 次 Monster、2 次 Boss；60% 死于精英，2 次 Boss 均以 3 HP 死亡。固定计划“避免精英”并未消除精英死亡，部分是被路径迫使（如 seed1030 在 floor12 只有弃药或进精英两个合法动作）。
+- 预期作用：把“需要更强低层策略”从直觉变成可量化诊断，确定下一轮能力升级应优先覆盖战斗、卡牌奖励、商店和卡牌选择，而不是先做路由/记忆消融或继续手调启发式权重。
+- 控制变量：IRONCLAD/Standard/A10；诊断只读取教师对局中的公开状态并比较动作，不把教师动作写入运行时执行链；meta-val/test 未参与训练或选型。教师为 SpireNet greedy，诊断结果只用于归因。
+- 决定：下一步先做全决策类型教师轨迹采集与低层策略蒸馏/DAgger（teacher-assisted，单独标注），并以 holdout20 平均 floor 为筛选指标；分阶段目标为稳定过 Act 1（floor≥17）、稳定到 Act 2 后段（floor≥24）、平均>30。达到战斗/卡组瓶颈改善后，再恢复路由与精英取舍策略；clean H 仍需独立的自博弈/RL 路径，不能把教师蒸馏结果混入 clean。本轮未改默认实现。
+- 关联：ADAPT-019/020/021/023；`scripts/diagnose_grid_vs_teacher.py`、`artifacts/llm-eval/grid-vs-teacher-holdout5.jsonl`、`entity-holdout-state-model/`、`docs/STRATEGY-AUTOMATION-PLAN.md`。
+
+## ADAPT-025 全决策类型教师采集与低层候选模型落地
+
+- 日期：2026-12-29
+- 触发证据：ADAPT-024 诊断显示 COMBAT top1 一致率 44.1%、CARD_REWARD 27.8%、SHOP 35.2%，而现有网格在 holdout20 平均 floor 仅 11.6；用户要求按优先级开始实现，先补齐全决策类型教师数据与专用低层模型。
+- 影响层：新增数据特征、采集、训练、运行时适配与测试；默认策略、模型选择门槛、种子隔离与 meta-val/test 未改变。
+- 旧行为：教师数据只覆盖 COMBAT/CARD_REWARD；低层策略只有启发式网格；非战斗决策没有可训练的候选评分模型。
+- 改动：
+  - 新增 `decision-text-v1` 通用候选特征（256 维）：动作动词槽、语义类别、数值、卡牌 ID 桶、确定性文本 token 哈希桶；不读取网格评分或教师概率。
+  - 新增 `scripts/collect_teacher_all.py`：按 meta-train 种子采集 COMBAT 使用 `combat-feature-v1`（177 维），其余类型使用 `decision-text-v1`；保存每类 NPZ、状态、可选实体特征、决策日志与元数据。
+  - 新增 `scripts/train_low_level_policy.py`：按 kind 训练带掩码 softmax 的 MLP，支持状态/实体拼接、归一化、按验证集选 epoch，并保存模型版本 `low-level-policy-v1`。
+  - 新增 `DistilledLowLevelPolicy` 与 `CandidateModel`：加载每类模型，缺模型或特征版本不匹配时回退到启发式网格；通过 `SPIRE_LOW_LEVEL_MODEL_DIR` 显式启用，默认仍为 `heuristic_grid`。
+  - 新增 `tests/test_decision_features.py`：覆盖通用特征宽度/确定性/语义与卡牌桶、模型打分及回退行为。
+- 预期作用：把低层学习从 COMBAT 单点扩展到全部决策类型，并为后续 DAgger/自博弈提供统一数据与推理接口；先以模型对教师 top1 一致率与 holdout20 floor 筛选，再决定是否替换默认低层策略。
+- 控制变量：所有训练种子限定 meta-train；教师蒸馏结果单独标注为 teacher-assisted，不混入 clean H；`meta-val` 2000–2029 与 test 3000–3029 未参与训练或选型。
+- 验收与结果：
+  - 单种子采集 smoke：seed 1000，714 决策、9 类，终局 floor 49；3 种子 smoke（1001/1002）1009 决策、10 类。
+  - COMBAT smoke 训练：1 个训练种子、1 个验证种子，20 epochs，val_acc 0.4837；CARD_REWARD smoke：val_acc 0.3000（仅 10 条验证决策，仅用于打通链路）。
+  - 模型加载检查：`CandidateModel` 成功读取 COMBAT 模型，input=281（177+40+64），entity 版本为 `entity-hash-v1`。
+  - 归一化兼容修复：`train_low_level_policy.py --normalize` 保存的是拼接后全输入（feature+state+entity）的 mean/std，而适配器原先只接受 feature_dim 长度；现已同时支持全输入归一化与旧版仅特征归一化，并让 `load_model_dir` 跳过不兼容 payload，避免全量训练后加载失败。
+  - 运行时烟测暴露并修复奖励循环：`DistilledLowLevelPolicy` 在 `CARD_REWARD` 选 Skip 后，基础网格在 `REWARD` 仍反复选择 Card，导致单局 30000 决策未结束（floor 2）。新增跳过状态记录与 `_reward_after_card_skip`：跳过卡牌奖励后优先领取药水/遗物/金币，否则离开，避免重开同一卡牌奖励；对应测试覆盖 Skip→Potion→Proceed。
+  - 修复后运行时烟测：`SPIRE_LOW_LEVEL_MODEL_DIR=artifacts/llm-eval/low-level-smoke-models`，seed 1030，`--strategy-mode grid` → 1 局完成、0 错误、77 决策、floor 8、2.23s（`artifacts/llm-eval/low-level-smoke-runtime-1030-v2/`）；该结果仅验证链路与循环修复，模型仅用 1 个训练种子，不作性能结论。
+  - 全量测试：`python -m pytest -o addopts= -q --disable-warnings` → `736 passed in 5.25s`，退出码 0（`artifacts/llm-eval/pytest-adapt025-full-v3.log`）；目标文件 Ruff `All checks passed!`。
+  - 全量采集完成：50 个 meta-train 种子（1000–1049）共 37,279 条决策，覆盖 10 类；`entity-hash-v1`，state_dim=40，entity_dim=64；产物 `artifacts/llm-eval/teacher-all-1000-1049/`，日志末行 `saved 37279 decisions across 10 kinds`。
+  - 全量模型（200 epochs，hidden 64/32，`--normalize`，训练 1000–1029、验证 1030–1049）验证集 top1：COMBAT 0.5422（best_epoch=7，val_loss=1.5330）；CARD_REWARD 0.6250（best_epoch=8，val_loss=1.1088）；CARD_SELECT 0.4079；SHOP 0.4333；MAP 0.8721；REST 0.8601；EVENT 0.8801；REWARD 0.8034；TREASURE 1.0000；CRYSTAL 0.0000（仅 6 条验证决策）。模型目录 `artifacts/llm-eval/low-level-full-all-models/`。
+  - holdout20（种子 1030–1049，`--strategy-mode grid`）实际 floor：基线启发式网格 11.6；仅 COMBAT 模型 11.0；仅 CARD_REWARD 模型 9.5；COMBAT+CARD_REWARD 9.8；全 10 类 10.2；非 COMBAT/CARD_REWARD 8 类 10.15。全部 20 局完成、0 错误。教师 top1 一致率提升没有转化为 floor 提升，行为克隆的复合误差仍压过局部一致率收益。
+  - CARD_REWARD skip-bias 校准：全量验证集教师 Skip 226/584（38.7%），模型 189/584（32.4%）；bias 0.2 将模型 Skip 调至 234/584。加入 `--skip-bias` 与 `CandidateModel.skip_bias` 后，仅 CARD_REWARD 的 holdout20 从 9.5 变为 9.4，COMBAT+CARD_REWARD 从 9.8 变为 9.2；skip 比例校准未改善实际 floor。默认 `skip_bias=0.0`，该模型不进入默认策略。
+  - 全量测试：`python -m pytest -o addopts= -q --disable-warnings` → `736 passed in 5.25s`（后续新增 skip-bias 测试后目标文件 6 passed；全量测试待复跑）。目标文件 Ruff `All checks passed!`。
+- 决定：不提升默认低层策略；按 ADAPT-024 优先级转入 DAgger。已有证据表明继续扩大行为克隆数据或只做 skip 比例校准不足以超过 11.6；下一轮必须采集学生策略访问到的状态，并用教师标签纠偏（见 ADAPT-026）。
+- 关联：ADAPT-024、ADAPT-026；`src/spire_rsi/llm/decision_features.py`、`src/spire_rsi/llm/distilled_policy.py`、`scripts/collect_teacher_all.py`、`scripts/train_low_level_policy.py`、`tests/test_decision_features.py`、`docs/STRATEGY-AUTOMATION-PLAN.md`。
+
+## ADAPT-026 DAgger：学生状态采集与教师纠偏
+
+- 日期：2026-12-29
+- 触发证据：ADAPT-025 的全量行为克隆模型在 holdout20 上均低于启发式网格基线 11.6（最佳全模型 10.2），但教师 top1 一致率不低（COMBAT 54.2%、CARD_REWARD 62.5%）。说明主要问题是学生状态分布偏移和复合误差，而不是单纯模型容量或标签覆盖。
+- 影响层：采集脚本新增学生策略执行入口；下一轮训练使用学生访问状态上的教师标签；默认策略与评测门槛不变。
+- 旧行为：`collect_teacher_all.py` 始终由教师 SpireNet 执行动作，只记录教师轨迹；DAgger 数据没有学生状态。
+- 改动：
+  - `collect_teacher_all.py` 新增 `--model-dir`；设置后由 `DistilledLowLevelPolicy` 选择并执行动作，教师仅提供每个决策的标签、概率与价值，不执行教师动作。
+  - 决策日志新增 `student_action`、`student_label`；NPZ 仍以教师标签 `chosen`/`probs` 为监督目标，保持训练接口兼容。
+  - 学生仍可对缺失/不兼容模型回退到启发式网格；CARD_REWARD skip 后的 REWARD 防循环逻辑继续生效。
+- 预期作用：让学生在自己的状态分布上接受教师纠偏，降低复合误差；先看 COMBAT/CARD_REWARD 的 top1 与 holdout20 floor 是否越过 11.6。
+- 控制变量：DAgger 采集仅用 meta-train 种子；教师为 SpireNet，结果继续标注 teacher-assisted；meta-val/test 不参与；学生模型不提升默认策略。
+- 验收与结果：
+  - 单种子 smoke：seed 1000，127 决策、7 类、floor 8；日志 `artifacts/llm-eval/dagger-smoke-1000.log`。
+  - 第一轮 DAgger 采集完成：30 个训练种子（1000–1029）共 4,093 条决策、9 类（无 CRYSTAL）；学生策略平均 floor 11.3、最高 25；学生与教师 top1 一致率 66.1%（COMBAT 59.6%、CARD_REWARD 72.3%、CARD_SELECT 59.2%）。产物 `artifacts/llm-eval/dagger-all-1000-1029/`。
+  - 合并教师+DAgger 后训练（1000–1029 训练、1030–1049 验证）：COMBAT val_acc 0.5394（best_epoch=6，val_loss=1.5395）；CARD_REWARD val_acc 0.6062（best_epoch=5，val_loss=1.1169）。均低于纯行为克隆，但学生状态覆盖了原模型会访问的错误状态。
+  - holdout20 floor：基线 11.6；仅 DAgger COMBAT 12.55（max 22，0 错误）；仅 DAgger CARD_REWARD 9.2（max 17）；两者 10.75（max 22）；COMBAT+8 个非战斗模型 11.4（max 25）。仅 DAgger COMBAT 首次超过基线，但配对均值差 +0.95、95% CI [-0.951, 3.05]、raw p=0.421，未达统计门槛；墙钟 4.497s/局 vs 基线 3.001s/局。因此只作为候选，不提升默认策略。
+- 第二轮采集（仅 COMBAT 学生，其他类型走启发式网格）：30 个训练种子共 4,364 条决策、9 类；学生平均 floor 12.53、最高 17；学生-教师 top1 一致率 67.0%，其中 COMBAT 65.8%（第一轮 59.6%）。产物 `artifacts/llm-eval/dagger2-combat-1000-1029/`。
+- CARD_REWARD 混合门控试验：新增 `SPIRE_LOW_LEVEL_CARD_REWARD_MODE=skip_gate`，模型只决定 Skip/取牌，取牌时由网格在非 Skip 动作中排序；`PolicyGrid.select` 增加可选 `allowed_indices`。holdout20：COMBAT DAgger + BC CARD_REWARD 门控 12.15（max 22）；+ DAgger CARD_REWARD 门控 12.1（max 21），均低于纯 COMBAT 的 12.55；默认仍为 `model`，不启用。定向测试 7 passed，`distilled_policy.py`/`strategy.py`/`test_decision_features.py` Ruff 通过。
+- 第二轮训练（教师+第一轮+第二轮合并，1000–1029 训练、1030–1049 验证）：COMBAT val_acc 0.5433（best_epoch=11，val_loss=1.5369）。holdout20 floor 12.4（max 17，0 错误）；相对基线 11.6 配对差 +0.8、95% CI [-0.6, 2.25]、raw p=0.339；相对第一轮 12.55 差 -0.15、95% CI [-1.05, 0.8]。第二轮没有放大收益，第一轮仍是当前最佳候选。
+- 决定：保留第一轮 DAgger COMBAT 候选（`artifacts/llm-eval/low-level-dagger-combat/`），其他类型继续使用启发式网格；CARD_REWARD 的 DAgger、skip 门控与非战斗模型当前均未超过纯 COMBAT 候选，暂不纳入。第二轮收益未放大，转入容量/数据扩展与模型结构诊断（ADAPT-027）。
+- 关联：ADAPT-024、ADAPT-025；`scripts/collect_teacher_all.py`、`scripts/merge_teacher_datasets.py`、`src/spire_rsi/llm/distilled_policy.py`、`scripts/train_low_level_policy.py`。
+
+## ADAPT-027 DAgger 第二轮未放大收益：容量、动作相对特征与数据扩展
+
+- 日期：2026-12-29
+- 触发证据：ADAPT-026 第二轮 DAgger 12.4 低于第一轮 12.55，配对差 -0.15；连续一轮没有新增收益。按反馈机制检查是否需要修改适配，而不是继续原样采集。
+- 影响层：训练脚本与候选模型加载器；默认策略不变。
+- 旧行为：`DistilledLowLevelPolicy` 只能按绝对动作特征打分；训练固定 h64/32；DAgger 只使用 1000–1029 的 30 个训练种子。
+- 改动：
+  - 训练脚本新增 `--action-context centered`：对每个决策的合法动作做中心化，追加 `feature - mean(feature)`；模型 payload 记录 `action_context`，加载器按相同规则构造输入。默认 `none`，不改变现有模型。
+  - 诊断脚本 `scripts/_teacher_banned_diag.py` 检查教师概率在 banned 动作上的质量；seed 1000 的 500 个决策、317 个 COMBAT 决策中 banned 质量恒为 0，排除 banned 掩码假设。
+- 结果：
+  - 中心化 COMBAT（merged-dagger2，h64/32）：val_acc 0.5443，holdout20 mean floor 10.5（max 17，0 错误）；低于 11.6 基线和 12.55 候选，弃用。
+  - 第二轮 DAgger 的教师-学生 top1 一致率 67.0%（COMBAT 65.8%），高于第一轮 COMBAT 59.6%，但 floor 未同步提高，说明 top1 一致率不是充分的筛选指标。
+  - 置信度门控试验：新增 `SPIRE_LOW_LEVEL_CONFIDENCE`，模型 top1 置信度低于阈值时回退网格。h128 在 holdout20 上阈值 0.3/0.45/0.6 分别为 11.45/10.5/11.25，均低于 12.95；默认关闭。说明模型置信度与“是否应覆盖网格”并不校准。
+  - 更高容量 h128/64（merged-dagger2，非中心化）：val_acc 0.5402（best_epoch=5，val_loss=1.5363），但 holdout20 mean floor 12.95（max 24，0 错误），超过第一轮 12.55 与基线 11.6；相对基线配对差 +1.35、95% CI [-0.7, 3.6]、raw p=0.269；相对第一轮 +0.4、95% CI [-0.25, 1.25]。训练损失 1.26 对验证损失 1.58，明显过拟合，因此暂作候选、不提升默认。产物 `artifacts/llm-eval/low-level-dagger2-h128-holdout20/`。
+  - 数据扩展到 1050–1099（merged-dagger3，34,985 条 COMBAT，h128/64）：val_acc 0.5417，holdout20 mean floor 12.7（max 24，0 错误），未超过 12.95；继续增加同分布教师数据没有收益。
+  - 模型集成（h64/32 + h128/64，按 logit 平均）：`ensemble-b` holdout20 mean floor 13.2（max 24，0 错误）；相对基线 +1.6、95% CI [-0.15, 3.45]、raw p=0.111；相对 h128 +0.25、95% CI [-0.6, 1.15]。平均墙钟 4.64s/局，比基线 3.00s 高约 55%，超过 25% 护栏，不能晋级。`ensemble-a/c` 分别为 12.4/12.35。
+  - 将 `ensemble-b` 的 softmax 目标蒸馏回单个 h128（merged-dagger2 状态）：val_acc 0.8808（对集成目标），但 holdout20 只有 12.25（max 17，0 错误），说明离线单模型蒸馏没有保留集成的排序收益。
+  - 硬标签训练 h128（merged-dagger2，`--hard-target`）：val_acc 0.5472，但 holdout20 11.9（max 24，0 错误），低于软标签 h128 12.95，弃用。
+- 控制变量：仅 meta-train 种子；1030–1049 为验证/holdout；meta-val/test 未触碰；teacher-assisted 标注不变。
+- 决定：保留 h128/64 为当前最佳候选（12.95，单种子最高 24），但训练损失/验证损失差距表明过拟合；下一步扩展 meta-train 教师数据到 1050–1099（仍以 1030–1049 为 holdout），再用同一 h128/64 训练并复评；同时保留第一轮 12.55 作为回退候选。中心化特征不启用。
+- 关联：ADAPT-024、ADAPT-025、ADAPT-026；`scripts/train_low_level_policy.py`、`src/spire_rsi/llm/distilled_policy.py`、`scripts/_teacher_banned_diag.py`。
+
+## ADAPT-028 停滞复盘与战斗特征 v2：目标意图、目标状态、卡牌升级
+
+- 日期：2026-12-29
+- 触发证据：ADAPT-027 之后连续多轮没有稳定收益（数据扩展 12.7、中心化 10.5、置信度门控 10.5–11.45、skip 门控 12.1–12.15、硬标签 11.9、集成离线蒸馏 12.25）；只有运行期集成到 13.2 但墙钟超护栏。按反馈机制触发强制复盘：继续调 DAgger/阈值/数据量不会突破 13，瓶颈已转向特征表达。
+- 影响层：战斗动作特征构造、模型特征版本选择、教师采集脚本；默认策略仍为启发式网格，旧 v1 模型保持可加载。
+- 旧行为：战斗动作特征 177 维，只描述动作本身和全局状态；目标敌人的当前意图、目标身上的力量/易伤/虚弱/荆棘/毒、卡牌是否升级都没有进入动作向量。教师 top1 一致率长期约 54%，说明动作可区分信息不足。
+- 改动：
+  - 新增 `combat_feature_names_v2()` / `PolicyGrid.combat_features_v2()`：在 v1 的 177 维后追加 12 维——`card_upgrade`、`target_intent_attack`、`target_intent_damage`、`target_intent_share`、`target_intent_block`、`target_intent_buff`、`target_intent_debuff`、`target_strength`、`target_vulnerable`、`target_weak`、`target_thorns`、`target_poison`。v2 宽度 189。
+  - `_state` 增加 `enemy_intent_type` 与 `enemy_power_by_row`，从公开 INTENTS/POWERS 表按敌人行聚合；不读取隐藏信息。
+  - `DistilledLowLevelPolicy` 按模型 `feature_version`/宽度选择 v1 或 v2 构造器；`_supports` 同时接受 v1/v2。旧模型继续按 177 维运行。
+  - `collect_teacher_all.py` 增加 `--combat-feature-version {v1,v2}`，默认 v1；v2 采集写入 `combat-feature-v2`。
+- 控制变量：同一 SpireNet 教师、同一 meta-train 种子、同一 holdout 1030–1049、同一 h128/64 训练配置；只改变战斗动作特征。meta-val/test 不参与。
+- 验收与结果：单种子 v2 冒烟成功（seed 1000，89 决策，COMBAT 宽 189）；全量 50 种子 v2 教师采集完成，5,589 条决策、10 类。v2 COMBAT h128/64 训练 val_acc 0.4929（best_epoch=7），holdout20 mean floor **10.0**（max 21，0 错误，2,047 决策，2.84s/局），低于 v1 h128 12.95 和基线 11.6。单元测试 10 passed，全量 pytest 741 passed；改动文件 Ruff 通过。
+- 决定：v2 特征不提升，保留 v1 为默认特征；不提升默认模型。连续多轮（数据扩展、中心化、阈值、硬标签、集成蒸馏、v2 特征）均未超过 12.95，下一步按计划转向动作列表上下文/DeepSets 或自博弈 RL，而不是继续加同分布教师数据。
+- 关联：ADAPT-024、ADAPT-025、ADAPT-026、ADAPT-027；`src/spire_rsi/llm/policy_grid.py`、`src/spire_rsi/llm/distilled_policy.py`、`scripts/collect_teacher_all.py`。
+
+## ADAPT-029 运行态价值嵌入与教师成功轨迹（用户假设：先验知识 + 可解释高维状态）
+
+- 日期：2026-12-29
+- 触发证据：用户指出连续多轮停在 floor 24 以下的两个原因——（1）缺少卡牌配合、精英准备、战损/药水时机、遗物获取等先验知识，需要从成功对局学习；（2）当前 HP、金币、牌组、遗物、药水、幕数、楼层应内隐式映射为一个可解释的高维价值，关键牌/药水到来时应能看到通关率跃迁，且允许短期下降。ADAPT-027/028 的同分布教师数据、中心化、阈值、硬标签、集成蒸馏、战斗特征 v2 均未稳定超过 12.95，触发本轮适配修改。
+- 影响层：新增运行态编码/价值模型与教师执行轨迹采集；低层策略仍由网格执行，SpireNet 只作为离线教师/上界，不进入运行时；默认策略不变。
+- 旧行为：`collect_teacher_all.py` 只记录学生执行、教师标注的状态，没有教师成功轨迹；运行态只有分散数值特征，没有统一的高维状态价值；训练/评测只按决策类型做行为克隆。
+- 改动：
+  - 新增 `src/spire_rsi/llm/run_state.py`：`RunState`/`RunEntity`、`extract_run_state()`（只读公开表）、`encode_run_state()` 输出 128 维（16 数值 + 64 卡牌 hash + 32 遗物 hash + 16 药水 hash），并返回可读 token；`RunStateValueModel` 为线性岭回归价值头，`explain()` 按权重×特征值给出贡献与 token 归因。
+  - 新增 `scripts/train_run_state_value.py`：支持 `--target {pwin,value,floor}`、按种子切分、`--kinds` 过滤、`--winning-only`（配合 `--episodes` 只保留胜局种子）。
+  - 新增 `scripts/probe_run_state_value.py`：对指定 seed/step 输出预测价值、Top 贡献，以及加/减某张牌或药水的反事实差值。
+  - `collect_teacher_all.py` 新增 `--execute-teacher`（离线教师执行成功轨迹）与 `--run-state-log`；每条决策写入 `seed/step/kind/feature_version/vector/tokens/summary/value/pwin/floor/chosen`，回合日志写入 `result` 与 `execute_teacher`；教师执行时跳过学生推理。仅用于离线数据，运行时仍不执行 SpireNet。
+  - 新增 `scripts/eval_card_value_rerank.py`：对 CARD_REWARD 候选逐张模拟加入牌组，比较价值头排序与教师选牌。
+- 控制变量：只使用 meta-train 种子 1000–1009 采集教师轨迹；不触碰 meta-val 2000–2029 与 test 3000–3029；教师辅助数据与 clean H 分开标注；默认低层策略与模型不变。
+- 验收与结果：
+  - 教师执行 10 局（1000–1009）：7,167 决策、10 类；9 胜 1 负（seed 1002 在 floor 15 失败），教师样本通关率 90%。产物 `artifacts/llm-eval/teacher-rollouts-1000-1009*`。
+  - 运行态价值头（全部决策，训练 1000/1001/1003/1004/1005，验证 1002/1006–1009）：7,167 行，训练 3,817、验证 3,350，验证 MSE 0.0152、Pearson r **0.1924**；仅胜局种子：6,943 行，验证 MSE 0.0135、r **0.2124**；仅战略类（MAP/CARD_REWARD/SHOP/REST/EVENT/TREASURE）：1,271 行，r **0.1829**。方向为正但解释力有限，且标签是教师 `pwin` 估计而非真实结局，不能当作已证明的通关率模型。
+  - 用教师执行轨迹单独训练 COMBAT h128/64（训练 1000/1001/1003/1004/1005，验证 1006–1009）：val_acc 0.4936（best_epoch=12）；holdout20 mean floor **10.5**（max 21，0 错误，2,322 决策，2.90s/局），低于基线 11.6 与现有候选 12.95。
+  - 将教师执行轨迹与 teacher-all 合并（29,327 条 COMBAT，训练 1000–1029、验证 1030–1049）：val_acc 0.5418（best_epoch=5）；holdout20 mean floor **10.65**（max 17，0 错误，2,408 决策，3.02s/局），仍低于 12.95。说明“教师成功轨迹”本身不是可直接蒸馏的低层动作数据，状态分布与动作标签存在偏移。
+  - 探测示例：seed 1000 终局（floor 49，HP 88/112，30 张牌）预测 pwin 0.986；seed 1002 失败前（floor 15，HP 12/80，19 张牌）预测 pwin 0.869。价值头能区分部分状态，但对失败局仍偏乐观，需更多真实结局或更强交互特征。
+  - CARD_REWARD 反事实重排诊断（`scripts/eval_card_value_rerank.py`，255 条教师选牌决策）：对每个候选牌模拟加入牌组并重编码，价值头 Top1 与教师一致率仅 **23.9%**，被选牌的预测价值平均变化 **-0.0009**（略负）。说明当前线性 hash 价值头不能直接做选牌重排，只能作为战略状态的粗粒度摘要；需要显式卡牌词表/交互特征或真实结局标签。
+  - 单元测试 `tests/test_run_state.py` 3 项通过；全量 pytest **744 passed**（退出码 0，`artifacts/llm-eval/pytest-adapt029.log`）；改动文件 Ruff 通过。
+- 决定：保留运行态编码/价值头作为诊断与后续战略层输入的基础设施；教师执行轨迹的 COMBAT BC 不晋级、不替代现有候选。下一步优先把价值头接到“关键牌/药水到来”的反事实评估与战略层 `RunPlan` 决策上，并扩充真实结局种子；低层策略仍需解决动作列表上下文/DeepSets 或自博弈 RL，不能继续只加同分布教师数据。
+- 关联：ADAPT-024、ADAPT-025、ADAPT-027、ADAPT-028；`src/spire_rsi/llm/run_state.py`、`scripts/train_run_state_value.py`、`scripts/probe_run_state_value.py`、`scripts/collect_teacher_all.py`、`tests/test_run_state.py`。
+
+## ADAPT-030 可解释性研究立项：线性 hash 退役为基线
+
+- 日期：2026-12-29
+- 触发证据：用户明确指出“线性 hash 肯定是不行的，把这个项目做好，还需要充分研究可解释性相关的工作”。ADAPT-029 的实测也支持该判断：验证 Pearson r 0.19–0.21、CARD_REWARD 反事实重排仅 23.9%、被选牌平均预测变化 -0.0009；hash 碰撞、纯加性、教师 `pwin` 标签偏置和缺少忠实性评估是结构性问题。
+- 影响层：研究计划、价值模型路线、数据采集与评估协议；默认策略不变。
+- 旧行为：`run-state-hash-v1` 线性岭回归被当作运行态价值头候选，只有相关系数和单点 probe，没有解释忠实性/稳定性/校准/反事实一致性评估。
+- 改动：
+  - 新增 `docs/INTERPRETABILITY-RESEARCH.md`：系统梳理内在可解释模型（显式词表线性、GAM/EBM、GA2M、FM、概念瓶颈、规则/树、单调约束）与事后解释（SHAP、LIME、IG、TCAV、SAE、反事实），并给出评估指标、数据计划、实验矩阵、分阶段路线和风险。
+  - 推荐主线改为“公开概念抽取 → 概念瓶颈/显式词表主效应 → 稀疏成对交互/因子分解机 → 校准价值头 → 紧凑解释接口 → LLM 战略层”。
+  - 明确 `run-state-hash-v1` 只保留为失败对照基线，不再扩展；真实结局标签、候选卡牌/遗物/药水记录和解释评估协议成为下一阶段前置条件。
+- 预期作用：把“可解释”从单点权重展示提升为可验证的模型性质；避免继续用 hash/线性模型做无效迭代。
+- 控制变量：研究文档与计划不改变运行时；仍只使用 meta-train；teacher-assisted 与 clean 分列。
+- 验收与结果：文档已落地；未训练新模型、未改变默认策略、未进入 meta-val。下一步按文档第 11 节实现 `run_concepts.py`、真实结局采集、可解释价值模型和解释评估脚本。
+- 决定：保留 ADAPT-029 的采集/诊断基础设施；线性 hash 退役为基线；以可解释性研究计划作为 M3-05 的主线。
+- 关联：ADAPT-029、M3-04、M3-05；`docs/INTERPRETABILITY-RESEARCH.md`、`src/spire_rsi/llm/run_state.py`、`scripts/eval_card_value_rerank.py`。
 
 ## 模板
 

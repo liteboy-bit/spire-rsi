@@ -1,6 +1,6 @@
 # Spire RSI 任务清单
 
-最后更新：2026-12-28 02:25 +08:00
+最后更新：2026-12-29 15:25 +08:00
 
 ## 维护规则
 
@@ -187,6 +187,19 @@
   - 状态：待办
 - [ ] **M3-03 教师偏差审计与匹配 PPO 重训评估**。
   - 状态：待办
+- [ ] **M3-04 战略层与低层自动化分层方案**：LLM 负责流派、卡组成型、跨幕与资源等关键决策；低层策略网格负责原子动作，上一版 SpireNet 执行器方向已撤回。
+  - 状态：v0.2 四循环架构已实现（2026-12-29；ADAPT-022）；ADAPT-023 完成实体特征 holdout 消融，未晋级；此前 ADAPT-017/018/019/020/021 完成 H v0.1、教师辅助网格、状态价值头与 DAgger；ADAPT-024 完成全决策类型教师一致性诊断，确认 COMBAT/CARD_REWARD/SHOP/CARD_SELECT 是瓶颈；ADAPT-025 已落地全类型教师采集（50 种子、37,279 决策、10 类）、`decision-text-v1` 通用特征、按 kind 的低层候选模型训练与 `DistilledLowLevelPolicy` 运行时适配，并修复 CARD_REWARD Skip 后的 REWARD 循环。全量模型验证集 top1：COMBAT 0.5422、CARD_REWARD 0.6250、CARD_SELECT 0.4079、SHOP 0.4333、MAP 0.8721、REST 0.8601、EVENT 0.8801、REWARD 0.8034、TREASURE 1.0000、CRYSTAL 0.0000；holdout20 floor 均未超过基线 11.6（仅 COMBAT 11.0、仅 CARD_REWARD 9.5、两者 9.8、全模型 10.2、非 COMBAT/CARD_REWARD 10.15），skip-bias 0.2 亦未改善。ADAPT-026 第一轮 DAgger 采集 4,093 决策、9 类；仅 DAgger COMBAT holdout20 **12.55**（max 22），首次超过基线 11.6，但配对差 +0.95、CI [-0.951,3.05]、p=0.421，未达统计门槛；CARD_REWARD 9.2、两者 10.75、COMBAT+非战斗 11.4。默认仍为启发式网格，显式 `SPIRE_LOW_LEVEL_MODEL_DIR` 启用。DAgger 第二轮 holdout20 12.4；h128/64 12.95（max 24），第三轮数据扩展 12.7；运行期集成 `ensemble-b` 13.2（max 24）但墙钟 4.64s/局超 25% 护栏；离线集成蒸馏 12.25、硬标签 11.9，均未晋级。ADAPT-028 新增战斗特征 v2（177→189 维：目标意图/状态、卡牌升级），v1/v2 版本化兼容；50 种子 v2 采集完成（5,589 决策），v2 h128 holdout20 仅 10.0（max 21），低于 v1 12.95，弃用。ADAPT-029 新增运行态 128 维可解释编码与线性价值头（验证 r 0.19–0.21）、教师执行成功轨迹采集（1000–1009 共 7,167 决策、9 胜 1 负）；教师轨迹单独/合并 COMBAT BC holdout20 仅 10.5/10.65，不晋级。ADAPT-030 判定线性 hash 不足，转入可解释性研究：显式词表/概念瓶颈/GAM/GA2M/FM + 忠实性评估，详见 `INTERPRETABILITY-RESEARCH.md`。默认仍为启发式网格。
+  - 实现：`run_plan.py`（结构化 RunPlan/校验/部分合并）、`policy_grid.py`（`policy-grid-v0.2`：显式规则 + 可选静态 MLP/blend + `SPIRE_GRID_STATIC_RATINGS` 开关）、`strategy.py`（触发/预算/LLM 战略调用）；v0.2 新增 `policy_contract.py`、`memory.py`、`skills.py`、`strategic_packet.py`、`evolve.py`、`entity_features.py` 与 `scripts/feedback_evolve.py`；`collect_teacher_combat.py`/`train_combat_mlp.py` 增加 `--entity-features entity-hash-v1`；CLI 增加 `--strategy-mode {none,grid,llm}` 等参数；teacher 采集/训练脚本加入 meta-train 种子与归一化护栏；`tests/test_llm_strategy.py`/`tests/test_v02_architecture.py` 覆盖核心契约、路由、记忆、技能、进化器与静态先验开关。
+  - 验证：2026-12-29 v0.2 全量 pytest `731 passed in 4.15s`、退出码 0（`artifacts/llm-eval/pytest-adapt022.log`），目标文件 Ruff `All checks passed!`；此前 2026-12-29 全量 pytest 722 项；2026-12-28 全量 `719 passed`。seed 2000 H LLM 烟测 66 决策、1 次战略调用、2,994 token、墙钟 13.203 秒、floor 5，计划 revision 0→1；纯网格烟测 1.927 秒、floor 5。单种子只作链路验证，不作质量结论。
+  - 网格结果（meta-val30，平均 floor/胜场）：teacher-assisted 默认 v0.2 10.6333/0 胜、4.25 秒；clean（关静态表）10.1333/0 胜、2.80 秒；干净数据 MLP 纯模型 10.1667/10.5667、blend1.0 9.9333，均未超过启发式，已拒绝作为默认。默认启发式读取 SpireNet 静态 removal-ratings 卡表，按 teacher-assisted 单列；教师辅助/clean 不混合。
+  - 能力层结果（ADAPT-019）：状态特征模型在 meta-train holdout20 上 11.0–11.65，meta-val30 仅 10.0667（拒绝）；DAgger 第一轮 teacher-assisted 模型 meta-val30 为 12.0667/0 胜，配对差 +1.4333（对默认 10.6333，CI [0.2667,2.7333]，p=.0349），仍 0 胜且按两候选 Holm 校正不晋级；状态价值头 val_mae .0361、corr .5580。DAgger 第二轮 holdout 11.60，低于第一轮 11.75，停止继续迭代。
+  - 价值搜索结果（ADAPT-020/021，meta-train holdout1030–1034）：默认网格 12.4/0 胜/2.1416 秒；无价值差门控搜索 10.2/0 胜/5.1848 秒；加 `min_value_gain=0.02` 后 12.4/0 胜/5.2792 秒；扩容价值头 v2（val_corr .5838）搜索仍 12.4/0 胜/5.067 秒，均无提升且墙钟约 2.46 倍。搜索默认关闭，不进入 meta-val；价值头缺 afterstate 标签且预测偏正，下一步改标签/特征或只在高影响节点启用。
+  - 实体特征结果（ADAPT-023，meta-train holdout seeds1030–1049，20 局全 0 胜）：clean 11.00；state 11.60；state+entity 11.75；state+context 11.25；state+context+entity 11.60。state→state+entity +0.15（CI [-0.40,0.65]，p=.7130）；state+context→+entity +0.35（CI [-0.10,0.90]，p=.3224）。未达晋级门槛，`entity-hash-v1` 保持可选。
+  - 待完成：v2 特征已验证无提升（holdout20 10.0），下一步转向动作列表上下文/DeepSets 或自博弈 RL，而不是继续加同分布教师数据。达到 floor≥17 后扩展 SHOP/REST/MAP/EVENT/CARD_SELECT，再做 whole-turn 搜索/RL/自博弈，目标 floor≥30。路由/记忆消融尚无第二低层策略与可复用 active 记忆来源，待低层能力改善后再做；最后完成 meta-val A0/A1/H 30 种子对照与门控；不再继续盲扫同一组权重。历史 `MacroPolicy`/`SpireNetExecutor` 只保留为历史实现。
+
+- [ ] **M3-05 可解释性研究主线**：用显式词表/概念瓶颈/GAM/GA2M/FM 替代线性 hash；建立真实结局标签与解释忠实性评估。
+  - 状态：2026-12-29 立项（ADAPT-030），产出 [`INTERPRETABILITY-RESEARCH.md`](INTERPRETABILITY-RESEARCH.md)；`run-state-hash-v1` 退役为失败基线。
+  - 待完成：`run_concepts.py`（公开概念抽取与归因）、`collect_run_outcomes.py`（真实结局 + 候选卡牌/遗物/药水）、`train_interpretable_value.py`（E1–E4）、`evaluate_explanations.py`（deletion/insertion、稳定性、反事实一致性、校准）；未过门槛不进入默认策略。
 
 ## M4：OOD 与规模扩展
 

@@ -169,6 +169,14 @@ class SpireNetBaseline:
         )
         self.character_id = self.vocab.id("character", self.character)
 
+    def create_engine(self) -> Any:
+        """Create a stateful inference engine bound to the already loaded model."""
+
+        return self._infer.AdvisorEngine.from_loaded_model(
+            self.model,
+            ux_guard=self.ux_guard,
+        )
+
     def run_episode(
         self,
         *,
