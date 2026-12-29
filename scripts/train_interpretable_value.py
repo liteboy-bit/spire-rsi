@@ -140,7 +140,12 @@ def main() -> None:
     parser.add_argument("--out", required=True)
     parser.add_argument(
         "--model",
-        choices=("explicit", "concepts", "concept_explicit"),
+        choices=(
+            "explicit",
+            "concepts",
+            "concept_explicit",
+            "concept_pairs",
+        ),
         default="concepts",
     )
     parser.add_argument("--train-seeds", nargs="+", type=int, required=True)
@@ -181,6 +186,30 @@ def main() -> None:
         if args.model == "concepts":
             vector, tokens = encode_concepts(state, renderer)
             return vector, tokens, concept_names()
+        if args.model == "concept_pairs":
+            concepts, concept_tokens = encode_concepts(state, renderer)
+            names = concept_names()
+            pair_values: list[float] = []
+            pair_names: list[str] = []
+            for left in range(len(concepts)):
+                for right in range(left + 1, len(concepts)):
+                    pair_values.append(
+                        float(concepts[left] * concepts[right])
+                    )
+                    pair_names.append(
+                        f"{names[left]}*{names[right]}"
+                    )
+            return (
+                np.concatenate([concepts, np.asarray(pair_values)]),
+                concept_tokens
+                + [
+                    f"{name}={value:.3f}"
+                    for name, value in zip(
+                        pair_names, pair_values, strict=True
+                    )
+                ],
+                names + pair_names,
+            )
         numeric, numeric_tokens = encode_run_state(state, renderer)
         explicit, explicit_tokens = vocabulary.encode(state)
         numeric_names = list(RUN_STATE_NUMERIC_FEATURES[:16])

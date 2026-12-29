@@ -1137,6 +1137,7 @@
 - 实现：新增 `run_concepts.py`（30 个公开概念 + 显式卡牌/遗物/药水词表 + 概念归因）、`run_state_from_summary`、`collect_run_outcomes.py`（真实结果标签 + 候选标签）、`train_interpretable_value.py`（explicit/concepts/concept_explicit）、`evaluate_explanations.py`（全局系数、Top 贡献、deletion/random-deletion）。
 - 数据：10 局、7,167 行、9 胜 1 负；输出 `artifacts/llm-eval/run-outcomes-1000-1009.jsonl`。
 - 同 split 教师 `pwin` 目标：hash 线性 r **0.2132**；显式词表 r **0.1739**；概念模型 r **0.4350**（MSE 0.00503，30 特征）；概念+显式 r **0.1687**。概念模型明显优于 hash/显式词表；显式 ID 在小样本上过拟合。
+- 概念成对交互（30+435 特征）：默认/L2 0.1/L2 0.5 的验证 r 为 0.0569/0.0489/0.2035，均低于纯概念 0.4350；当前数据量不足以支撑 465 维交互，成对交互不晋级。
 - 真实 `win` 目标：唯一失败局在训练集，验证全胜，AUC 无定义；当前 10 局不足以评估真实通关率。
 - 解释忠实性：Top-1 删除 0.0249 vs 随机 0.0033；Top-3 0.0278 vs 0.0075；Top-10 0.0342 vs 0.0169；这是加性模型自洽性检查。
 - 验证：`tests/test_run_concepts.py` 4 passed；全量 pytest **748 passed**（退出码 0）；改动文件 Ruff 通过。默认策略不变；仅 meta-train，meta-val/test 未触碰。

@@ -43,6 +43,14 @@ def _encode(
     model = payload["model"]
     if model == "concepts":
         return encode_concepts(state, renderer)[0]
+    if model == "concept_pairs":
+        concepts = encode_concepts(state, renderer)[0]
+        pairs = [
+            float(concepts[left] * concepts[right])
+            for left in range(len(concepts))
+            for right in range(left + 1, len(concepts))
+        ]
+        return np.concatenate([concepts, np.asarray(pairs)])
     numeric = encode_run_state(state, renderer)[0]
     explicit = vocabulary.encode(state)[0]
     if model == "explicit":
