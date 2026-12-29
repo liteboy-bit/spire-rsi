@@ -65,24 +65,28 @@ def _top_concepts(
 
 
 def _choose(client: OpenAIChatClient, prompt: str) -> tuple[str | None, str]:
-    response = client.chat(
-        [
-            {
-                "role": "system",
-                "content": (
-                    "You compare two Slay the Spire 2 run states. One eventually "
-                    "won, one eventually lost. Answer exactly A or B."
-                ),
-            },
-            {"role": "user", "content": prompt},
-        ],
-        max_tokens=1024,
-        temperature=0.0,
-        reasoning_effort="low",
-    )
-    text = response.text.strip()
-    match = re.search(r"\b([AB])\b", text.upper())
-    return (match.group(1) if match else None), text
+    text = ""
+    for _attempt in range(2):
+        response = client.chat(
+            [
+                {
+                    "role": "system",
+                    "content": (
+                        "You compare two Slay the Spire 2 run states. One eventually "
+                        "won, one eventually lost. Answer exactly A or B."
+                    ),
+                },
+                {"role": "user", "content": prompt},
+            ],
+            max_tokens=1024,
+            temperature=0.0,
+            reasoning_effort="low",
+        )
+        text = response.text.strip()
+        match = re.search(r"\b([AB])\b", text.upper())
+        if match:
+            return match.group(1), text
+    return None, text
 
 
 def main() -> None:
