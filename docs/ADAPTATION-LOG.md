@@ -727,6 +727,25 @@
 - 决定：保留 100 局 4% 噪声数据、概念模型和 GAM/GA2M 对照；不晋级、不接入默认。下一步优先做校准（Platt/温度/等渗）和更可靠的反事实/稳定性评估，再考虑是否接入战略层。
 - 关联：ADAPT-034、M3-05；`artifacts/llm-eval/run-outcomes-noise004-100games.jsonl`、`interpretable-*-win-noise004-100games.json`、`calibration-*`、`counterfactual-*`、`stability-*`、`llm-usability-*`。
 
+## ADAPT-037 概率校准与独立切分稳定性
+
+- 日期：2026-12-30
+- 触发证据：ADAPT-036 的概念模型 ECE 0.0700，可靠性曲线低分段欠自信、高分段过度自信；稳定性只用重叠训练切分。需要做真正的 held-out 校准，并用更独立切分复评解释稳定性。
+- 影响层：概率校准与解释稳定性；默认策略不变。
+- 改动：
+  - 新增 `scripts/calibrate_interpretable_model.py`：Platt scaling、temperature scaling、isotonic regression；在 fit-seeds 上拟合，在独立 eval-seeds 上评估 Brier/log loss/ECE/AUC。
+  - 训练基础模型 1000–1024，校准集 1025–1049，评估集 1050–1099，避免校准泄漏。
+  - 另训三个独立概念模型（1000–1029、1030–1059、1060–1089），共同验证 1090–1099，比较 Top-10 系数与预测稳定性。
+- 校准结果（概念模型，31,317 验证行）：
+  - 原始：Brier 0.2300、log loss 0.6675、ECE 0.0940、AUC 0.5892。
+  - Platt：Brier 0.2229、log loss **0.6441**、ECE 0.0625、AUC 0.5892。
+  - Temperature（T=1.05）：Brier 0.2295、log loss 0.6641、ECE 0.0933、AUC 0.5892。
+  - Isotonic：Brier **0.2218**、log loss 0.6906、ECE **0.0454**、AUC 0.5927。
+  - 结论：Platt 在 log loss 与 ECE 上最均衡；isotonic Brier/ECE 最好但 log loss 变差；temperature 几乎无改善。校准能改善概率质量，但基础模型区分度仍弱。
+- 独立切分稳定性：Top-10 系数 Jaccard **0.11–0.33**、权重 Pearson **-0.18–-0.05**、预测 Pearson **0.29–0.37**。比 ADAPT-036 的重叠切分（0.43–0.54 / 0.42–0.84 / 0.78–0.88）差很多，说明 100 局仍不足以让单卡/单概念解释跨独立样本稳定。
+- 决定：校准层可作为候选保留（Platt 优先），但概念解释稳定性不达标，仍不接入 `StrategicPacket`、不改默认策略。下一步优先增加数据/更强正则/简化概念，再复评；同时继续做选牌反事实的改进。
+- 关联：ADAPT-036、M3-05；`artifacts/llm-eval/calibration-fit-noise004-concepts.json`、`stability-indep-noise004.json`、`stability-indep-a/b/c.json`。
+
 ## 模板
 
 ```markdown
