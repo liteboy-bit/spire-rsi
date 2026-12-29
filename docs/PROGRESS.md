@@ -1192,3 +1192,11 @@
 - 校准：基础模型 1000–1024，校准集 1025–1049，评估集 1050–1099。原始 Brier 0.2300/log loss 0.6675/ECE 0.0940/AUC 0.5892；Platt 0.2229/**0.6441**/0.0625；Temperature T=1.05 0.2295/0.6641/0.0933；Isotonic **0.2218**/0.6906/**0.0454**/AUC 0.5927。Platt 最均衡，isotonic Brier/ECE 最好但 log loss 变差。
 - 独立切分：三个模型分别用 1000–1029、1030–1059、1060–1089 训练，共同验证 1090–1099；Top-10 Jaccard **0.11–0.33**、权重 Pearson -0.18–-0.05、预测 Pearson 0.29–0.37。比重叠切分明显更差，100 局仍不足以让解释跨独立样本稳定。
 - 决定：保留 Platt 校准候选；概念解释稳定性不达标，仍不接入 StrategicPacket、不改默认策略。下一步增加数据/正则/简化概念，并改进选牌反事实。
+
+### 2026-12-30 01:00 +08:00 | 概念正则/特征选择与独立卡牌排序（ADAPT-038）
+
+- 触发：ADAPT-036/037 的概念模型区分度约 0.59、独立稳定性差、选牌反事实 Top1 仅 26.5%。
+- 正则：全 30 概念 L2 0.5 验证 AUC 0.5881/Brier 0.2178/log loss 0.6265/ECE 0.0126；L2 1.0 ECE 0.0110；L2 10 ECE 0.0099 但 Brier 0.2213。强 L2 显著改善校准。
+- 特征选择（L2 0.5）：top5 AUC 0.5985/Brier 0.2168/ECE 0.0076；top8 AUC **0.6021**/Brier **0.2163**/log loss **0.6227**/ECE 0.0099；top10 AUC 0.5992；top15–25 回落。最佳 top8：`relic_count, act_index, total_floor, hp_fraction, deck_size, upgrade_fraction, potion_count, self_damage_count`。top8 独立切分 Top-5 Jaccard 0.667、权重 Pearson 0.04–0.30、预测 Pearson 0.92–0.96；预测更稳，单个权重仍不稳。
+- 独立 CARD_REWARD 排序模型：100 局 4% 噪声、2,397 决策、平均 5 候选，h128/64；验证 teacher top1 **63.67%**（val_loss 1.0907，best_epoch=6），远高于概念反事实 26.5%。
+- 决定：top8 + L2 0.5 为当前最佳概念基线；CARD_REWARD 用独立排序模型；仍不接入默认策略/StrategicPacket。下一步把 4% 噪声扩到 200 局并复评稳定性。

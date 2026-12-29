@@ -67,6 +67,9 @@ def main() -> None:
                 "win": int(result == 1),
                 "final_floor": int(episode.get("final_floor", 0)),
                 "action_noise": float(episode.get("action_noise", 0.0)),
+                "action_noise_seed": int(
+                    episode.get("action_noise_seed", 0)
+                ),
                 "candidate_labels": decision.get("labels", []),
                 "chosen_label": decision.get("student_label"),
                 "teacher_label": decision.get("teacher_label"),

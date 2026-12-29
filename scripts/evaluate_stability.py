@@ -17,7 +17,7 @@ import numpy as np
 
 from spire_rsi.baselines.spirenet import resolve_runtime_paths
 from spire_rsi.config import load_config
-from spire_rsi.llm.run_concepts import encode_concepts
+from spire_rsi.llm.run_concepts import concept_names, encode_concepts
 from spire_rsi.llm.run_state import run_state_from_summary
 from spire_rsi.llm.spire_obs import PublicFrameRenderer
 
@@ -69,13 +69,16 @@ def main() -> None:
         ],
         dtype=np.float64,
     )
+    full_names = concept_names()
     predictions: list[np.ndarray] = []
     for payload in payloads:
+        selected = [full_names.index(name) for name in payload["feature_names"]]
+        model_vectors = vectors[:, selected]
         mean = np.asarray(payload["mean"], dtype=np.float64)
         std = np.asarray(payload["std"], dtype=np.float64)
         weights = np.asarray(payload["weights"], dtype=np.float64)
         intercept = float(payload["intercept"])
-        standardized = (vectors - mean) / std
+        standardized = (model_vectors - mean) / std
         predictions.append(
             _sigmoid(standardized @ weights + intercept)
         )

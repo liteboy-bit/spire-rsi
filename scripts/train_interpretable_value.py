@@ -154,6 +154,12 @@ def main() -> None:
     parser.add_argument("--kinds", nargs="+", default=None)
     parser.add_argument("--target", choices=("win", "pwin"), default="win")
     parser.add_argument("--bins", type=int, default=5)
+    parser.add_argument(
+        "--concept-subset",
+        nargs="+",
+        default=None,
+        help="Optional concept names to keep (model=concepts only).",
+    )
     parser.add_argument("--epochs", type=int, default=500)
     parser.add_argument("--learning-rate", type=float, default=0.1)
     parser.add_argument("--l2", type=float, default=0.01)
@@ -202,7 +208,17 @@ def main() -> None:
     ) -> tuple[np.ndarray, list[str], list[str]]:
         if args.model == "concepts":
             vector, tokens = encode_concepts(state, renderer)
-            return vector, tokens, concept_names()
+            names = concept_names()
+            if args.concept_subset:
+                selected = [
+                    names.index(name)
+                    for name in args.concept_subset
+                    if name in names
+                ]
+                vector = vector[selected]
+                tokens = [tokens[index] for index in selected]
+                names = [names[index] for index in selected]
+            return vector, tokens, names
         if args.model == "concept_bins":
             concepts = encode_concepts(state, renderer)[0]
             names = concept_names()

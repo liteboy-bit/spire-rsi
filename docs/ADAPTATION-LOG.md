@@ -746,6 +746,24 @@
 - 决定：校准层可作为候选保留（Platt 优先），但概念解释稳定性不达标，仍不接入 `StrategicPacket`、不改默认策略。下一步优先增加数据/更强正则/简化概念，再复评；同时继续做选牌反事实的改进。
 - 关联：ADAPT-036、M3-05；`artifacts/llm-eval/calibration-fit-noise004-concepts.json`、`stability-indep-noise004.json`、`stability-indep-a/b/c.json`。
 
+## ADAPT-038 概念正则/特征选择与独立卡牌排序模型
+
+- 日期：2026-12-30
+- 触发证据：ADAPT-036/037 表明概念模型区分度约 0.59、独立稳定性差、选牌反事实 Top1 仅 26.5%。需要减少弱概念/冗余交互，并为 CARD_REWARD 单独做排序模型。
+- 影响层：概念模型正则与特征选择、CARD_REWARD 排序模型；默认策略不变。
+- 改动：
+  - `train_interpretable_value.py` 新增 `--concept-subset`，支持按概念名选择子集；实验 L2 0.1/0.5/1/2/5/10 和 top 5/8/10/15/20/25 概念子集。
+  - 合并 100 局 4% 噪声的 CARD_REWARD NPZ（2,397 决策、平均 5 候选），训练独立 h128/64 CARD_REWARD 排序模型。
+- 正则结果（100 局，训练 1000–1049、验证 1050–1099）：
+  - 全 30 概念：L2 0.01 基线 AUC 0.5832/Brier 0.2268/ECE 0.0700；L2 0.5 AUC 0.5881/Brier 0.2178/log loss 0.6265/ECE 0.0126；L2 1.0 AUC 0.5892/ECE 0.0110；L2 10 ECE 0.0099 但 Brier 0.2213。强 L2 显著改善校准。
+  - 特征选择（L2 0.5）：top5 AUC 0.5985/Brier 0.2168/ECE 0.0076；top8 AUC **0.6021**/Brier **0.2163**/log loss **0.6227**/ECE 0.0099；top10 AUC 0.5992/Brier 0.2167/ECE 0.0100；top15–25 回落到 AUC 0.594–0.599。当前最佳为 **top8 + L2 0.5**。
+  - top8 特征：`relic_count`、`act_index`、`total_floor`、`hp_fraction`、`deck_size`、`upgrade_fraction`、`potion_count`、`self_damage_count`。最优子集主要是资源/进度和少量牌组统计，卡牌机制交互贡献仍弱。
+  - top8 独立切分稳定性（1000–1029、1030–1059、1060–1089 训练，共同验证 1090–1099）：Top-5 Jaccard 0.667、权重 Pearson 0.04–0.30、预测 Pearson 0.92–0.96。特征选择后预测更稳，但单个权重仍不稳定；Top-10 因只有 8 个特征而无意义（恒为 1.0）。
+- 独立 CARD_REWARD 排序模型（teacher 标签，h128/64）：验证集 teacher top1 **63.67%**（val_loss 1.0907，best_epoch=6），明显高于概念模型反事实的 26.5%。说明选牌应由专门的候选排序模型处理，不应让运行态价值头直接给单卡打分。
+- 控制变量：仅 meta-train；默认策略不变；meta-val/test 未触碰；CARD_REWARD 模型为 teacher-assisted，单独标注。
+- 决定：保留 top8 + L2 0.5 概念模型作为当前最佳概念基线；CARD_REWARD 使用独立排序模型；仍不接入默认策略/StrategicPacket。下一步把 4% 噪声扩到 200 局，复评 top8 稳定性和卡牌排序模型。
+- 关联：ADAPT-036、ADAPT-037、M3-05；`artifacts/llm-eval/interpretable-concepts-top8-l20.5-win-noise004-100games.json`、`low-level-CARD_REWARD-noise004-h128.json`、`card-reward-noise004-100games.npz`。
+
 ## 模板
 
 ```markdown

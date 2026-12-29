@@ -181,6 +181,15 @@ def main() -> int:
             "probability. Used to collect both winning and losing outcomes."
         ),
     )
+    parser.add_argument(
+        "--action-noise-seed",
+        type=int,
+        default=0,
+        help=(
+            "Offset for the action-noise RNG. Use different values to sample "
+            "another exploratory trajectory for the same game seed."
+        ),
+    )
     args = parser.parse_args()
 
     allowed = set(load_data_splits().seeds("meta_train"))
@@ -246,7 +255,9 @@ def main() -> int:
         for seed in args.seeds:
             prev_action = -1
             req_id = 0
-            noise_rng = random.Random(seed * 1000003)
+            noise_rng = random.Random(
+                seed * 1000003 + int(args.action_noise_seed)
+            )
             last_state: dict[str, Any] = {}
             per_kind = {name: 0 for name in KIND_NAMES.values()}
             with baseline._host_process_cls(host_config) as host:
@@ -421,6 +432,7 @@ def main() -> int:
                 "result": int(frame.result),
                 "execute_teacher": bool(args.execute_teacher),
                 "action_noise": float(args.action_noise),
+                "action_noise_seed": int(args.action_noise_seed),
             }
             with episode_log.open("a", encoding="utf-8") as handle:
                 handle.write(
