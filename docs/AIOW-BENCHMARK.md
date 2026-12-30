@@ -102,3 +102,44 @@ AIow | STS2 AI Assistant 是一个纯托管 C# 的游戏内神经网络助手，
 - 如果只做 Ironclad，先收集 Ironclad / 6 角色各自的数据，避免跨角色先验污染。
 - 复刻 AIow 的报告格式：win rate + CI、avg floor、act survival、death causes、card pick rate/win-rate lift。
 - 继续把 AIow 当作外部上界，不把它的内部模型接入我们的默认策略，直到我们的 H 架构自身达到门槛。
+
+## 2026-12-30：映射、相关性与报告格式试跑
+
+### 卡牌 ID 映射
+
+- 我们的 CARD_REWARD 数据中提取到 245 张卡牌名，归一化为大写 snake_case 后与 AIow detail 的 `card_id` 对齐。
+- **243/245 匹配**；未匹配：`COOLANT`、`FLAK_CANNON`。
+- 映射文件：`artifacts/llm-eval/aiow-card-id-map.json`。
+- 归一化规则：卡名大写、非字母数字转 `_`、去掉首尾 `_`；升级后缀 `+` 去掉。该规则对当前 245 张候选足够，但仍需注意同名人/版本差异。
+
+### AIow 指标与我们的 CARD_REWARD 模型相关性
+
+我们先用 `compute_card_reward_scores.py` 计算每个卡在上下文中的平均模型 logit 和 teacher pick rate，再与 AIow v6 unified 的 `win_rate_lift`、`pick_rate` 对齐：
+
+| 集合 | n | AIow lift vs 我们 logit (Pearson) | AIow pick vs 我们 logit (Pearson) | AIow pick vs 我们 teacher pick |
+|---|---:|---:|---:|---:|
+| 全部共享卡 | 243 | **0.030** | **0.304** | **0.588** |
+| AIow offered ≥ 20 | 115 | 0.027 | 0.367 | 0.652 |
+| AIow offered ≥ 50 | 62 | 0.051 | 0.338 | 0.620 |
+
+Spearman：
+
+- AIow `win_rate_lift` vs 我们 logit：全量 **-0.031**；offered ≥20 为 -0.098；offered ≥50 为 -0.092。
+- AIow `pick_rate` vs 我们 logit：全量 **0.365**；offered ≥20 为 0.439；offered ≥50 为 0.347。
+
+解释：我们的 CARD_REWARD 模型与 AIow 的 **pick rate** 有中等正相关，但与 **win_rate_lift** 基本无关。它更像在模仿教师策略的选取偏好，而不是判断“这张牌是否真的提高通关率”。这与之前“独立排序 top1 63.67%，但概念反事实选牌 26.5%”的结果一致。
+
+### AIow 风格报告格式
+
+新增 `scripts/benchmark_report.py`，在 200 条 4% 噪声轨迹上生成：
+
+- runs=200，wins=118，losses=82
+- win_rate=0.5900，95% Wilson CI [0.5208, 0.6558]
+- avg_floor=41.94
+- act1_clear_rate=0.85，act2_clear_rate=0.75
+- 卡牌 offered/picked/pick_rate/picked_win_rate/not_picked_win_rate/win_rate_lift
+- deaths by act/floor；**by_room/top_killers 当前为 null**，因为现有 episode log 没有记录 room type/killer encounter，不能凭空补。
+
+输出：`artifacts/llm-eval/aiow-style-report-noise004-200games.json`。
+
+后续要把 death room/killer 字段补齐，需要在 collector 中记录 terminal frame 的 room type 与 encounter ID；在此之前报告只使用真实可得字段。

@@ -1214,3 +1214,11 @@
 - AIow 本体：纯 C# 游戏内神经网络助手，6 角色，F4 Top-1 提示、F5 自动游玩、顶栏实时胜率、游戏内工具栏；无外部 HTTP/MCP 控制接口。
 - 公开 benchmark：`sts2bench.com` 的 `AIow v6 unified`（policy-only，14.3M 参数）5000 局 A10 胜率 **97.46%**、平均楼层 48.48、95% CI 96.99–97.86%；564 张卡牌的 offered/picked/pick_rate/win_rate_lift 统计公开。
 - 结论：AIow 是专用策略上界和公开数据源，不是 H 的可调用执行器。新增 `docs/AIOW-BENCHMARK.md`；下一轮尝试用其 card/relic 统计做外部先验/验证，先解决角色与卡牌 ID 对齐。
+
+### 2026-12-30 10:15 +08:00 | AIow 卡牌映射、相关性与报告格式（ADAPT-041）
+
+- 映射：245 张 CARD_REWARD 候选卡中 243 张匹配 AIow `card_id`；未匹配 `COOLANT`、`FLAK_CANNON`；`aiow-card-id-map.json`。
+- 相关性（n=243）：AIow `win_rate_lift` vs 我们的模型平均 logit Pearson 0.030/Spearman -0.031；AIow `pick_rate` vs 我们的 logit Pearson 0.304/Spearman 0.365；AIow pick vs 我们 teacher pick Pearson 0.588。offered≥20/50 过滤后结论不变。
+- 解释：我们的 CARD_REWARD 模型更像模仿教师选牌偏好，能对齐 AIow 的 pick rate，但不能对齐 win_rate_lift；选牌质量模型仍需独立训练。
+- 报告：新增 `benchmark_report.py`，200 条 4% 噪声轨迹输出 AIow 风格报告：runs 200、wins 118、win rate 0.5900、95% Wilson CI [0.5208,0.6558]、avg floor 41.94、Act1 clear 0.85、Act2 clear 0.75；card stats 已输出。deaths by room/top_killers 为 null，因为 episode log 尚未记录 room/killer。
+- 决定：保留映射、相关性、报告脚本；不接入默认策略。下一步补 collector 的 terminal room/encounter 字段。

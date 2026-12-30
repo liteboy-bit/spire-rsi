@@ -803,6 +803,25 @@
 - 决定：不把 AIow 内部模型接入默认策略；下一轮用 AIow 的公开 card/relic 统计做外部先验/验证，先解决角色和卡牌 ID 对齐，不能直接把 Regent 的 lift 加到 Ironclad 模型里。
 - 关联：M3-05、`docs/AIOW-BENCHMARK.md`；`https://sts2bench.com/api/v1/models/sts2research_regent_v550_unified_v115_greedy`。
 
+## ADAPT-041 AIow 卡牌映射、相关性与 AIow 风格报告
+
+- 日期：2026-12-30
+- 触发证据：用户要求把 AIow 卡牌 ID 与我们的 ID 映射，用 AIow 的 `win_rate_lift`/`pick_rate` 与 CARD_REWARD 排序模型做共享卡相关性分析，并采用 AIow 的评估报告格式。
+- 影响层：离线分析与报告脚本；默认策略不变。
+- 改动：
+  - 归一化卡名并映射：245 张候选卡中 **243 张匹配** AIow `card_id`，未匹配 `COOLANT`、`FLAK_CANNON`；映射存 `artifacts/llm-eval/aiow-card-id-map.json`。
+  - 新增 `scripts/compute_card_reward_scores.py`：对 CARD_REWARD 模型逐卡计算平均 logit、平均候选概率、teacher pick rate；模型输入按 `decision-text-v1 + state40 + entity64` 拼接。
+  - 新增 `scripts/benchmark_report.py`：生成 AIow 风格的 win rate/CI、avg floor、act survival、deaths by act/floor、card offered/picked/pick_rate/win-rate lift 报告。
+- 相关性（共享卡 n=243）：
+  - AIow `win_rate_lift` vs 我们模型平均 logit：Pearson 0.030、Spearman -0.031（基本无关）。
+  - AIow `pick_rate` vs 我们模型平均 logit：Pearson 0.304、Spearman 0.365（中等正相关）。
+  - AIow `pick_rate` vs 我们 teacher pick rate：Pearson 0.588。
+  - offered≥20/50 过滤后结论不变：pick 约 0.34–0.37，lift 约 0.03–0.05。
+- 解释：我们的 CARD_REWARD 模型更像在模仿教师选牌偏好，能对齐 AIow 的 pick rate，但不能对齐“这张牌提高胜率”的 win_rate_lift；选牌质量模型仍需独立训练。
+- 报告试跑（200 条 4% 噪声轨迹）：runs 200、wins 118、win rate 0.5900、95% Wilson CI [0.5208,0.6558]、avg_floor 41.94、Act1 clear 0.85、Act2 clear 0.75；card stats 已按 AIow 字段输出。deaths by room/top_killers 为 null，因为 episode log 未记录 room type/killer encounter。
+- 决定：保留映射、相关性、报告脚本；不把 AIow 直接接入默认策略。下一步在 collector 中补 terminal room/encounter 字段，再补齐 death causes。
+- 关联：ADAPT-040、M3-05；`docs/AIOW-BENCHMARK.md`、`artifacts/llm-eval/aiow-card-id-map.json`、`artifacts/llm-eval/aiow-card-correlation.json`、`artifacts/llm-eval/aiow-style-report-noise004-200games.json`。
+
 ## 模板
 
 ```markdown
