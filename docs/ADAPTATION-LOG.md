@@ -855,6 +855,19 @@
 - 决定：Regent 也保留 top8 + L2 0.5 作为概念基线；下一步对 Regent 做独立稳定性、校准和 card-quality / outcome-lift 模型。
 - 关联：ADAPT-042、M3-05；`artifacts/llm-eval/interpretable-concepts-top8-regent-noise004-100games.json`、`interpretable-concepts-regent-noise004-200games.json`、`interpretable-concept-bins3-regent-noise004-100games.json`、`interpretable-concept-pairs-regent-noise004-100games.json`。
 
+## ADAPT-044 Regent card-quality / outcome-lift 初版
+
+- 日期：2026-12-30
+- 触发证据：ADAPT-042/043 已确认 Regent CARD_REWARD 模型对齐 AIow 的 pick rate，但对齐不了 `win_rate_lift`。需要尝试独立的 card-quality / outcome-lift 模型。
+- 改动：新增 `scripts/train_card_outcome_model.py`；在 Regent 4% 噪声 100 局的 CARD_REWARD 候选上，以整局 `win` 为标签训练 360 维逻辑回归（`decision-text-v1` + state40 + entity64），并输出验证集每卡平均预测胜率。
+- 结果：
+  - train_rows 4,367、val_rows 4,602；
+  - 候选级验证 AUC **0.6786**、Brier 0.2088、ECE 0.0325；
+  - 每卡平均分数与 AIow v6 unified 同角色相关性：n=145，`win_rate_lift` vs 分数 Pearson **-0.059**、Spearman 0.034；`pick_rate` vs 分数 Pearson 0.037、Spearman 0.048；offered≥20（n=61）lift Pearson -0.037、Spearman 0.084；offered≥50（n=21）lift Pearson -0.226、Spearman -0.251。
+- 解释：候选级 AUC 0.679 说明模型能利用上下文/状态区分候选，但每卡平均分数与 AIow 的 win-rate lift 基本无关，说明它主要学到了局面/出现频率，而不是“这张牌本身提高胜率”的卡牌质量。当前 100 局 Regent 数据仍不足以做每卡因果/质量估计。
+- 决定：不把该模型当 card-quality ranker，也不把 AIow lift 当标签；下一步需要更多 Regent 数据、卡牌显式主效应/上下文对比、propensity/配对设计，或只在卡池内做受控对比。
+- 关联：ADAPT-042、ADAPT-043、M3-05；`scripts/train_card_outcome_model.py`、`artifacts/llm-eval/card-outcome-regent-noise004.json`、`artifacts/llm-eval/aiow-regent-outcome-card-correlation.json`。
+
 ## 模板
 
 ```markdown

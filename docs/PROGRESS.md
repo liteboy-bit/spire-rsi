@@ -1237,3 +1237,11 @@
 - 概念模型：全 30 概念 AUC 0.6466/Brier 0.1997/ECE 0.0472；Ironclad top8 子集 AUC **0.6677**/Brier **0.1979**/log loss 0.5813/ECE 0.0343；3 箱 GAM AUC 0.5627/ECE 0.1358；GA2M 成对概念 AUC 0.6399/Brier 0.2127。
 - 结论：top8 宏观概念成功迁移到 Regent，且优于全 30 概念；GAM/GA2M 仍不如 top8 概念线性模型。
 - 决定：Regent 也保留 top8 + L2 0.5 作为概念基线；下一步做 Regent 独立稳定性、校准与 card-quality/outcome-lift 模型。
+
+### 2026-12-30 15:10 +08:00 | Regent card-quality/outcome-lift 初版（ADAPT-044）
+
+- 触发：CARD_REWARD 模型与 AIow pick_rate 对齐、但与 win_rate_lift 不对齐；尝试独立 outcome-lift 模型。
+- 模型：`train_card_outcome_model.py`，Regent 4% 噪声 100 局、CARD_REWARD 候选级 360 维逻辑回归，整局 win 标签；train_rows 4,367、val_rows 4,602；候选级验证 AUC **0.6786**、Brier 0.2088、ECE 0.0325。
+- 每卡分数与 AIow：n=145，`win_rate_lift` vs 分数 Pearson -0.059/Spearman 0.034；`pick_rate` vs 分数 Pearson 0.037/Spearman 0.048；offered≥20 n=61 lift Spearman 0.084；offered≥50 n=21 lift Spearman -0.251。
+- 结论：模型能利用上下文区分候选，但每卡平均分数不对齐 AIow lift，仍不是 card-quality ranker；需要更多数据、显式卡牌主效应/配对设计或 propensity 控制。
+- 决定：不把该模型当 card-quality ranker，不把 AIow lift 当标签。

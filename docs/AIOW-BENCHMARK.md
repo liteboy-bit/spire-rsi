@@ -169,3 +169,15 @@ CARD_REWARD 排序模型：
 Spearman（offered≥50）：pick vs logit **0.719**；lift vs logit **-0.200**。
 
 同角色下仍然是：**模型与 AIow 的 pick rate 高度一致，但与 win_rate_lift 无正相关**。这进一步确认当前 CARD_REWARD 模型是“强策略选牌模仿器”，不是“卡牌胜率贡献排序器”。AIow `win_rate_lift` 不能直接作为我们的监督标签或先验。
+
+### Card-quality / outcome-lift 初版（ADAPT-044）
+
+Regent 4% 噪声 100 局上，用 CARD_REWARD 候选级 360 维特征 + 整局 win 训练逻辑回归：
+
+- train_rows 4,367，val_rows 4,602
+- 候选级验证 AUC **0.6786**、Brier 0.2088、ECE 0.0325
+- 每卡平均分数与 AIow：n=145，`win_rate_lift` Pearson **-0.059**、Spearman 0.034；`pick_rate` Pearson 0.037、Spearman 0.048
+- offered≥20（n=61）：lift Spearman 0.084
+- offered≥50（n=21）：lift Spearman **-0.251**
+
+候选级 AUC 不低，但每卡分数仍不对齐 AIow 的卡牌胜率提升。说明模型主要利用了上下文/出现频率，不是卡牌质量。下一步需要更多样本、显式卡牌主效应/配对设计或 propensity 控制。
