@@ -19,6 +19,7 @@ from typing import Any
 import numpy as np
 
 from spire_rsi.baselines.spirenet import (
+    DEFAULT_CHARACTERS,
     SpireNetBaseline,
     _host_env,
     resolve_runtime_paths,
@@ -138,6 +139,11 @@ def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--seeds", nargs="+", type=int, required=True)
     parser.add_argument("--ascension", type=int, default=10)
+    parser.add_argument(
+        "--character",
+        choices=list(DEFAULT_CHARACTERS),
+        default="IRONCLAD",
+    )
     parser.add_argument("--out-dir", required=True)
     parser.add_argument("--episode-log", default=None)
     parser.add_argument("--decision-log", default=None)
@@ -209,7 +215,7 @@ def main() -> int:
         if args.model_dir
         else grid
     )
-    baseline = SpireNetBaseline(paths, "IRONCLAD")
+    baseline = SpireNetBaseline(paths, args.character)
     engine = baseline.create_engine()
     host_config = baseline._host_config_cls(
         command=(str(paths.host_dist / "SpireHost.exe"), "--serve"),
@@ -431,6 +437,7 @@ def main() -> int:
                 "final_act": int(last_state.get("act_index", 0)),
                 "result": int(frame.result),
                 "execute_teacher": bool(args.execute_teacher),
+                "character": args.character,
                 "action_noise": float(args.action_noise),
                 "action_noise_seed": int(args.action_noise_seed),
             }

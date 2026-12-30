@@ -66,6 +66,7 @@ def main() -> None:
                 "result": result,
                 "win": int(result == 1),
                 "final_floor": int(episode.get("final_floor", 0)),
+                "character": episode.get("character"),
                 "action_noise": float(episode.get("action_noise", 0.0)),
                 "action_noise_seed": int(
                     episode.get("action_noise_seed", 0)
