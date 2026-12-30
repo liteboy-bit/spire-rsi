@@ -17,6 +17,7 @@ from dataclasses import asdict, dataclass, field
 from typing import Any
 
 from .client import LLMUsage
+from .concept_value import ConceptValueModel
 from .memory import MemoryQuery, MemoryStore
 from .policy_contract import (
     HeuristicGrid,
@@ -96,6 +97,9 @@ class StrategyConfig:
     reserve_for_mandatory: int = 3
     low_confidence_threshold: float = 0.35
     fixed_plan: Mapping[str, Any] | None = None
+    low_level_model_dir: str | None = None
+    concept_model_path: str | None = None
+    concept_low_win_threshold: float | None = None
 
     def initial_plan(self) -> RunPlan:
         if self.fixed_plan is None:
@@ -178,7 +182,10 @@ class StrategicPolicy:
         self.grid = PolicyGrid(renderer)
         low_level_name = "heuristic_grid"
         policies: dict[str, Any] = {"heuristic_grid": HeuristicGrid(self.grid)}
-        model_dir = os.environ.get("SPIRE_LOW_LEVEL_MODEL_DIR", "").strip()
+        model_dir = (
+            self.config.low_level_model_dir
+            or os.environ.get("SPIRE_LOW_LEVEL_MODEL_DIR", "")
+        ).strip()
         if model_dir:
             from .distilled_policy import (
                 DistilledLowLevelPolicy,
@@ -206,6 +213,20 @@ class StrategicPolicy:
         self.router = policy_router or PolicyRouter(
             policies, default=low_level_name
         )
+        self.low_level_name = low_level_name
+        concept_path = (
+            self.config.concept_model_path
+            or os.environ.get("SPIRE_CONCEPT_MODEL", "")
+        ).strip()
+        self.concept_model: ConceptValueModel | None = None
+        self.concept_model_error: str | None = None
+        if concept_path:
+            try:
+                self.concept_model = ConceptValueModel.load(concept_path)
+            except Exception as exc:  # noqa: BLE001 - keep H runnable
+                self.concept_model_error = f"{type(exc).__name__}: {exc}"
+        self._last_concept_win: float | None = None
+        self._concept_trigger_count = 0
         self.memory = memory_store or MemoryStore()
         self.skills = skill_library or SkillLibrary()
         self.packet_builder = StrategicPacketBuilder(self.memory)
@@ -379,10 +400,44 @@ class StrategicPolicy:
                     f"hp fraction {hp_fraction:.2f}",
                 )
             else:
-                return None
+                concept = self._concept_payload(frame)
+                threshold = self.config.concept_low_win_threshold
+                if (
+                    concept is not None
+                    and threshold is not None
+                    and concept["win_probability"] <= threshold
+                ):
+                    candidate = TriggerDecision(
+                        "concept_low_win",
+                        35,
+                        False,
+                        ("concept_low_win", act, kind_name),
+                        f"concept win probability {concept['win_probability']:.2f}",
+                    )
+                else:
+                    return None
         if candidate.key in self._handled_keys:
             return None
         return candidate
+
+    def _concept_payload(self, frame: Any) -> dict[str, Any] | None:
+        if self.concept_model is None:
+            return None
+        try:
+            probability, concepts = self.concept_model.predict_frame(
+                frame, self.renderer
+            )
+        except Exception as exc:  # noqa: BLE001 - value signal must not break H
+            self.concept_model_error = f"{type(exc).__name__}: {exc}"
+            return None
+        self._last_concept_win = probability
+        return {
+            "win_probability": probability,
+            "features": {
+                name: float(concepts.get(name, 0.0))
+                for name in self.concept_model.feature_names
+            },
+        }
 
     def _allowed(self, trigger: TriggerDecision) -> tuple[bool, str]:
         if self.used_calls >= self.config.effective_max_calls:
@@ -419,12 +474,14 @@ class StrategicPolicy:
     ) -> StrategicCall:
         act = _act_index(frame, self.renderer)
         before = self.plan.revision
+        if trigger.name == "concept_low_win":
+            self._concept_trigger_count += 1
         messages = [
             {"role": "system", "content": SYSTEM_PROMPT},
             {
                 "role": "user",
                 "content": self._user_message(
-                    observation, kind_name, trigger, act
+                    observation, kind_name, trigger, act, frame
                 ),
             },
         ]
@@ -579,7 +636,19 @@ class StrategicPolicy:
         kind_name: str,
         trigger: TriggerDecision,
         act: int,
+        frame: Any,
     ) -> str:
+        concept = self._concept_payload(frame)
+        budget = {
+            "max_calls_per_game": self.config.effective_max_calls,
+            "used_calls": self.used_calls,
+            "remaining_calls": max(
+                0, self.config.effective_max_calls - self.used_calls
+            ),
+            "grid_version": GRID_VERSION,
+        }
+        if concept is not None:
+            budget["concept_value"] = concept
         packet = self.packet_builder.build(
             trigger=trigger.name,
             priority=trigger.priority,
@@ -590,14 +659,7 @@ class StrategicPolicy:
             observation=observation,
             plan=self.plan,
             execution_report=self.execution_report(),
-            budget={
-                "max_calls_per_game": self.config.effective_max_calls,
-                "used_calls": self.used_calls,
-                "remaining_calls": max(
-                    0, self.config.effective_max_calls - self.used_calls
-                ),
-                "grid_version": GRID_VERSION,
-            },
+            budget=budget,
         )
         self.last_packet = packet
         return (
@@ -669,6 +731,15 @@ class StrategicPolicy:
             "skipped": self.skipped,
             "total_tokens": tokens,
             "grid_version": GRID_VERSION,
+            "low_level_policy": self.low_level_name,
+            "concept_model": (
+                self.concept_model.as_dict()
+                if self.concept_model is not None
+                else None
+            ),
+            "concept_model_error": self.concept_model_error,
+            "concept_last_win_probability": self._last_concept_win,
+            "concept_trigger_count": self._concept_trigger_count,
             "execution_report": self.execution_report().as_dict(),
             "policy_router": self.router.report(),
             "memory": self.memory.report(),

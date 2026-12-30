@@ -885,6 +885,25 @@
 - 决定：保留 200 轨迹和三种 card-quality 诊断；AIow `win_rate_lift` 仅作外部 benchmark，不作训练标签。下一步要么把 Regent 策略训练到接近 AIow 的强度再比较，要么只在策略强度相近的样本内做受控对比。
 - 关联：ADAPT-042、ADAPT-043、ADAPT-044、M3-05；`artifacts/llm-eval/run-outcomes-regent-noise004-200games.jsonl`、`card-quality-regent-noise004-200games.json`、`aiow-regent-card-quality-200games.json`。
 
+## ADAPT-046 把低层策略与概念模型接回 H 运行路径
+
+- 日期：2026-12-30
+- 触发证据：用户要求“把已经验证的低层策略/概念模型真正接回 H”。此前 `StrategicPolicy` 只通过环境变量读取低层模型，概念模型停留在离线分析，未进入 H 的运行时 packet/触发逻辑。
+- 影响层：H 战略运行时、策略配置、评测 CLI、概念价值适配器；不改变默认启发式策略，不把 teacher-assisted 混入 clean H，不触碰 meta-val/test。
+- 改动：
+  - 新增 `src/spire_rsi/llm/concept_value.py`：加载离线 concept 模型，按 `extract_run_state` + `extract_concepts` 计算 P(win)。
+  - `StrategyConfig` 新增 `low_level_model_dir`、`concept_model_path`、`concept_low_win_threshold`。
+  - `StrategicPolicy` 支持显式低层模型目录；概念模型 P(win) 写入战略 packet 的 `budget.concept_value`；低于阈值时增加 `concept_low_win` 战略触发；报告记录 `low_level_policy`、概念模型路径、最后 P(win) 和触发次数。
+  - `eval_llm_val.py` 新增 `--low-level-model-dir`、`--concept-model`、`--concept-low-win`。
+- 烟测（seed 2000、IRONCLAD、A10、max_decisions=30、strategy max calls=1）：
+  - `low_level_policy=distilled_low_level`（低层模型 `low-level-dagger2-h128`）；
+  - 概念模型 `interpretable-concepts-top8-win-noise004-200games.json`，记录 `concept_last_win_probability=0.6043`；
+  - 战略调用 1 次，`outcomes={"changed": 1}`，`strategy_invalid_calls=0`；
+  - 30 决策截断时 floor 3，仅验证链路，不作质量结论。
+- 说明：第一次烟测因 LLM 生成 `review.open_questions` 超过 80 字符被计划校验拒绝；第二次重跑通过，说明概念 value 注入后 H 计划链路可用。
+- 决定：保留显式 teacher-assisted 开关，不自动把该模型设为 clean H 默认；默认仍为启发式网格。下一步用 meta-val 30 种子做 H + low-level + concept 的配对评测，再决定是否晋级。
+- 关联：ADAPT-017、ADAPT-025、ADAPT-045；`src/spire_rsi/llm/concept_value.py`、`src/spire_rsi/llm/strategy.py`、`scripts/eval_llm_val.py`、`tests/test_concept_value.py`。
+
 ## 模板
 
 ```markdown

@@ -1254,3 +1254,9 @@
 - 与 AIow：200 局 raw lift vs AIow lift Pearson -0.169/Spearman 0.001；explicit vs lift 0.012/0.137；matched -0.295/0.092；IPW -0.160/-0.026。候选级 outcome 模型 AUC 0.679，但每卡分数与 AIow lift 仍无相关。
 - 结论：AIow lift 是在 97.46% 强策略下统计的；我们 4% 噪声 Regent 策略只有 57% 胜率，卡牌 lift 策略依赖，不能迁移/不能当标签。我们自己的估计可复现，但与 AIow 不一致。
 - 决定：保留 200 轨迹和三种诊断；AIow lift 仅外部 benchmark。下一步需要把 Regent 策略练到接近 AIow 强度，或在策略强度相近的样本内做受控对比。
+
+### 2026-12-30 16:30 +08:00 | 低层策略与概念模型接回 H（ADAPT-046）
+
+- 改动：新增 `concept_value.py`；`StrategyConfig` 支持 `low_level_model_dir`/`concept_model_path`/`concept_low_win_threshold`；`StrategicPolicy` 将概念 P(win) 写入战略 packet 的 `budget.concept_value`，低于阈值触发 `concept_low_win`；`eval_llm_val.py` 新增 `--low-level-model-dir`、`--concept-model`、`--concept-low-win`。
+- 烟测：seed 2000、IRONCLAD、A10、max_decisions=30；`low_level_policy=distilled_low_level`，概念 P(win)=0.6043，战略调用 1 次且 `changed`，`strategy_invalid_calls=0`。floor 3 为 30 决策截断，不作质量结论。
+- 默认仍为启发式网格；teacher-assisted 低层/概念模型需显式启用，避免混入 clean H。下一步跑 H + low-level + concept 的 meta-val 30 配对评测。

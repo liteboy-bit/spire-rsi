@@ -117,6 +117,24 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("--strategy-low-confidence", type=float, default=0.35)
     parser.add_argument("--strategy-reserve", type=int, default=3)
+    parser.add_argument(
+        "--low-level-model-dir",
+        type=Path,
+        default=None,
+        help="H low-level distilled policy model directory (teacher-assisted)",
+    )
+    parser.add_argument(
+        "--concept-model",
+        type=Path,
+        default=None,
+        help="H concept value model JSON used as a strategic signal",
+    )
+    parser.add_argument(
+        "--concept-low-win",
+        type=float,
+        default=None,
+        help="trigger a strategic call when concept P(win) <= this threshold",
+    )
     parser.add_argument("--output-dir", type=Path, default=None)
     parser.add_argument("--force", action="store_true", help="rerun successful seeds")
     return parser
@@ -161,6 +179,8 @@ def main(argv: list[str] | None = None) -> int:
         raise SystemExit("--strategy-reserve must be >= 0")
     if not 0.0 <= args.strategy_low_confidence <= 1.0:
         raise SystemExit("--strategy-low-confidence must be in [0, 1]")
+    if args.concept_low_win is not None and not 0.0 <= args.concept_low_win <= 1.0:
+        raise SystemExit("--concept-low-win must be in [0, 1]")
     strategy_config = None
     if args.strategy_mode != "none":
         if args.macro_executor != "none":
@@ -185,6 +205,17 @@ def main(argv: list[str] | None = None) -> int:
                 reserve_for_mandatory=args.strategy_reserve,
                 low_confidence_threshold=args.strategy_low_confidence,
                 fixed_plan=fixed_plan,
+                low_level_model_dir=(
+                    str(args.low_level_model_dir)
+                    if args.low_level_model_dir is not None
+                    else None
+                ),
+                concept_model_path=(
+                    str(args.concept_model)
+                    if args.concept_model is not None
+                    else None
+                ),
+                concept_low_win_threshold=args.concept_low_win,
             )
             strategy_plan_hash = plan_hash(strategy_config.initial_plan())
         except Exception as exc:  # noqa: BLE001 - report invalid initial plan cleanly
@@ -195,6 +226,17 @@ def main(argv: list[str] | None = None) -> int:
             max_calls_per_game=args.strategy_max_calls,
             reserve_for_mandatory=args.strategy_reserve,
             low_confidence_threshold=args.strategy_low_confidence,
+            low_level_model_dir=(
+                str(args.low_level_model_dir)
+                if args.low_level_model_dir is not None
+                else None
+            ),
+            concept_model_path=(
+                str(args.concept_model)
+                if args.concept_model is not None
+                else None
+            ),
+            concept_low_win_threshold=args.concept_low_win,
         )
         strategy_plan_hash = plan_hash(strategy_config.initial_plan())
     else:
