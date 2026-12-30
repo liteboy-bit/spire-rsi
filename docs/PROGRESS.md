@@ -1260,3 +1260,10 @@
 - 改动：新增 `concept_value.py`；`StrategyConfig` 支持 `low_level_model_dir`/`concept_model_path`/`concept_low_win_threshold`；`StrategicPolicy` 将概念 P(win) 写入战略 packet 的 `budget.concept_value`，低于阈值触发 `concept_low_win`；`eval_llm_val.py` 新增 `--low-level-model-dir`、`--concept-model`、`--concept-low-win`。
 - 烟测：seed 2000、IRONCLAD、A10、max_decisions=30；`low_level_policy=distilled_low_level`，概念 P(win)=0.6043，战略调用 1 次且 `changed`，`strategy_invalid_calls=0`。floor 3 为 30 决策截断，不作质量结论。
 - 默认仍为启发式网格；teacher-assisted 低层/概念模型需显式启用，避免混入 clean H。下一步跑 H + low-level + concept 的 meta-val 30 配对评测。
+
+### 2026-12-30 18:10 +08:00 | H + low-level + concept 30 种子评测（ADAPT-047）
+
+- Baseline H LLM + 启发式网格：30/30、0 胜、mean floor **10.5667**、max **22**、tokens/game 17,529、wall 68.12s。
+- Candidate H LLM + low-level `low-level-dagger2-h128` + concept top8：30/30、0 胜、mean floor **12.5667**、max **17**、tokens/game 21,273、wall 83.38s。
+- 配对：mean diff **+2.0**、95% CI [0.8333,3.2667]、raw/Holm p **0.0039**；tokens +21.36%、wall +22.41%、invalid/fallback 0，门控 `eligible`，`selected_candidate=h-low-level-concept`。
+- 注意：最高层 22→17，仍 0 胜；teacher-assisted 候选，不自动替换 clean H 默认。

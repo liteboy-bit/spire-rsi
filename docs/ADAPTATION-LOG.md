@@ -904,6 +904,30 @@
 - 决定：保留显式 teacher-assisted 开关，不自动把该模型设为 clean H 默认；默认仍为启发式网格。下一步用 meta-val 30 种子做 H + low-level + concept 的配对评测，再决定是否晋级。
 - 关联：ADAPT-017、ADAPT-025、ADAPT-045；`src/spire_rsi/llm/concept_value.py`、`src/spire_rsi/llm/strategy.py`、`scripts/eval_llm_val.py`、`tests/test_concept_value.py`。
 
+## ADAPT-047 H + low-level + concept 的 meta-val 30 配对评测
+
+- 日期：2026-12-30
+- 触发证据：ADAPT-046 已把低层模型与概念模型接入 H；需要验证它是否真的优于当前 H 默认（LLM 战略 + 启发式网格）。
+- 对照口径：IRONCLAD / A10 / meta-val seeds 2000–2029，30 局，同一冻结 LLM、同一 `RunPlan` 初始计划、`strategy-mode=llm`、`strategy-max-calls=12`。
+- Baseline（H LLM + 启发式网格）：
+  - 30/30 完成、0 error、0 胜 30 负；
+  - mean furthest_floor **10.5667**、max **22**；
+  - requests 153、tokens/game 17,529.17、wall 68.12 s/game。
+- Candidate（H LLM + `low-level-dagger2-h128` + `interpretable-concepts-top8-win-noise004-200games.json`，`concept-low-win=0.35`）：
+  - 30/30 完成、0 error、0 胜 30 负；
+  - mean furthest_floor **12.5667**、max **17**；
+  - requests 172、tokens/game 21,273.10、wall 83.38 s/game。
+- 配对统计（`paired_floor_stats.py`）：
+  - paired mean diff **+2.0000**；
+  - 95% CI **[0.8333, 3.2667]**；
+  - raw/Holm p **0.0039**。
+- 门控（`evaluate_gate.py`，baseline=`h-llm-grid`）：
+  - candidate decision **eligible**，`selected_candidate=h-low-level-concept`；
+  - guardrails 全部通过：win_rate 差 0、invalid 0、fallback 0、tokens +21.36%、wall +22.41%（均在 25% 阈值内）。
+- 注意：候选的平均楼层提升 2 层，但**最高楼层从 22 降到 17**，且仍然 **0 胜**；它是 teacher-assisted 候选，不等于 clean H 已通关。门控 `primary_is_diagnostic=true`，因此记录为可晋级候选而非宣称已通关。
+- 决定：保留 candidate 作为 teacher-assisted H 候选；不自动替换 clean H 默认，下一步分析最高层下降原因，并考虑只启用低层模型、概念模型作为触发/信号的消融。
+- 关联：ADAPT-046、M3-04；`artifacts/llm-eval/h-llm-grid-val30/`、`h-low-level-concept-val30/`、`h-low-level-concept-vs-h-llm-grid-paired.json`、`h-low-level-concept-vs-h-llm-grid-gate.json`。
+
 ## 模板
 
 ```markdown
