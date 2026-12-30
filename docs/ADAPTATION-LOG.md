@@ -868,6 +868,23 @@
 - 决定：不把该模型当 card-quality ranker，也不把 AIow lift 当标签；下一步需要更多 Regent 数据、卡牌显式主效应/上下文对比、propensity/配对设计，或只在卡池内做受控对比。
 - 关联：ADAPT-042、ADAPT-043、M3-05；`scripts/train_card_outcome_model.py`、`artifacts/llm-eval/card-outcome-regent-noise004.json`、`artifacts/llm-eval/aiow-regent-outcome-card-correlation.json`。
 
+## ADAPT-045 Regent 200 轨迹与更严格 card-quality 设计
+
+- 日期：2026-12-30
+- 触发证据：用户要求继续扩 Regent 数据，并用显式卡牌主效应+强正则、匹配比较、propensity/选择偏差控制，检查 win_rate_lift 是否能在更多数据上复现。
+- 数据：Regent A10 4% 噪声扩展到 **200 条轨迹**（1000–1099 种子 × noise_seed 0/1），150,036 行、**116 胜 84 负**。
+- 方法：
+  - 新增 `scripts/card_quality_analysis.py`：显式卡牌 one-hot + 8 个 context 特征的 L2 逻辑回归（卡牌 L2 5.0）；同 act/floor/HP/deck bucket 的 picked vs not-picked 匹配比较；用 card+context 的 propensity 做 IPW。
+  - 新增 `scripts/train_card_outcome_model.py`：候选级 outcome-lift 逻辑回归（Regent 4% 噪声，整局 win 标签）。
+- 结果：
+  - 我们自己的 100 局 vs 200 局卡牌估计（offered≥50）：raw lift Pearson 0.684、matched lift 0.725、IPW lift 0.685、显式 card logit 0.757。即样本扩大后，**我们自己的 lift 估计内部可复现**。
+  - 但 200 局 raw lift vs AIow `win_rate_lift`（offered≥50，n=66）：Pearson -0.169、Spearman 0.001；raw lift vs AIow `pick_rate`：Pearson 0.064、Spearman -0.072。
+  - 显式/匹配/IPW（offered≥50）与 AIow lift：explicit Pearson 0.012/Spearman 0.137；matched -0.295/0.092；IPW -0.160/-0.026。均没有正相关。
+  - 候选级 outcome-lift 模型验证 AUC 0.679，但每卡分数与 AIow lift 仍无相关（n=145，Pearson -0.059、Spearman 0.034）。
+- 解释：AIow 的 lift 是在 97.46% A10 的强策略下统计的；我们的 Regent 4% 噪声策略只有 57% 胜率。卡牌 lift 是**策略依赖**的，AIow 的 lift 不能直接迁移到我们的弱策略数据，也不能作为监督标签。我们自己的 lift 估计稳定，但与 AIow 不一致。
+- 决定：保留 200 轨迹和三种 card-quality 诊断；AIow `win_rate_lift` 仅作外部 benchmark，不作训练标签。下一步要么把 Regent 策略训练到接近 AIow 的强度再比较，要么只在策略强度相近的样本内做受控对比。
+- 关联：ADAPT-042、ADAPT-043、ADAPT-044、M3-05；`artifacts/llm-eval/run-outcomes-regent-noise004-200games.jsonl`、`card-quality-regent-noise004-200games.json`、`aiow-regent-card-quality-200games.json`。
+
 ## 模板
 
 ```markdown
