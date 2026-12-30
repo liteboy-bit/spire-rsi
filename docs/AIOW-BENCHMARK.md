@@ -1,0 +1,104 @@
+# AIow | STS2 AI Assistant 与公开 Benchmark
+
+日期：2026-12-30
+来源：
+- Mod 页面：https://workshop.apricityx.top/mod/2868840/3856723951
+- 官方游戏内 Mod（AIow）：Workshop ID `3856723951`
+- 公开 benchmark：https://sts2bench.com
+- 模型详情：`/api/v1/models/sts2research_regent_v550_unified_v115_greedy`
+- Replay 索引：`/api/v1/models/sts2research_regent_v550_unified_v115_greedy/replays`
+
+## Mod 本体
+
+AIow | STS2 AI Assistant 是一个纯托管 C# 的游戏内神经网络助手，支持全部 6 个角色，要求 BaseLib v3.4.10+ 和游戏 v0.115.0+。它提供：
+
+- F4 Top-1 提示：高亮推荐卡牌、目标、药水、选牌、地图、商店、休息、事件选项；
+- 实时顶栏胜率；
+- F5 单机自动游玩，1.0x–8.0x，支持即时停止；
+- 顶部工具栏与 BaseLib 设置；
+- 匿名 run summary 上传，默认开启，可在 `Settings > AIow > Share anonymous data` 关闭。
+
+它不是 LLM 外部 Agent，也没有给外部程序提供 HTTP/MCP 控制接口；它是游戏内最终用户助手。
+
+## 公开 benchmark：AIow v6 unified
+
+`sts2bench.com` 的 leaderboard 中有 AIow v6 unified 的条目（提交 ID `sts2research_regent_v550_unified_v115_greedy`）：
+
+| 指标 | 值 |
+|---|---:|
+| 角色 | REGENT |
+| 模式 | standard_a10 |
+| 游戏/模拟器 | v0.115.0 / sts2-rs |
+| 参数量 | 14,286,646 |
+| 训练步数 | 364,929,262 |
+| 推理类别 | policy_only |
+| Runs | 5000 |
+| Wins | 4873 |
+| Win rate | **97.46%** |
+| 95% CI | 96.99%–97.86% |
+| 平均楼层 | 48.48 |
+| Checkpoint | `v6_6char_joint_ppo_v550_sfx.pt` |
+| 架构 | BatchFrameNetV5 (6-Char Unified) + DC/TC v2 + HP-Dist + L_det |
+
+生存率：
+
+- Act 1 存活率：98.86%
+- Act 2 存活率：98.28%
+- Act 3 / 通关率：97.46%
+- 总失败 127 局：Boss 85、Elite 36、Monster 6
+- 主要击杀者：AEONGLASS_BOSS 15、PHROG_PARASITE_ELITE 13、VANTOM_BOSS 13、QUEEN_BOSS 12、TEST_SUBJECT_BOSS 10
+
+这张表说明：**AIow 的公开 benchmark 不是“没有胜率”，而是 Workshop 页面没写，benchmark 站点给出了 v6 unified 的 5000 局数据。**
+
+## 卡牌统计
+
+该 submission 的 detail 含 564 张卡牌的 `offered / picked / pick_rate / picked_win_rate / not_picked_win_rate / win_rate_lift / deck_win_rate` 等字段。
+
+高 `win_rate_lift` 卡牌（按 lift 排序）：
+
+| Card | Offered | Picked | Pick rate | Win-rate lift |
+|---|---:|---:|---:|---:|
+| FLASH_OF_STEEL | 89 | 65 | 73.03% | +12.50pp |
+| PANACHE | 111 | 52 | 46.85% | +8.47pp |
+| PINPOINT | 15 | 2 | 13.33% | +7.69pp |
+| FAN_OF_KNIVES | 18 | 3 | 16.67% | +6.67pp |
+| PURITY | 102 | 8 | 7.84% | +6.38pp |
+| UP_MY_SLEEVE | 19 | 2 | 10.53% | +5.88pp |
+| PREP_TIME | 100 | 1 | 1.00% | +5.05pp |
+| HAZE | 22 | 2 | 9.09% | +5.00pp |
+| BACKSTAB | 23 | 2 | 8.70% | +4.76pp |
+| BLUR | 24 | 2 | 8.33% | +4.55pp |
+
+高出现率卡牌：
+
+| Card | Offered | Picked | Pick rate | Win-rate lift |
+|---|---:|---:|---:|---:|
+| KNOW_THY_PLACE | 7492 | 5273 | 70.38% | -0.55pp |
+| GLOW | 7350 | 3504 | 47.67% | +0.19pp |
+| COSMIC_INDIFFERENCE | 7329 | 3597 | 49.08% | -0.09pp |
+| SPOILS_OF_BATTLE | 7209 | 3492 | 48.44% | -0.49pp |
+| GATHER_LIGHT | 7119 | 3177 | 44.63% | -0.45pp |
+| PHOTON_CUT | 7087 | 3259 | 45.99% | -0.12pp |
+| COLLISION_COURSE | 6842 | 2168 | 31.69% | -0.39pp |
+| BEGONE | 6744 | 1780 | 26.39% | +0.82pp |
+
+注意：这些是 Regent / v6 unified benchmark 的统计，不能直接当作 Ironclad 的卡牌先验；但其统计口径（pick rate、win-rate lift、deck win rate、按幕/层分解）可以直接借鉴。
+
+## 对我们项目的启示
+
+1. **AIow 是专用策略模型，不是 LLM 战略层**。它 97.46% 的 A10 成绩来自 14M 参数的统一策略网络 + 搜索/推理，而不是逐动作 LLM。
+2. **卡牌排序需要独立模型**。我们的概念模型反事实选牌 Top1 只有 26.5%，而独立 CARD_REWARD 排序模型已到 63.67%；AIow 的 `win_rate_lift` 进一步证明单卡效应可以量化，但必须用足够大的样本和角色内数据。
+3. **评估协议应该向 benchmark 对齐**：5000 局量级、95% CI、平均楼层、分幕存活率、Boss/Elite 死亡原因、卡牌/遗物 pick rate 与 win-rate lift。我们当前的 100–200 局数据只能作为开发集，不能作为最终结论。
+4. **AIow Mod 不能直接作为 H 的运行时执行器**：它没有公开 HTTP/MCP 控制 API，只有 F4/F5 和游戏内 UI；它更适合作为：
+   - 外部上界/参照；
+   - 评估口径模板；
+   - 面向玩家的最终展示层；
+   - 公开 benchmark 数据源。
+5. **可尝试的外部利用**：把 AIow 的公开 card/relic 统计作为 Regent 的外部先验，验证我们的卡牌排序/运行态价值头在共享卡牌和共享机制上的方向；但必须先解决角色/版本/数据分布对齐，不能直接把 Regent 的 lift 加到 Ironclad 模型里。
+
+## 下一步建议
+
+- 在 `sts2bench.com` 的公开数据上做一次 **外部验证**：用 AIow 的 `win_rate_lift` 与我们的卡牌排序模型在共享卡牌/机制上的排序做相关性分析。
+- 如果只做 Ironclad，先收集 Ironclad / 6 角色各自的数据，避免跨角色先验污染。
+- 复刻 AIow 的报告格式：win rate + CI、avg floor、act survival、death causes、card pick rate/win-rate lift。
+- 继续把 AIow 当作外部上界，不把它的内部模型接入我们的默认策略，直到我们的 H 架构自身达到门槛。

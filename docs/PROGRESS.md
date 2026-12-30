@@ -1207,3 +1207,10 @@
 - 200 局模型：概念 top8 + L2 0.5 AUC **0.6154**/Brier **0.2027**/log loss **0.5938**/ECE 0.0216；全 30 概念 AUC 0.6108/Brier 0.2032/ECE 0.0236；3 箱 GAM AUC 0.5545；GA2M 成对概念 AUC 0.6029/Brier 0.2380/ECE 0.1492。
 - 独立稳定性（1000–1029、1030–1059、1060–1089 训练，共同验证 1090–1099）：Top-5 Jaccard 0.43–0.67；权重 Pearson 0.48/0.21/-0.12；预测 Pearson 0.93–0.98。预测稳定性略升，权重稳定性仍差。
 - 决定：保留 200 条轨迹；top8 + L2 0.5 仍最佳；仍不接入默认策略。若要真正提升独立稳定性，需要更多独立种子或更强结构先验，而不是只加同种子噪声轨迹。
+
+### 2026-12-30 09:50 +08:00 | 纠正目标：AIow | STS2 AI Assistant（ADAPT-040）
+
+- 用户指出之前检索错对象：正确 Mod 是 AIow | STS2 AI Assistant（创意工坊 3856723951），不是 CharTyr/STS2-Agent 或 lithegreat/Sts2AiAutoPlay。
+- AIow 本体：纯 C# 游戏内神经网络助手，6 角色，F4 Top-1 提示、F5 自动游玩、顶栏实时胜率、游戏内工具栏；无外部 HTTP/MCP 控制接口。
+- 公开 benchmark：`sts2bench.com` 的 `AIow v6 unified`（policy-only，14.3M 参数）5000 局 A10 胜率 **97.46%**、平均楼层 48.48、95% CI 96.99–97.86%；564 张卡牌的 offered/picked/pick_rate/win_rate_lift 统计公开。
+- 结论：AIow 是专用策略上界和公开数据源，不是 H 的可调用执行器。新增 `docs/AIOW-BENCHMARK.md`；下一轮尝试用其 card/relic 统计做外部先验/验证，先解决角色与卡牌 ID 对齐。

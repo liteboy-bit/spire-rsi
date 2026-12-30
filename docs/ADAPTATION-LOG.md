@@ -787,6 +787,22 @@
 - 决定：200 条轨迹数据保留；top8 + L2 0.5 仍是当前最佳概念基线；仍不接入默认策略/StrategicPacket。下一步若要真正提升独立稳定性，需要更多独立种子（超出当前 meta-train 100 个种子）或更强先验/结构约束，而不是只加同一批种子的噪声轨迹。
 - 关联：ADAPT-038、M3-05；`artifacts/llm-eval/run-outcomes-noise004-200games.jsonl`、`interpretable-concepts-top8-win-noise004-200games.json`、`stability-top8-200.json`。
 
+## ADAPT-040 纠正目标：AIow | STS2 AI Assistant 的公开 benchmark
+
+- 日期：2026-12-30
+- 触发证据：用户指出之前检索错了对象，正确 Mod 是 [AIow | STS2 AI Assistant](https://workshop.apricityx.top/mod/2868840/3856723951)，创意工坊 ID 3856723951；它不是 CharTyr/STS2-Agent，也不是 lithegreat 的 Sts2AiAutoPlay（3858623880）。
+- AIow 本体：纯托管 C# 游戏内神经网络助手，全部 6 角色，BaseLib v3.4.10+、游戏 v0.115.0+；F4 Top-1 提示、F5 单机自动游玩、顶栏实时胜率、游戏内工具栏；匿名 run summary 默认上传，可关闭。它没有外部 HTTP/MCP 控制 API，默认没有可直接调用的策略权重接口。
+- 公开 benchmark：`sts2bench.com` 的 leaderboard 中有 `AIow v6 unified`（提交 ID `sts2research_regent_v550_unified_v115_greedy`）：
+  - 14,286,646 参数、364,929,262 训练步、policy-only、v0.115.0、standard_a10、REGENT；
+  - 5000 runs、4873 wins、**97.46% A10 胜率**、95% CI 96.99–97.86%、平均楼层 48.48；
+  - Act 1/2/3 存活率 98.86% / 98.28% / 97.46%；
+  - 127 负局：Boss 85、Elite 36、Monster 6；
+  - 卡牌表含 564 张卡的 offered/picked/pick_rate/win_rate_lift/deck_win_rate 等统计；例如 FLASH_OF_STEEL +12.5pp、PANACHE +8.47pp、OMNISLICE +3.7pp。
+- 结论：AIow 的 Workshop 页面没有直接列胜率，但 benchmark 站点公开了模型级的 5000 局结果；它是专用策略模型上界，不是 LLM 战略层。Mod 本体没有给外部 H 架构提供可调用的策略 API；可作为外部上界、评估口径模板、面向玩家的展示层和公开数据源，不能直接当作运行时执行器。
+- 新增 `docs/AIOW-BENCHMARK.md`，记录 Mod 信息、benchmark 数据、卡牌统计和对我们项目的启示。
+- 决定：不把 AIow 内部模型接入默认策略；下一轮用 AIow 的公开 card/relic 统计做外部先验/验证，先解决角色和卡牌 ID 对齐，不能直接把 Regent 的 lift 加到 Ironclad 模型里。
+- 关联：M3-05、`docs/AIOW-BENCHMARK.md`；`https://sts2bench.com/api/v1/models/sts2research_regent_v550_unified_v115_greedy`。
+
 ## 模板
 
 ```markdown
