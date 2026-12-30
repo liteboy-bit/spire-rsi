@@ -822,6 +822,25 @@
 - 决定：保留映射、相关性、报告脚本；不把 AIow 直接接入默认策略。下一步在 collector 中补 terminal room/encounter 字段，再补齐 death causes。
 - 关联：ADAPT-040、M3-05；`docs/AIOW-BENCHMARK.md`、`artifacts/llm-eval/aiow-card-id-map.json`、`artifacts/llm-eval/aiow-card-correlation.json`、`artifacts/llm-eval/aiow-style-report-noise004-200games.json`。
 
+## ADAPT-042 Regent A10 双数据与同角色 AIow 相关性
+
+- 日期：2026-12-30
+- 触发证据：AIow v6 unified 是 Regent A10，而此前我们的 CARD_REWARD 模型是 Ironclad；跨角色相关性只能作探索。用户要求跑 Regent A10 pure teacher 与 4% 噪声各 100 局，并训练新的 Regent CARD_REWARD 排序模型，与 AIow 的 Regent card stats 做同角色相关性。
+- 数据：
+  - Pure teacher REGENT A10，种子 1000–1099，100 局、91,116 行、**95 胜 5 负**；AIow 风格报告：win rate 0.95，95% CI [0.8882,0.9785]，avg floor 48.57，Act1 clear 0.99，Act2 clear 0.98。
+  - 4% 噪声 REGENT A10，100 局、72,607 行、**57 胜 43 负**；报告：win rate 0.57，95% CI [0.4722,0.6627]，avg floor 41.19，Act1 clear 0.84，Act2 clear 0.72。
+  - 输出 `run-outcomes-regent-100games.jsonl`、`run-outcomes-regent-noise004-100games.jsonl`。
+- 模型：
+  - Pure teacher CARD_REWARD：2,801 决策，h128/64，val_acc **58.99%**（val_loss 1.1161，best_epoch=5）。
+  - 4% 噪声 CARD_REWARD：2,223 决策，h128/64，val_acc **59.93%**（val_loss 1.0528，best_epoch=6）。
+- 同角色 AIow 相关性（Regent，pure teacher 模型，共享卡 236）：
+  - 全部：AIow `win_rate_lift` vs 我们 logit Pearson **0.012**、Spearman **-0.188**；AIow `pick_rate` vs 我们 logit Pearson **0.377**、Spearman **0.374**；AIow pick vs 我们 teacher pick Pearson **0.635**。
+  - AIow offered≥20（n=151）：pick vs logit Pearson 0.521、Spearman 0.535；lift vs logit Pearson 0.071、Spearman -0.215。
+  - AIow offered≥50（n=109）：pick vs logit Pearson **0.678**、Spearman **0.719**；lift vs logit Pearson 0.111、Spearman **-0.200**；pick vs teacher pick Pearson 0.728。
+- 结论：同角色下，我们的 CARD_REWARD 模型与 AIow 的 **pick rate** 高度一致（样本多时约 0.68–0.72），但与 **win_rate_lift** 没有正相关，Spearman 甚至为负。它确实主要是在模仿强策略的选牌偏好，不是判断卡牌质量/胜率贡献。
+- 决定：Regent A10 作为 AIow 对比的正式第二角色轨道；保留两套 100 局数据和两个 CARD_REWARD 模型。AIow `win_rate_lift` 不能直接当作我们的监督标签或先验；下一步需要单独的 card-quality / outcome-lift 模型。
+- 关联：ADAPT-040、ADAPT-041、M3-05；`artifacts/llm-eval/run-outcomes-regent-100games.jsonl`、`run-outcomes-regent-noise004-100games.jsonl`、`low-level-CARD_REWARD-regent-h128.json`、`aiow-regent-card-correlation.json`。
+
 ## 模板
 
 ```markdown

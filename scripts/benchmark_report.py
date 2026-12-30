@@ -41,6 +41,7 @@ def main() -> None:
     args = parser.parse_args()
 
     games: dict[tuple[int, float, int], dict[str, Any]] = {}
+    characters: set[str] = set()
     card_offered: Counter[str] = Counter()
     card_picked: Counter[str] = Counter()
     picked_wins: Counter[str] = Counter()
@@ -54,6 +55,7 @@ def main() -> None:
             if not line.strip():
                 continue
             row = json.loads(line)
+            characters.add(str(row.get("character") or "IRONCLAD"))
             key = (
                 int(row["seed"]),
                 float(row.get("action_noise", 0.0)),
@@ -134,6 +136,7 @@ def main() -> None:
 
     report = {
         "schema": "aiow-style-benchmark-v1",
+        "characters": sorted(characters),
         "runs": runs,
         "wins": wins,
         "losses": runs - wins,

@@ -1222,3 +1222,11 @@
 - 解释：我们的 CARD_REWARD 模型更像模仿教师选牌偏好，能对齐 AIow 的 pick rate，但不能对齐 win_rate_lift；选牌质量模型仍需独立训练。
 - 报告：新增 `benchmark_report.py`，200 条 4% 噪声轨迹输出 AIow 风格报告：runs 200、wins 118、win rate 0.5900、95% Wilson CI [0.5208,0.6558]、avg floor 41.94、Act1 clear 0.85、Act2 clear 0.75；card stats 已输出。deaths by room/top_killers 为 null，因为 episode log 尚未记录 room/killer。
 - 决定：保留映射、相关性、报告脚本；不接入默认策略。下一步补 collector 的 terminal room/encounter 字段。
+
+### 2026-12-30 11:50 +08:00 | Regent A10 双数据与同角色 AIow 相关性（ADAPT-042）
+
+- 数据：Regent A10 pure teacher 100 局（95 胜 5 负、91,116 行；win rate 0.95，CI [0.8882,0.9785]，avg floor 48.57，Act1 0.99/Act2 0.98）；Regent A10 4% 噪声 100 局（57 胜 43 负、72,607 行；win rate 0.57，CI [0.4722,0.6627]，avg floor 41.19，Act1 0.84/Act2 0.72）。
+- 模型：pure teacher CARD_REWARD val_acc 58.99%；4% 噪声 CARD_REWARD val_acc 59.93%。
+- 同角色相关性（pure teacher 模型，236 张共享卡）：AIow pick_rate vs 我们 logit Pearson 0.377/Spearman 0.374；AIow win_rate_lift vs 我们 logit Pearson 0.012/Spearman -0.188；AIow pick vs 我们 teacher pick 0.635。offered≥50（n=109）：pick 0.678/0.719，lift 0.111/-0.200，pick vs teacher 0.728。
+- 结论：同角色下模型与 AIow pick_rate 高度一致，但与 win_rate_lift 无正相关（Spearman 约 -0.2）；仍是 strategy imitator，不是 card-quality ranker。AIow lift 不能直接当监督标签。
+- 决定：Regent A10 作为正式第二角色轨道；保留两套数据和两个排序模型；下一步单独做 card-quality / outcome-lift 模型。

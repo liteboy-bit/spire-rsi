@@ -143,3 +143,29 @@ Spearman：
 输出：`artifacts/llm-eval/aiow-style-report-noise004-200games.json`。
 
 后续要把 death room/killer 字段补齐，需要在 collector 中记录 terminal frame 的 room type 与 encounter ID；在此之前报告只使用真实可得字段。
+
+## Regent A10 同角色复评（ADAPT-042）
+
+Regent A10 数据：
+
+| 数据 | 局数 | 胜/负 | 行数 | Win rate | 95% CI | Avg floor |
+|---|---:|---:|---:|---:|---:|---:|
+| Pure teacher | 100 | 95/5 | 91,116 | 0.9500 | [0.8882, 0.9785] | 48.57 |
+| 4% 噪声 | 100 | 57/43 | 72,607 | 0.5700 | [0.4722, 0.6627] | 41.19 |
+
+CARD_REWARD 排序模型：
+
+- Pure teacher：2,801 决策，val top1 58.99%。
+- 4% 噪声：2,223 决策，val top1 59.93%。
+
+与 AIow v6 unified（Regent）同角色相关性：
+
+| 集合 | n | lift vs 我们 logit Pearson | pick vs 我们 logit Pearson | pick vs teacher pick Pearson |
+|---|---:|---:|---:|---:|
+| 全部共享卡 | 236 | 0.012 | 0.377 | 0.635 |
+| AIow offered ≥20 | 151 | 0.071 | 0.521 | 0.712 |
+| AIow offered ≥50 | 109 | 0.111 | **0.678** | **0.728** |
+
+Spearman（offered≥50）：pick vs logit **0.719**；lift vs logit **-0.200**。
+
+同角色下仍然是：**模型与 AIow 的 pick rate 高度一致，但与 win_rate_lift 无正相关**。这进一步确认当前 CARD_REWARD 模型是“强策略选牌模仿器”，不是“卡牌胜率贡献排序器”。AIow `win_rate_lift` 不能直接作为我们的监督标签或先验。
