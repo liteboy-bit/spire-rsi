@@ -1230,3 +1230,10 @@
 - 同角色相关性（pure teacher 模型，236 张共享卡）：AIow pick_rate vs 我们 logit Pearson 0.377/Spearman 0.374；AIow win_rate_lift vs 我们 logit Pearson 0.012/Spearman -0.188；AIow pick vs 我们 teacher pick 0.635。offered≥50（n=109）：pick 0.678/0.719，lift 0.111/-0.200，pick vs teacher 0.728。
 - 结论：同角色下模型与 AIow pick_rate 高度一致，但与 win_rate_lift 无正相关（Spearman 约 -0.2）；仍是 strategy imitator，不是 card-quality ranker。AIow lift 不能直接当监督标签。
 - 决定：Regent A10 作为正式第二角色轨道；保留两套数据和两个排序模型；下一步单独做 card-quality / outcome-lift 模型。
+
+### 2026-12-30 12:45 +08:00 | Regent 概念模型复评（ADAPT-043）
+
+- 数据：Regent A10 4% 噪声 100 局、72,607 行、57 胜 43 负；训练 1000–1049、验证 1050–1099。
+- 概念模型：全 30 概念 AUC 0.6466/Brier 0.1997/ECE 0.0472；Ironclad top8 子集 AUC **0.6677**/Brier **0.1979**/log loss 0.5813/ECE 0.0343；3 箱 GAM AUC 0.5627/ECE 0.1358；GA2M 成对概念 AUC 0.6399/Brier 0.2127。
+- 结论：top8 宏观概念成功迁移到 Regent，且优于全 30 概念；GAM/GA2M 仍不如 top8 概念线性模型。
+- 决定：Regent 也保留 top8 + L2 0.5 作为概念基线；下一步做 Regent 独立稳定性、校准与 card-quality/outcome-lift 模型。

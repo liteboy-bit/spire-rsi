@@ -841,6 +841,20 @@
 - 决定：Regent A10 作为 AIow 对比的正式第二角色轨道；保留两套 100 局数据和两个 CARD_REWARD 模型。AIow `win_rate_lift` 不能直接当作我们的监督标签或先验；下一步需要单独的 card-quality / outcome-lift 模型。
 - 关联：ADAPT-040、ADAPT-041、M3-05；`artifacts/llm-eval/run-outcomes-regent-100games.jsonl`、`run-outcomes-regent-noise004-100games.jsonl`、`low-level-CARD_REWARD-regent-h128.json`、`aiow-regent-card-correlation.json`。
 
+## ADAPT-043 Regent 概念模型复评
+
+- 日期：2026-12-30
+- 触发证据：ADAPT-042 已完成 Regent A10 两套数据；需要检查原先 Ironclad 的 top8 概念是否迁移到 Regent，并比较 GAM/GA2M。
+- 数据：Regent A10 4% 噪声，100 局、72,607 行、57 胜 43 负；训练 1000–1049、验证 1050–1099。
+- 结果（真实 `win`）：
+  - 全 30 概念 + L2 0.5：AUC 0.6466、Brier 0.1997、log loss 0.5852、ECE 0.0472。
+  - Ironclad top8 子集 + L2 0.5：AUC **0.6677**、Brier **0.1979**、log loss **0.5813**、ECE **0.0343**。
+  - 3 箱概念 GAM：AUC 0.5627、Brier 0.2281、ECE 0.1358。
+  - GA2M 成对概念 L2 0.1：AUC 0.6399、Brier 0.2127、ECE 0.0759。
+- 结论：Ironclad 选出的 top8 宏观概念在 Regent 上仍然有效，且 top8 比全 30 概念更好；概念模型有跨角色可迁移性。GAM/GA2M 仍不如 top8 概念线性模型。
+- 决定：Regent 也保留 top8 + L2 0.5 作为概念基线；下一步对 Regent 做独立稳定性、校准和 card-quality / outcome-lift 模型。
+- 关联：ADAPT-042、M3-05；`artifacts/llm-eval/interpretable-concepts-top8-regent-noise004-100games.json`、`interpretable-concepts-regent-noise004-200games.json`、`interpretable-concept-bins3-regent-noise004-100games.json`、`interpretable-concept-pairs-regent-noise004-100games.json`。
+
 ## 模板
 
 ```markdown
